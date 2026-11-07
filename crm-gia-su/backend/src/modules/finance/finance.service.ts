@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
 import { TutorDepositDto } from './dto/deposit.dto';
-import { TransactionType, TransactionStatus, ClassStatus, NotificationType, SessionStatus } from '@prisma/client';
+import { TransactionType, TransactionStatus, ClassStatus, NotificationType, SessionStatus, RefundStatus } from '@prisma/client';
 
 @Injectable()
 export class FinanceService {
@@ -435,6 +435,115 @@ export class FinanceService {
           select: { student: { select: { fullName: true } }, hourlyRate: true }
         }
       }
+    });
+  }
+
+  // --- CÁC NGHIỆP VỤ QUẢN LÝ TIỀN CỌC & HOÀN CỌC CHUẨN HÓA ---
+
+  // 1. Admin lấy tất cả phiếu hoàn cọc
+  async getAllRefundSlips() {
+    return this.prisma.refundSlip.findMany({
+      include: {
+        tutor: { select: { id: true, fullName: true, user: { select: { phone: true, email: true } } } },
+        tutorRequest: { select: { id: true, subject: true, grade: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  // 2. Gia sư lấy danh sách phiếu hoàn cọc của mình
+  async getTutorRefundSlips(tutorId: string) {
+    return this.prisma.refundSlip.findMany({
+      where: { tutorId },
+      include: {
+        tutorRequest: { select: { id: true, subject: true, grade: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  // 3. Gia sư xem lịch sử cọc và trạng thái cọc
+  async getTutorEscrowDeposits(tutorId: string) {
+    return this.prisma.transaction.findMany({
+      where: {
+        tutorId,
+        type: {
+          in: [
+            TransactionType.DEPOSIT_HELD,
+            TransactionType.DEPOSIT_REFUNDED,
+            TransactionType.FEE_CONFIRMED,
+            TransactionType.FORFEITED,
+          ],
+        },
+      },
+      include: {
+        class: { select: { id: true, tutorRequest: { select: { subject: true, grade: true } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  // 4. Admin xác nhận đã chuyển tiền hoàn
+  async adminConfirmTransfer(
+    slipId: string,
+    dto: { transferTxCode: string; receiptImageUrl?: string; note?: string },
+  ) {
+    const slip = await this.prisma.refundSlip.findUnique({ where: { id: slipId } });
+    if (!slip) throw new NotFoundException('Không tìm thấy phiếu hoàn cọc');
+
+    return this.prisma.refundSlip.update({
+      where: { id: slipId },
+      data: {
+        status: RefundStatus.TRANSFERRED,
+        transferTxCode: dto.transferTxCode,
+        receiptImageUrl: dto.receiptImageUrl || null,
+        reasonNote: dto.note ? `${slip.reasonNote || ''}\n[Admin chuyển tiền: ${dto.note}]` : slip.reasonNote,
+        transferredAt: new Date(),
+        autoCompleteDeadline: new Date(Date.now() + 72 * 3600 * 1000), // 72 giờ tự động hoàn tất
+      },
+    });
+  }
+
+  // 5. Gia sư xác nhận đã nhận tiền hoàn
+  async tutorConfirmReceivedRefund(tutorId: string, slipId: string) {
+    const slip = await this.prisma.refundSlip.findFirst({ where: { id: slipId, tutorId } });
+    if (!slip) throw new NotFoundException('Không tìm thấy phiếu hoàn cọc của bạn');
+
+    return this.prisma.refundSlip.update({
+      where: { id: slipId },
+      data: {
+        status: RefundStatus.COMPLETED,
+        confirmedAt: new Date(),
+      },
+    });
+  }
+
+  // 6. Gia sư báo chưa nhận tiền hoàn
+  async tutorReportNotReceivedRefund(tutorId: string, slipId: string, reason: string) {
+    const slip = await this.prisma.refundSlip.findFirst({ where: { id: slipId, tutorId } });
+    if (!slip) throw new NotFoundException('Không tìm thấy phiếu hoàn cọc của bạn');
+
+    return this.prisma.refundSlip.update({
+      where: { id: slipId },
+      data: {
+        status: RefundStatus.DISPUTED,
+        disputedAt: new Date(),
+        disputeNote: reason,
+      },
+    });
+  }
+
+  // 7. Admin xử lý khiếu nại cọc
+  async adminResolveRefundDispute(slipId: string, dto: { resolution: string; note?: string }) {
+    const slip = await this.prisma.refundSlip.findUnique({ where: { id: slipId } });
+    if (!slip) throw new NotFoundException('Không tìm thấy phiếu hoàn cọc');
+
+    return this.prisma.refundSlip.update({
+      where: { id: slipId },
+      data: {
+        status: dto.resolution === 'RESOLVED' ? RefundStatus.COMPLETED : RefundStatus.PENDING_TRANSFER,
+        reasonNote: `${slip.reasonNote || ''}\n[Xử lý khiếu nại: ${dto.note || dto.resolution}]`,
+      },
     });
   }
 }

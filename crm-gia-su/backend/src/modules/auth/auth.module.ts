@@ -11,7 +11,7 @@ import { RolesGuard } from './guards/roles.guard';
     JwtModule.register({
       global: true, // Cho phép dùng JwtService ở các module khác mà không cần import lại
       secret: process.env.JWT_SECRET || 'crm_tutor_super_secret_key_12345',
-      signOptions: { expiresIn: '1d' },
+      signOptions: { expiresIn: '7d' },
     }),
   ],
   controllers: [AuthController],

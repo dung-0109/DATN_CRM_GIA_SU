@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Delete, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { CrmService } from './crm.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -107,6 +107,33 @@ export class CrmController {
     return this.crmService.updateTutorProfile(tutorId, body);
   }
 
+  // 7.1. Thêm môn dạy của gia sư
+  @Post('tutor/subjects')
+  @Roles(UserRole.TUTOR)
+  async addTutorSubject(
+    @CurrentUser('profileId') tutorId: string,
+    @Body() body: { subject: string; grade: string },
+  ) {
+    return this.crmService.addTutorSubject(tutorId, body.subject, body.grade);
+  }
+
+  // 7.2. Xóa môn dạy của gia sư
+  @Delete('tutor/subjects/:id')
+  @Roles(UserRole.TUTOR)
+  async deleteTutorSubject(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('id') subjectId: string,
+  ) {
+    return this.crmService.deleteTutorSubject(tutorId, subjectId);
+  }
+
+  // 7.3. Gửi yêu cầu duyệt hồ sơ năng lực KYC cho Admin
+  @Post('tutor/request-approval')
+  @Roles(UserRole.TUTOR)
+  async requestTutorApproval(@CurrentUser('profileId') tutorId: string) {
+    return this.crmService.requestTutorApproval(tutorId);
+  }
+
   // 8. Cập nhật hồ sơ cá nhân Phụ huynh
   @Post('parent/profile')
   @Roles(UserRole.PARENT)
@@ -157,6 +184,126 @@ export class CrmController {
   @Roles(UserRole.TUTOR)
   async getTutorReviews(@CurrentUser('profileId') tutorId: string) {
     return this.crmService.getTutorReviews(tutorId);
+  }
+
+  // --- CÁC ENDPOINT ADMIN CHUẨN HÓA THEO UC ---
+
+  // Quản lý người dùng (UC-ADM-01..05)
+  @Get('users')
+  @Roles(UserRole.ADMIN, UserRole.SALES, UserRole.ACADEMIC)
+  async getUsers(
+    @Query('role') role?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.crmService.getUsers({ role, status, search });
+  }
+
+  // Thêm tài khoản mới (UC-ADM-03)
+  @Post('users')
+  @Roles(UserRole.ADMIN)
+  async createUser(
+    @Body() body: {
+      phone: string;
+      fullName: string;
+      email?: string;
+      password?: string;
+      role: string;
+      address?: string;
+      qualification?: string;
+      occupation?: string;
+    },
+  ) {
+    return this.crmService.createUser(body);
+  }
+
+  // Sửa thông tin tài khoản (UC-ADM-04)
+  @Put('users/:id')
+  @Roles(UserRole.ADMIN)
+  async updateUser(
+    @Param('id') userId: string,
+    @Body() body: {
+      fullName?: string;
+      phone?: string;
+      email?: string;
+      role?: string;
+      isActive?: boolean;
+      address?: string;
+      qualification?: string;
+      occupation?: string;
+    },
+  ) {
+    return this.crmService.updateUser(userId, body);
+  }
+
+  // Khóa tài khoản (Bắt buộc nhập lý do - UC-ADM-05)
+  @Post('users/:id/lock')
+  @Roles(UserRole.ADMIN)
+  async lockUser(
+    @Param('id') userId: string,
+    @Body('lockReason') lockReason: string,
+  ) {
+    return this.crmService.lockUser(userId, lockReason);
+  }
+
+  // Mở khóa tài khoản (UC-ADM-05)
+  @Post('users/:id/unlock')
+  @Roles(UserRole.ADMIN)
+  async unlockUser(@Param('id') userId: string) {
+    return this.crmService.unlockUser(userId);
+  }
+
+  // Quản lý duyệt hồ sơ gia sư (UC-ADM-06..10)
+  @Get('tutors/pending')
+  @Roles(UserRole.ADMIN, UserRole.ACADEMIC)
+  async getPendingTutors(@Query('status') status?: string) {
+    return this.crmService.getPendingTutors(status);
+  }
+
+  @Post('tutors/:id/review')
+  @Roles(UserRole.ADMIN, UserRole.ACADEMIC)
+  async reviewTutor(
+    @Param('id') tutorId: string,
+    @Body('status') status: string,
+    @Body('notes') notes?: string,
+  ) {
+    return this.crmService.reviewTutor(tutorId, status, notes);
+  }
+
+  // Tra cứu lớp học 360 độ
+  @Get('classes/:id/full-history')
+  @Roles(UserRole.ADMIN, UserRole.ACADEMIC, UserRole.SALES)
+  async getClassDetailFull(@Param('id') classId: string) {
+    return this.crmService.getClassDetailFull(classId);
+  }
+
+  // Quản lý đánh giá
+  @Get('reviews')
+  @Roles(UserRole.ADMIN, UserRole.ACADEMIC)
+  async getAllReviews() {
+    return this.crmService.getAllReviews();
+  }
+
+  @Post('reviews/:id/toggle-visibility')
+  @Roles(UserRole.ADMIN)
+  async toggleReviewVisibility(@Param('id') reviewId: string) {
+    return this.crmService.toggleReviewVisibility(reviewId);
+  }
+
+  @Post('reviews/:id/respond')
+  @Roles(UserRole.ADMIN)
+  async respondReview(
+    @Param('id') reviewId: string,
+    @Body('response') response: string,
+  ) {
+    return this.crmService.respondReview(reviewId, response);
+  }
+
+  // Báo cáo doanh thu cọc
+  @Get('stats/escrow-revenue')
+  @Roles(UserRole.ADMIN, UserRole.ACCOUNTANT)
+  async getEscrowRevenueStats() {
+    return this.crmService.getEscrowRevenueStats();
   }
 }
 

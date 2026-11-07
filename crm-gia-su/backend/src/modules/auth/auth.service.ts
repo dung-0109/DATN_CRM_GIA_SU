@@ -32,7 +32,10 @@ export class AuthService {
     }
 
     if (!user.isActive) {
-      throw new BadRequestException('Tài khoản chưa được kích hoạt qua OTP');
+      const msg = user.lockReason
+        ? `Tài khoản của bạn đã bị khóa. Lý do: ${user.lockReason}`
+        : 'Tài khoản chưa được kích hoạt hoặc đã bị khóa';
+      throw new BadRequestException(msg);
     }
 
     const isPasswordValid = await bcrypt.compare(loginDto.password, user.passwordHash);

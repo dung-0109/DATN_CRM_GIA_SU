@@ -84,5 +84,69 @@ export class FinanceController {
   async getTutorTransactions(@CurrentUser('profileId') tutorId: string) {
     return this.financeService.getTutorTransactions(tutorId);
   }
+
+  // --- CÁC ENDPOINT QUẢN LÝ TIỀN CỌC & HOÀN CỌC CHUẨN HÓA ---
+
+  // Admin xem toàn bộ danh sách phiếu hoàn cọc
+  @Get('refund-slips')
+  @Roles(UserRole.ADMIN, UserRole.ACCOUNTANT)
+  async getAllRefundSlips() {
+    return this.financeService.getAllRefundSlips();
+  }
+
+  // Gia sư xem danh sách phiếu hoàn cọc của mình
+  @Get('refund-slips/my')
+  @Roles(UserRole.TUTOR)
+  async getTutorRefundSlips(@CurrentUser('profileId') tutorId: string) {
+    return this.financeService.getTutorRefundSlips(tutorId);
+  }
+
+  // Gia sư xem các khoản cọc và trạng thái cọc
+  @Get('tutor-deposits')
+  @Roles(UserRole.TUTOR)
+  async getTutorEscrowDeposits(@CurrentUser('profileId') tutorId: string) {
+    return this.financeService.getTutorEscrowDeposits(tutorId);
+  }
+
+  // Admin xác nhận đã chuyển tiền hoàn
+  @Post('refund-slips/:id/transfer')
+  @Roles(UserRole.ADMIN, UserRole.ACCOUNTANT)
+  async adminConfirmTransfer(
+    @Param('id') slipId: string,
+    @Body() body: { transferTxCode: string; receiptImageUrl?: string; note?: string },
+  ) {
+    return this.financeService.adminConfirmTransfer(slipId, body);
+  }
+
+  // Gia sư xác nhận đã nhận được tiền hoàn
+  @Post('refund-slips/:id/confirm-received')
+  @Roles(UserRole.TUTOR)
+  async tutorConfirmReceivedRefund(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('id') slipId: string,
+  ) {
+    return this.financeService.tutorConfirmReceivedRefund(tutorId, slipId);
+  }
+
+  // Gia sư báo chưa nhận được tiền hoàn (Khiếu nại)
+  @Post('refund-slips/:id/report-dispute')
+  @Roles(UserRole.TUTOR)
+  async tutorReportNotReceivedRefund(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('id') slipId: string,
+    @Body('reason') reason: string,
+  ) {
+    return this.financeService.tutorReportNotReceivedRefund(tutorId, slipId, reason);
+  }
+
+  // Admin xử lý khiếu nại cọc
+  @Post('refund-slips/:id/resolve-dispute')
+  @Roles(UserRole.ADMIN)
+  async adminResolveRefundDispute(
+    @Param('id') slipId: string,
+    @Body() body: { resolution: string; note?: string },
+  ) {
+    return this.financeService.adminResolveRefundDispute(slipId, body);
+  }
 }
 

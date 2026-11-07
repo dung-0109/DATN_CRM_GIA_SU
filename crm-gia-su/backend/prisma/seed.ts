@@ -2,81 +2,78 @@ import { PrismaClient, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
-
 const ADMIN_PHONE = '0123456789';
-const DEMO_PHONES = ['0000000000', '0912345678', '0923456789'];
 
 async function main() {
-  console.log('Bắt đầu nạp dữ liệu mẫu (Seeding)...');
+  console.log('--- RESET TOÀN BỘ DỮ LIỆU: 0 PHỤ HUYNH, 0 GIA SƯ (CHỈ GIỮ ADMIN) ---');
 
-  // 1. Xóa dữ liệu nghiệp vụ cũ theo thứ tự ràng buộc khóa ngoại
-  //    (GIỮ nguyên tài khoản người dùng tự đăng ký)
-  await prisma.transaction.deleteMany();
+  // 1. Xóa tất cả bảng nghiệp vụ và liên kết
+  console.log('1. Xóa dữ liệu các bảng nghiệp vụ...');
+  await prisma.refundSlip.deleteMany();
+  await prisma.review.deleteMany();
+  await prisma.disputeEvidence.deleteMany();
   await prisma.studentLeave.deleteMany();
   await prisma.tutorLeave.deleteMany();
-  await prisma.disputeEvidence.deleteMany();
+  await prisma.transaction.deleteMany();
   await prisma.session.deleteMany();
   await prisma.classSchedule.deleteMany();
   await prisma.classApplication.deleteMany();
   await prisma.class.deleteMany();
   await prisma.tutorRequest.deleteMany();
+  await prisma.tutorBankAccount.deleteMany();
+  await prisma.tutorSchedule.deleteMany();
+  await prisma.tutorSubject.deleteMany();
+  await prisma.student.deleteMany();
+  await prisma.notification.deleteMany();
+  await prisma.auditLog.deleteMany();
 
-  const demoTutorUser = await prisma.user.findUnique({
-    where: { phone: '0923456789' },
-    include: { tutorProfile: true },
-  });
-  if (demoTutorUser?.tutorProfile) {
-    await prisma.tutorSchedule.deleteMany({ where: { tutorId: demoTutorUser.tutorProfile.id } });
-    await prisma.tutorSubject.deleteMany({ where: { tutorId: demoTutorUser.tutorProfile.id } });
-    await prisma.tutorBankAccount.deleteMany({ where: { tutorId: demoTutorUser.tutorProfile.id } });
-  }
-  const demoParentUser = await prisma.user.findUnique({
-    where: { phone: '0912345678' },
-    include: { parentProfile: true },
-  });
-  if (demoParentUser?.parentProfile) {
-    await prisma.student.deleteMany({ where: { parentId: demoParentUser.parentProfile.id } });
-  }
+  // 2. Xóa 100% hồ sơ Phụ huynh và Gia sư
+  console.log('2. Xóa 100% hồ sơ Phụ huynh và Gia sư...');
+  await prisma.parent.deleteMany();
+  await prisma.tutor.deleteMany();
 
-  // 2. Xóa các tài khoản mẫu cũ (system + demo PH/GSU) — không còn sử dụng
-  const stalePhones = [...DEMO_PHONES];
-  await prisma.notification.deleteMany({ where: { user: { phone: { in: stalePhones } } } });
-  await prisma.auditLog.deleteMany({ where: { user: { phone: { in: stalePhones } } } });
-  await prisma.tutor.deleteMany({ where: { user: { phone: { in: stalePhones } } } });
-  await prisma.student.deleteMany({ where: { parent: { user: { phone: { in: stalePhones } } } } });
-  await prisma.parent.deleteMany({ where: { user: { phone: { in: stalePhones } } } });
-  await prisma.staff.deleteMany({ where: { user: { phone: { in: stalePhones } } } });
-  await prisma.user.deleteMany({ where: { phone: { in: stalePhones } } });
+  // 3. Xóa Staff không phải Admin
+  await prisma.staff.deleteMany({ where: { user: { phone: { not: ADMIN_PHONE } } } });
 
-  // 3. Tạo lại tài khoản Admin duy nhất
+  // 4. Xóa tất cả người dùng không phải Admin
+  console.log('3. Xóa tất cả tài khoản người dùng cũ...');
+  await prisma.user.deleteMany({ where: { phone: { not: ADMIN_PHONE } } });
+
+  // 5. Thiết lập lại tài khoản Admin duy nhất
+  console.log('4. Cấu hình tài khoản Quản trị viên (Admin CRM)...');
   await prisma.staff.deleteMany({ where: { user: { phone: ADMIN_PHONE } } });
   await prisma.user.deleteMany({ where: { phone: ADMIN_PHONE } });
 
   const adminPasswordHash = await bcrypt.hash('admin123', 10);
-  const staffUser = await prisma.user.create({
+  const adminUser = await prisma.user.create({
     data: {
       phone: ADMIN_PHONE,
       email: 'admin@trungtamgiasu.com',
+      fullName: 'Trần Văn Quyết (Admin CRM)',
       passwordHash: adminPasswordHash,
       role: UserRole.ADMIN,
       isActive: true,
       staffProfile: {
         create: {
-          fullName: 'Trần Văn Quyết (Admin/Học vụ)',
+          fullName: 'Trần Văn Quyết (Admin CRM)',
           department: 'ACADEMIC',
           isActive: true,
         },
       },
     },
   });
-  console.log(`- Đã tạo tài khoản Admin/Staff: ${staffUser.phone}`);
 
-  console.log('=== Nạp dữ liệu mẫu thành công! (chỉ có tài khoản Admin) ===');
+  console.log('\n=== ĐÃ RESET HOÀN TOÀN THÀNH CÔNG ===');
+  console.log(`- Tài khoản Admin CRM: ${adminUser.phone} | Mật khẩu: admin123`);
+  console.log('- Số lượng Phụ huynh: 0');
+  console.log('- Số lượng Gia sư: 0');
+  console.log('- Số lượng Yêu cầu / Lớp học: 0');
+  console.log('-> Hệ thống hoàn toàn trống để bạn test Đăng ký và Đăng nhập từ đầu!');
 }
 
 main()
   .catch((e) => {
-    console.error('Lỗi khi nạp dữ liệu mẫu:', e);
+    console.error('Lỗi khi reset cơ sở dữ liệu:', e);
     process.exit(1);
   })
   .finally(async () => {

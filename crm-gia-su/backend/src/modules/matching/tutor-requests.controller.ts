@@ -12,6 +12,7 @@ import { UserRole } from '@prisma/client';
 export class TutorRequestsController {
   constructor(private readonly matchingService: MatchingService) {}
 
+  // 1. Phụ huynh: Tạo yêu cầu tìm gia sư
   @Post()
   @Roles(UserRole.PARENT)
   async create(
@@ -21,12 +22,14 @@ export class TutorRequestsController {
     return this.matchingService.createRequest(parentId, dto);
   }
 
+  // 2. Phụ huynh: Xem danh sách yêu cầu của mình
   @Get('my')
   @Roles(UserRole.PARENT)
   async getMyRequests(@CurrentUser('profileId') parentId: string) {
     return this.matchingService.findMyRequests(parentId);
   }
 
+  // 3. Phụ huynh: Sửa yêu cầu (khi chưa ghép gia sư)
   @Put(':id')
   @Roles(UserRole.PARENT)
   async updateRequest(
@@ -37,6 +40,7 @@ export class TutorRequestsController {
     return this.matchingService.updateRequest(parentId, id, dto);
   }
 
+  // 4. Phụ huynh: Hủy yêu cầu
   @Post(':id/cancel')
   @Roles(UserRole.PARENT)
   async cancelRequest(
@@ -46,16 +50,17 @@ export class TutorRequestsController {
     return this.matchingService.cancelRequest(parentId, id);
   }
 
-  @Post(':id/select-tutor')
+  // 5. Phụ huynh: Duyệt đồng ý gia sư được ghép
+  @Post(':id/approve-proposed-tutor')
   @Roles(UserRole.PARENT)
-  async selectTutor(
+  async approveProposedTutor(
     @CurrentUser('profileId') parentId: string,
     @Param('id') id: string,
-    @Body('tutorId') tutorId: string,
   ) {
-    return this.matchingService.selectTutorForParent(parentId, id, tutorId);
+    return this.matchingService.approveProposedTutor(parentId, id);
   }
 
+  // 6. Phụ huynh: Từ chối gia sư được ghép kèm lý do -> Admin ghép lại
   @Post(':id/reject-proposed-tutor')
   @Roles(UserRole.PARENT)
   async rejectProposedTutor(
@@ -66,25 +71,99 @@ export class TutorRequestsController {
     return this.matchingService.rejectProposedTutor(parentId, id, reason);
   }
 
-  @Post(':id/approve-proposed-tutor')
+  // 7. Phụ huynh: Đề xuất lịch dạy thử
+  @Post(':id/propose-trial-schedule')
   @Roles(UserRole.PARENT)
-  async approveProposedTutor(
+  async proposeTrialSchedule(
     @CurrentUser('profileId') parentId: string,
     @Param('id') id: string,
     @Body('trialSchedule') trialSchedule: string,
     @Body('trialDate') trialDate?: string,
   ) {
-    return this.matchingService.approveProposedTutor(parentId, id, trialSchedule, trialDate);
+    return this.matchingService.proposeTrialSchedule(parentId, id, trialSchedule, trialDate);
   }
 
-  // Lấy danh sách lớp tuyển gia sư (dành cho Gia sư, Sales, Admin)
+  // 8. Phụ huynh: Đánh giá buổi dạy thử (Đạt -> chốt lịch chính thức, Không đạt -> Admin xét)
+  @Post(':id/evaluate-trial')
+  @Roles(UserRole.PARENT)
+  async evaluateTrial(
+    @CurrentUser('profileId') parentId: string,
+    @Param('id') id: string,
+    @Body() body: { passed: boolean; comment?: string; finalSessionsPerWeek?: number },
+  ) {
+    return this.matchingService.evaluateTrialClient(parentId, id, body);
+  }
+
+  // --- PHÍA GIA SƯ (TUTOR) ---
+
+  // 9. Gia sư: Xem các yêu cầu được trung tâm phân công / đề xuất
+  @Get('assigned')
+  @Roles(UserRole.TUTOR)
+  async getAssignedRequests(@CurrentUser('profileId') tutorId: string) {
+    return this.matchingService.getAssignedRequestsForTutor(tutorId);
+  }
+
+  // 10. Gia sư: Nhận lớp & nộp cọc
+  @Post(':id/accept-deposit')
+  @Roles(UserRole.TUTOR)
+  async acceptAndDeposit(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('id') id: string,
+  ) {
+    return this.matchingService.tutorAcceptAndDeposit(tutorId, id);
+  }
+
+  // 11. Gia sư: Từ chối nhận lớp
+  @Post(':id/reject-assignment')
+  @Roles(UserRole.TUTOR)
+  async rejectAssignment(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('id') id: string,
+    @Body('reason') reason?: string,
+  ) {
+    return this.matchingService.tutorRejectAssignment(tutorId, id, reason);
+  }
+
+  // 12. Gia sư: Phản hồi lịch dạy thử (Đồng ý hoặc đề xuất lại)
+  @Post(':id/respond-trial-schedule')
+  @Roles(UserRole.TUTOR)
+  async respondTrialSchedule(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('id') id: string,
+    @Body() body: { agree: boolean; counterSchedule?: string },
+  ) {
+    return this.matchingService.tutorRespondTrialSchedule(tutorId, id, body);
+  }
+
+  // 13. Gia sư: Xác nhận hoàn thành buổi dạy thử
+  @Post(':id/complete-trial')
+  @Roles(UserRole.TUTOR)
+  async completeTrial(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('id') id: string,
+  ) {
+    return this.matchingService.tutorCompleteTrial(tutorId, id);
+  }
+
+  // 14. Gia sư: Đánh giá buổi dạy thử (nhận xét học sinh)
+  @Post(':id/evaluate-trial-tutor')
+  @Roles(UserRole.TUTOR)
+  async evaluateTrialTutor(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('id') id: string,
+    @Body('notes') notes: string,
+  ) {
+    return this.matchingService.tutorEvaluateTrial(tutorId, id, notes);
+  }
+
+  // 15. Lấy danh sách lớp tuyển công khai (dành cho Gia sư tham khảo)
   @Get()
   @Roles(UserRole.TUTOR, UserRole.ADMIN, UserRole.SALES)
   async getPublishedRequests(@CurrentUser('profileId') tutorId: string) {
     return this.matchingService.getPublishedRequestsForTutors(tutorId);
   }
 
-  // Gia sư nộp đơn ứng tuyển lớp dạy
+  // 16. Gia sư nộp đơn ứng tuyển lớp dạy
   @Post(':id/apply')
   @Roles(UserRole.TUTOR)
   async applyRequest(
