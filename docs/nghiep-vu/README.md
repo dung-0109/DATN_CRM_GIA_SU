@@ -1,118 +1,171 @@
-# 📚 TỔNG QUAN KIẾN TRÚC NGHIỆP VỤ HỆ THỐNG CRM GIA SƯ
+# 📚 TỔNG QUAN KIẾN TRÚC NGHIỆP VỤ HỆ THỐNG CRM GIA SƯ (BẢN CHUẨN HÓA THEO UC CHỐT)
 
-> **Thư mục:** `docs/nghiep-vu-cai-tai/`  
-> **Nền tảng:** Web Trình duyệt (Desktop & Mobile Web)  
-> **Mục tiêu:** Đặc tả toàn bộ quy trình nghiệp vụ của 3 cổng tương tác: **Client Portal**, **Tutor Portal**, **Admin CRM**.
-
----
-
-## 🌟 1. Nguyên Tắc Nghiệp Vụ Cốt Lõi
-
-1. **Phụ huynh (Client):** **Đăng tin miễn phí 100%**, không nạp tiền trước. Trải nghiệm dạy thử để thẩm định chất lượng trước khi chốt nhận gia sư.
-2. **Gia sư (Tutor):** Nhận lớp có trách nhiệm thông qua **Khoản cọc cam kết (500,000 đ)**. Phân định rõ số buổi dạy thử: **Giáo viên (1 buổi)** và **Sinh viên (2 buổi)**.
-3. **Trung tâm (Admin CRM):** Vận hành phễu bán hàng, Smart Matching ghép lớp, chăm sóc khách hàng và **đối soát cọc minh bạch**. Phụ huynh thanh toán học phí trực tiếp cho gia sư hàng tháng.
+> **Mã tài liệu:** `docs/nghiep-vu/README.md`  
+> **Căn cứ nghiệp vụ:** `UC_CRM_Gia_Su_Phan_ra_va_Dien_giai-1.docx` (Bản chốt Use Case cha/con và luồng hệ thống)  
+> **Nền tảng:** Web Trình duyệt (Responsive Web Application)  
+> **Tác nhân chính (Actors):** **Client** (Phụ huynh), **Tutor** (Gia sư), **Admin** (Quản trị viên / Trung tâm điều phối)
 
 ---
 
-## 🏛️ 2. Bản Đồ 3 Phân Hệ Cổng Nghiệp Vụ Cải Tạo
+## 🌟 1. Tổng Quan & Luồng Nghiệp Vụ Cốt Lõi
 
-```text
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                    HỆ THỐNG CRM TRUNG TÂM GIA SƯ (CẢI TẠO)                  │
-└─────────────────────────────────────────────────────────────────────────────┘
-         ▲                                     ▲                       ▲
-         │                                     │                       │
-┌────────┴───────────────┐           ┌─────────┴──────────┐  ┌─────────┴───────────────┐
-│ 1. CLIENT PORTAL       │           │ 2. TUTOR PORTAL    │  │ 3. ADMIN CRM PORTAL     │
-│ (Phụ huynh & Học sinh) │           │ (Đối tác Gia sư)   │  │ (Sales & Vận hành CSKH) │
-├────────────────────────┤           ├────────────────────┤  ├─────────────────────────┤
-│ • Đăng tin MIỄN PHÍ    │           │ • Hồ sơ & Môn dạy  │  │ • Quản lý Lead & Phễu   │
-│ • Quản lý hồ sơ con    │           │ • Điểm uy tín Karma│  │ • Smart Matching Engine │
-│ • Duyệt kết quả dạy thử│           │ • Sàn lớp & Nộp cọc│  │ • Phân xử & Đối soát cọc│
-│ • Trả tiền trực tiếp GS│           │ • Nhận lớp dạy thử │  │ • Bảo hành đổi người    │
-│ • Yêu cầu đổi gia sư   │           │ • Rút / Hoàn cọc   │  │ • Dashboard KPI Sales   │
-└────────────────────────┘           └────────────────────┘  └─────────────────────────┘
-```
+Hệ thống kết nối **Client** (phụ huynh) với **Tutor** (gia sư), do **Admin** (trung tâm) điều phối.
+
+### 🔄 Luồng cốt lõi xuyên suốt:
+$$\text{Client gửi yêu cầu} \longrightarrow \text{Admin ghép gia sư} \longrightarrow \text{Client duyệt} \longrightarrow \text{Gia sư nộp cọc} \longrightarrow \text{Hai bên chốt lịch dạy thử} \longrightarrow \text{Dạy thử} \longrightarrow \text{Đánh giá}$$
+- **Nếu đạt:** $\longrightarrow$ Client chốt lịch chính thức $\longrightarrow$ Tạo Lớp chính thức.
+- **Nếu không đạt:** $\longrightarrow$ Admin xét kết quả (lỗi gia sư hay không) $\longrightarrow$ Đổi gia sư (ghép lại).
+
+### 💰 Bản chất khoản Tiền Cọc (Escrow Deposit):
+- Cọc là **phí trung tâm thu khi gia sư nhận lớp** (căn cứ theo số buổi/tuần, ví dụ 2 buổi/tuần = 500,000 đ).
+- Mỗi gia sư mới nhận lớp đều nộp cọc riêng.
+- Gia sư chỉ được mở thông tin liên hệ phụ huynh (SĐT, địa chỉ chi tiết) **sau khi nộp cọc thành công**.
 
 ---
 
-## 🔄 3. Luồng Nghiệp Vụ Liên Cổng Xuyên Suốt (Cross-Portal Workflow)
+## 🏛️ 2. Ma Trận Phân Rã Use Case Chuẩn Hóa
 
+### 2.1. Chức năng dùng chung (Common Functions)
+| UC Cha | UC Con | Quan hệ | Diễn giải nghiệp vụ |
+| :--- | :--- | :--- | :--- |
+| **Đăng ký** | Đăng ký tài khoản Client / Tutor | Cốt lõi | Tạo tài khoản phân quyền vai trò |
+| | Xác thực email/OTP | `include` | Bắt buộc xác thực để kích hoạt tài khoản |
+| **Đăng nhập** | Đăng nhập hệ thống | Cốt lõi | Dành cho cả 3 tác nhân (Admin, Client, Tutor) |
+| | Quên mật khẩu / đặt lại mật khẩu | `extend` | Đặt lại mật khẩu qua OTP/Email |
+| | Đổi mật khẩu | Cốt lõi | Chủ động đổi mật khẩu trong trang cá nhân |
+| | Đăng xuất | Cốt lõi | Kết thúc phiên làm việc an toàn |
+
+---
+
+### 2.2. Cổng Client (Phụ huynh)
+| UC Cha | UC Con | Diễn giải nghiệp vụ chi tiết |
+| :--- | :--- | :--- |
+| **Quản lý hồ sơ con** | Xem danh sách hồ sơ con | Danh sách con cái kèm thông tin trường, lớp, học lực |
+| | Thêm / Cập nhật / Xóa hồ sơ con | Thông tin học sinh làm dữ liệu nền tảng cho yêu cầu tìm gia sư |
+| **Quản lý yêu cầu tìm gia sư** | Tạo yêu cầu tìm gia sư | Chọn môn, lớp, hình thức (online/offline), lịch rảnh, số buổi/tuần (căn cứ tính cọc) |
+| | Xem danh sách / chi tiết / trạng thái yêu cầu | Theo dõi trạng thái yêu cầu gồm cả các bước dạy thử |
+| | Chỉnh sửa yêu cầu | Chỉ cho phép chỉnh sửa khi Admin chưa ghép gia sư |
+| | Hủy yêu cầu | Hủy yêu cầu khi gia đình đổi kế hoạch |
+| | Duyệt gia sư được ghép | Đồng ý $\rightarrow$ Gia sư nhận thông báo nộp cọc; Từ chối $\rightarrow$ Admin đề xuất người khác |
+| | Đề xuất lịch dạy thử | Client gửi lịch đề xuất dạy thử; Gia sư phản hồi đồng ý hoặc đề xuất lại |
+| | Đánh giá buổi dạy thử | Đạt $\rightarrow$ Tạo lớp chính thức; Không đạt $\rightarrow$ Chuyển Admin đổi gia sư |
+| | Chốt lịch học chính thức | Sau thử đạt, có thể giảm số buổi/tuần (kéo theo hoàn một phần cọc cho gia sư) |
+| **Theo dõi lớp học** | Xem danh sách / chi tiết lớp | Chỉ xuất hiện sau khi lớp chính thức được hình thành |
+| | Xem lịch học và nhật ký buổi học | Theo dõi từng buổi học, điểm danh, nội dung bài học gia sư ghi lại |
+| | Gửi đánh giá lớp / gia sư (`extend`) | Đánh giá chất lượng sau các buổi học chính thức |
+| | Gửi khiếu nại (`extend`) | Khiếu nại khi có mâu thuẫn hoặc vấn đề phát sinh |
+
+*(Ghi chú: Khi lớp đang học mà phụ huynh muốn đổi gia sư hoặc dừng lớp thì xử lý riêng theo chính sách trung tâm, UC "Yêu cầu đổi gia sư / dừng lớp" tạm treo).*
+
+---
+
+### 2.3. Cổng Tutor (Gia sư)
+| UC Cha | UC Con | Diễn giải nghiệp vụ chi tiết |
+| :--- | :--- | :--- |
+| **Quản lý hồ sơ năng lực** | Cập nhật thông tin cá nhân | Thông tin liên hệ, giới tính, năm sinh, địa chỉ |
+| | Khai báo trình độ, môn dạy, kinh nghiệm | Chọn môn, khối lớp có thể dạy, bằng cấp chuyên môn |
+| | Tải lên giấy tờ xác thực | Căn cước công dân, thẻ sinh viên/bằng tốt nghiệp, chứng chỉ |
+| | Gửi hồ sơ chờ duyệt | Chuyển hồ sơ sang Admin kiểm duyệt |
+| | Xem kết quả duyệt / bổ sung hồ sơ | Xem trạng thái Duyệt, Từ chối hoặc Yêu cầu bổ sung kèm lý do |
+| **Quản lý nhận lớp (gồm dạy thử)**| Xem yêu cầu được đề xuất / thông báo nộp cọc | Xem lớp Admin gợi ý/gán; Chưa thấy SĐT và địa chỉ phụ huynh |
+| | Nhận lớp | Đồng ý nhận lớp được đề xuất |
+| | Nộp cọc (`include` trong Nhận lớp) | Quét QR nộp cọc cam kết nhận lớp (ví dụ 500k) |
+| | Từ chối nhận lớp | Từ chối đề xuất lớp của trung tâm |
+| | Xem thông tin liên hệ phụ huynh | **Chỉ mở sau khi nộp cọc thành công** |
+| | Phản hồi lịch dạy thử | Đồng ý lịch Client đề xuất hoặc đề xuất lại ngày/giờ khác |
+| | Xác nhận hoàn thành buổi dạy thử | Đánh dấu đã hoàn thành buổi dạy thử thực tế |
+| | Đánh giá buổi dạy thử | Nhận xét về học sinh/buổi học (căn cứ để Admin xét lỗi nếu có vấn đề) |
+| | Xác nhận lịch học chính thức | Xác nhận thời khóa biểu khi Client chốt số buổi/tuần |
+| **Quản lý lịch dạy (chỉ lớp chính thức)**| Xem lịch dạy | Lịch trình thời khóa biểu các lớp chính thức |
+| | Xác nhận / điểm danh buổi dạy | Xác nhận ca dạy, giờ bắt đầu/kết thúc |
+| | Ghi nhật ký buổi học | Tóm tắt kiến thức đã dạy, bài tập về nhà, mức độ tiếp thu |
+| | Báo nghỉ / đổi lịch buổi dạy (`extend`)| Báo bận dời lịch có sự đồng thuận của phụ huynh |
+| **Quản lý tiền cọc** | Xem trạng thái và lịch sử cọc | Đã nộp, hoàn một phần, hoàn đủ, trung tâm giữ |
+| | Xem chi tiết lý do hoàn / không hoàn | Minh bạch lý do từ quyết định của Admin hoặc tự động giảm buổi |
+| | Xác nhận đã nhận tiền hoàn | Bước đối soát sau khi Admin chuyển tiền hoàn |
+| | Báo chưa nhận tiền hoàn | Chuyển khiếu nại tới Admin xử lý |
+
+---
+
+### 2.4. Cổng Admin (Quản trị viên)
+| UC Cha | UC Con | Diễn giải nghiệp vụ chi tiết |
+| :--- | :--- | :--- |
+| **Quản lý người dùng** | Xem / tìm kiếm danh sách tài khoản | Quản lý tài khoản Client và Tutor; lọc theo vai trò, trạng thái |
+| | Xem chi tiết tài khoản | Xem thông tin đăng ký, lịch sử hoạt động |
+| | Cập nhật thông tin tài khoản | Sửa thông tin hỗ trợ người dùng |
+| | Khóa / mở khóa tài khoản | **Bắt buộc nhập lý do khi khóa** để minh bạch |
+| **Quản lý duyệt hồ sơ gia sư** | Xem danh sách hồ sơ chờ duyệt | Danh sách các gia sư vừa gửi hồ sơ thẩm định |
+| | Xem chi tiết hồ sơ | Xem bằng cấp, ảnh CCCD, chứng chỉ tải lên |
+| | Duyệt / Từ chối / Yêu cầu bổ sung | Đưa ra quyết định kèm phản hồi chi tiết cho gia sư |
+| **Điều phối ghép lớp** | Xem danh sách yêu cầu của Client | Danh sách yêu cầu tìm gia sư mới hoặc cần ghép lại |
+| | Tìm / gợi ý gia sư phù hợp | Bộ lọc gia sư theo môn, lớp, địa bàn, thời gian |
+| | Gán / đề xuất gia sư cho yêu cầu | Gán hồ sơ gia sư gửi cho Client xem xét duyệt |
+| | Theo dõi tiến trình | Giám sát trạng thái: Client duyệt, gia sư nộp cọc, dạy thử |
+| | Xét kết quả dạy thử | Đọc đánh giá hai bên, xác định có lỗi gia sư hay không |
+| | Ghép lại khi Client từ chối hoặc thử không đạt (`extend`) | Tìm và đề xuất gia sư mới cho Client |
+| | Xét hoàn / giữ cọc | Hoàn đủ, hoàn một phần (giảm buổi), không hoàn (lỗi gia sư) |
+| | Tạo phiếu hoàn cọc | Tự động sinh phiếu sau khi có quyết định hoàn |
+| | Xác nhận đã chuyển tiền hoàn | Nhập mã giao dịch ngân hàng, ảnh biên lai; gia sư nhận thông báo |
+| | Xử lý khiếu nại chưa nhận tiền hoàn | Giải quyết khi gia sư bấm "Báo chưa nhận tiền hoàn" |
+| **Tra cứu lớp học** | Xem / tìm kiếm danh sách lớp | Kho dữ liệu tra cứu lớp học toàn hệ thống |
+| | Xem chi tiết lớp | Thông tin lớp, Client, Tutor, con, lịch học, lịch dời, nhật ký, đánh giá, lịch sử cọc, lịch sử ghép trước khi thành lớp |
+| **Quản lý đánh giá** | Xem danh sách / chi tiết đánh giá | Đánh giá buổi học, nhận xét của phụ huynh |
+| | Xử lý khiếu nại | Tiếp nhận và giải quyết khiếu nại của các bên |
+| | Ẩn / phản hồi đánh giá | Ẩn đánh giá vi phạm hoặc phản hồi chính thức từ trung tâm |
+| **Quản lý báo cáo thống kê** | Báo cáo lớp / gia sư / phụ huynh / đánh giá | Thống kê số lượng, tỷ lệ ghép thành công |
+| | Báo cáo doanh thu từ cọc | Cọc là nguồn thu của trung tâm (các khoản cọc được giữ) |
+| | Xuất báo cáo (Excel/PDF) (`extend`) | Xuất file phục vụ báo cáo hoạt động định kỳ |
+
+---
+
+## ⚖️ 3. Quy Tắc Nghiệp Vụ Về Cọc & Luồng Hoàn Tiền
+
+### 3.1. Bảng quy tắc xử lý cọc
+| Tình huống thực tế | Xử lý cọc | Người quyết định | Hành động hệ thống |
+| :--- | :--- | :--- | :--- |
+| **Dạy thử không đạt, không do lỗi gia sư** (PH đổi ý, học sinh bận, không hợp phong cách) | **Hoàn cọc đủ 100%** | **Admin xét** | Admin xét $\rightarrow$ Hệ thống sinh Phiếu hoàn cọc |
+| **Dạy thử không đạt, do lỗi gia sư** (Gia sư trễ giờ, thiếu kiến thức, thái độ kém) | **Không hoàn (Giữ cọc)** | **Admin xét** | Trung tâm giữ cọc làm phí tổn thất vận hành |
+| **Dạy thử đạt, giữ nguyên số buổi/tuần** | **Giữ cọc** | **Tự động** | Cọc chuyển thành phí môi giới/doanh thu trung tâm |
+| **Dạy thử đạt, giảm số buổi/tuần** (Ví dụ 2 buổi $\rightarrow$ 1 buổi) | **Hoàn phần chênh lệch** | **Tự động tính, Admin chuyển** | $\text{Số tiền hoàn} = \text{Cọc} \times \frac{\text{Số buổi giảm}}{\text{Số buổi ban đầu}}$ |
+| **Gia sư mới sau khi thử không đạt** | **Nộp cọc mới riêng** | **Tự động** | Mỗi gia sư mới nhận lớp đều có giao dịch nộp cọc độc lập |
+
+### 3.2. Luồng hoàn tiền chi tiết (Refund Lifecycle)
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor PH as Phụ huynh (Client)
-    actor CRM as Sales / Admin (CRM)
-    actor GS as Gia sư (Tutor)
-
-    %% Giai đoạn 1: Đăng tin & Ghép lớp
-    PH->>CRM: 1. Đăng yêu cầu tìm gia sư cho con (Miễn phí 100%)
-    CRM->>CRM: 2. Phân bổ Lead cho Sales -> Sales gọi tư vấn & chuẩn hóa yêu cầu
-    CRM->>CRM: 3. Matching Engine gợi ý Top 5 Gia sư phù hợp (Môn, Lịch, Địa bàn)
-    CRM->>GS: 4. Bắn thông báo mời nhận lớp tới Gia sư phù hợp
-
-    %% Giai đoạn 2: Đặt cọc & Dạy thử
-    GS->>CRM: 5. Gia sư đồng ý nhận lớp & Đóng tiền cọc nhận lớp (500k)
-    CRM->>GS: 6. Mở khóa SĐT & Địa chỉ nhà Phụ huynh
-    CRM->>PH: 7. Gửi Profile trích ngang của Gia sư (GV / SV)
-    
-    rect rgb(240, 248, 255)
-        Note over PH, GS: Giai đoạn Dạy thử (GV: 1 buổi | SV: 2 buổi)
-        GS->>PH: 8. Liên hệ hẹn ngày dạy thử thực tế tại nhà
-        PH->>CRM: 9. Đánh giá sau thời gian dạy thử
-    end
-
-    %% Giai đoạn 3: Phán quyết & Quyết toán
-    alt Kịch bản A: Phụ huynh Hài lòng (Chốt lớp)
-        PH->>CRM: 10a. Bấm "Chốt nhận gia sư" -> Bắt đầu học chính thức
-        CRM->>CRM: 11a. Tiền cọc 500k chuyển thành Doanh thu phí môi giới
-        Note over PH, GS: Hàng tháng PH thanh toán tiền học trực tiếp cho GS
-    else Kịch bản B: Reject do lỗi Phụ huynh (Đổi ý, bận)
-        PH->>CRM: 10b. Bấm "Hủy lớp" (Lý do: Gia đình bận/hoãn học)
-        CRM->>GS: 11b. Hoàn lại 100% tiền cọc (500k) cho Gia sư
-    else Kịch bản C: Reject do lỗi Gia sư (Trễ giờ, kiến thức kém)
-        PH->>CRM: 10c. Bấm "Từ chối" (Lý do: Gia sư dạy không đạt)
-        CRM->>CRM: 11c. Tịch thu cọc của Gia sư -> Trừ điểm uy tín Karma
-        CRM->>PH: 12c. Điều động Gia sư khác đến dạy thử miễn phí (Bảo hành)
-    else Kịch bản D: Giảm số buổi (Từ 2 buổi xuống 1 buổi)
-        PH->>CRM: 10d. Bấm "Chốt nhận nhưng giảm còn 1 buổi/tuần"
-        CRM->>GS: 11d. Hoàn cọc 50% (250k) cho GS, Trung tâm giữ 250k
-    end
+stateDiagram-v2
+    [*] --> XetHoan: Admin xét 'Hoàn cọc' hoặc Client chốt giảm buổi
+    XetHoan --> ChoChuyen: Tự động sinh Phiếu hoàn cọc (PENDING_TRANSFER)
+    ChoChuyen --> DaChuyen: Admin chuyển khoản & nhập Mã giao dịch/Biên lai (TRANSFERRED)
+    DaChuyen --> HoanTat: Gia sư bấm 'Đã nhận được tiền' (COMPLETED)
+    DaChuyen --> KhieuNai: Gia sư bấm 'Chưa nhận được tiền' (DISPUTED)
+    KhieuNai --> ChoChuyen: Admin tra soát lại giao dịch & cập nhật biên lai
+    DaChuyen --> HoanTat: Tự động Hoàn tất sau thời hạn quy định (nếu GS không phản hồi)
+    HoanTat --> [*]
 ```
 
 ---
 
-## 📂 4. Danh Mục Tài Liệu Chi Tiết Theo Từng Cổng
+## 📂 4. Cấu Trúc Thư Mục Tài Liệu Chi Tiết
 
-> 🌟 **TÀI LIỆU MASTER TỔNG HỢP TOÀN BỘ:** [TongHopNghiepVuCRM.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/TongHopNghiepVuCRM.md) *(Đọc liền một mạch toàn bộ 3 cổng)*
+* 📁 `bieu-do/` (**Thư mục chứa 3 file biểu đồ & thiết kế hệ thống**):
+  - 📑 [BieuDoVaDacTaChiTietUseCase_3Cong.md](bieu-do/BieuDoVaDacTaChiTietUseCase_3Cong.md): **Báo cáo chuẩn hóa 53 Use Case con nguyên tử & Đặc tả chi tiết 3 cổng (chuẩn 10 thành phần IEEE-830, 100% ngôn ngữ nghiệp vụ)**.
+  - ⚡ [BieuDoSequence_CRMGiaSu.md](bieu-do/BieuDoSequence_CRMGiaSu.md): **Tập hợp 53 biểu đồ tuần tự (Sequence Diagrams) tương ứng 1-1 với 53 Use Case con qua kiến trúc phân tầng 4 lớp**.
+  - 🏛️ [PhanTichVaBieuDoLop_ClassDiagram.md](bieu-do/PhanTichVaBieuDoLop_ClassDiagram.md): **Phân tích các lớp theo mô hình BCE (Boundary - Control - Entity) & Sơ đồ lớp (Class Diagrams)**.
+* 📄 [TongHopNghiepVuCRM.md](TongHopNghiepVuCRM.md): Toàn văn đặc tả chi tiết BRS (Business Requirements Specification).
+* 📄 [TongHopChucNangVaDienGiaiUCCon.md](TongHopChucNangVaDienGiaiUCCon.md): Bảng phân tách các chức năng con nguyên tử chuẩn hóa mới.
+* 📁 `1-client-portal/`:
+  - `01-QuanLyHoSoCon.md`
+  - `02-QuanLyYeuCauTimGiaSu.md`
+  - `03-TheoDoiLopHoc.md`
+* 📁 `2-tutor-portal/`:
+  - `01-QuanLyHoSoNangLuc.md`
+  - `02-QuanLyNhanLopVaDayThu.md`
+  - `03-QuanLyLichDay.md`
+  - `04-QuanLyTienCoc.md`
+* 📁 `3-admin-crm/`:
+  - `01-QuanLyNguoiDung.md`
+  - `02-QuanLyDuyetHoSoGiaSu.md`
+  - `03-DieuPhoiGhepLopVaXuLyCoc.md`
+  - `04-TraCuuLopHoc.md`
+  - `05-QuanLyDanhGiaVaKhieuNai.md`
+  - `06-QuanLyBaoCaoThongKe.md`
 
----
-
-### 👨‍👩‍👧 Phân hệ 1: Cổng Khách Hàng (`1-client-portal/`)
-* [01-HoSoGiaDinhVaHocSinh.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/1-client-portal/01-HoSoGiaDinhVaHocSinh.md): Quản lý tài khoản phụ huynh, hồ sơ các con, lực học, tính cách.
-* [02-DangTinTimGiaSuMienPhi.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/1-client-portal/02-DangTinTimGiaSuMienPhi.md): Quy trình đăng tin tìm gia sư miễn phí 100%, chọn đối tượng GV (1 buổi thử) / SV (2 buổi thử), cơ chế bảo mật địa chỉ.
-* [03-TraiNghiemDayThuVaDanhGia.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/1-client-portal/03-TraiNghiemDayThuVaDanhGia.md): Trải nghiệm dạy thử và form đánh giá sau dạy thử (Chốt nhận / Từ chối do lỗi GS / Hủy do lỗi PH / Giảm số buổi).
-* [04-ThanhToanVaBaoHanh30Ngay.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/1-client-portal/04-ThanhToanVaBaoHanh30Ngay.md): Cơ chế thanh toán trực tiếp cho gia sư và chính sách bảo hành đổi người miễn phí trong 30 ngày.
-* [05-TheoDoiLichHocVaNhanXet.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/1-client-portal/05-TheoDoiLichHocVaNhanXet.md): **[MỚI]** Theo dõi thời khóa biểu của con, xem nhật ký buổi học, nhận xét của gia sư và đối soát số buổi cuối tháng.
-
----
-
-### 👨‍🏫 Phân hệ 2: Cổng Đối Tác Gia Sư (`2-tutor-portal/`)
-* [01-HoSoNangLucVaPhanLoai.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/2-tutor-portal/01-HoSoNangLucVaPhanLoai.md): Xác minh CCCD/bằng cấp, phân loại Giáo viên vs Sinh viên, ma trận lịch rảnh và bán kính di chuyển.
-* [02-DiemTinNhiemKarma.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/2-tutor-portal/02-DiemTinNhiemKarma.md): Cơ chế thang điểm uy tín 100 điểm, các quy tắc thưởng/phạt, chế tài khóa tài khoản và Blacklist.
-* [03-SanLopVaDatCocNhanLop.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/2-tutor-portal/03-SanLopVaDatCocNhanLop.md): Xem sàn lớp ẩn danh, quy tắc tính phí cọc (500k), luồng thanh toán VietQR và mở khóa SĐT phụ huynh.
-* [04-QuyTrinhDayThuVaQuyetToanCoc.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/2-tutor-portal/04-QuyTrinhDayThuVaQuyetToanCoc.md): Thực hiện dạy thử (GV 1 buổi / SV 2 buổi), 4 kịch bản quyết toán cọc và quy trình khiếu nại cọc.
-* [05-NhatKyBuoiHocVaTienDo.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/2-tutor-portal/05-NhatKyBuoiHocVaTienDo.md): **[MỚI]** Điền nhật ký giảng dạy, giao bài tập về nhà, đánh giá thái độ học sinh, tải ảnh phiếu bài tập và sổ theo dõi tiến độ.
-* [06-LichDayBaoNghiVaDayBu.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/2-tutor-portal/06-LichDayBaoNghiVaDayBu.md): **[MỚI]** Thời khóa biểu đi dạy, xem địa chỉ lớp, quy chuẩn báo nghỉ trước 24h và đề xuất lịch dạy bù.
-* [07-TaiKhoanNganHangVaThuNhap.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/2-tutor-portal/07-TaiKhoanNganHangVaThuNhap.md): **[MỚI]** Quản lý tài khoản ngân hàng nhận tiền, sổ tay thu nhập đối soát học phí cuối tháng và lịch sử cọc.
-
----
-
-### 🏢 Phân hệ 3: Cổng Quản Trị Trung Tâm (`3-admin-crm/`)
-* [01-TiepNhanVaPhanBoLead.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/3-admin-crm/01-TiepNhanVaPhanBoLead.md): Tiếp nhận yêu cầu tìm gia sư từ Website Phụ huynh, tự động kiểm duyệt và đẩy thẳng lên Sàn lớp mà không cần gọi điện tư vấn.
-* [02-PheubanHangKanban.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/3-admin-crm/02-PheubanHangKanban.md): Bảng Kanban giám sát 4 giai đoạn vòng đời lớp học tự động (Đang tuyển -> Dạy thử -> Học chính thức -> Đóng lớp).
-* [03-Customer360VaNhatKyTuVan.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/3-admin-crm/03-Customer360VaNhatKyTuVan.md): Quản lý dữ liệu phụ huynh 360 độ, hồ sơ các con, lịch sử lớp học và các ticket hỗ trợ.
-* [04-SmartMatchingEngine.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/3-admin-crm/04-SmartMatchingEngine.md): Thuật toán chấm điểm % tương thích 4 trọng số (Môn, Lịch, Quận/Huyện, Karma), tự động gợi ý Top 5 gia sư và bắn thông báo Web.
-* [05-TrongTaiVaDoiSoatCoc.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/3-admin-crm/05-TrongTaiVaDoiSoatCoc.md): Màn hình đối soát cọc, thẩm định lý do từ chối dạy thử, 4 nút thao tác duyệt tài chính và lưu vết kiểm toán.
-* [06-BaoHanhCSKHVaBaoCaoKPI.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/3-admin-crm/06-BaoHanhCSKHVaBaoCaoKPI.md): Quản lý Ticket bảo hành đổi gia sư trong 30 ngày, tự động nhắc việc chăm sóc và Executive Dashboard KPI.
-* [07-PhanQuyenVaCauHinhHeThong.md](file:///c:/Users/truclh/Desktop/CRM-Gia%20s%C6%B0%20%282%29/CRM-Gia%20s%C6%B0/CRM-Gia%20s%C6%B0/docs/nghiep-vu-cai-tai/3-admin-crm/07-PhanQuyenVaCauHinhHeThong.md): **[MỚI]** Ma trận phân quyền người dùng theo vai trò (RBAC) và quản trị cấu hình tham số vận hành hệ thống.

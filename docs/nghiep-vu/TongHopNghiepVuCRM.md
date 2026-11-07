@@ -1,473 +1,375 @@
-# ĐẶC TẢ NGHIỆP VỤ HỆ THỐNG CRM TRUNG TÂM GIA SƯ
+# 📖 ĐẶC TẢ NGHIỆP VỤ HỆ THỐNG CRM GIA SƯ (MASTER BRS)
 
-> **Tài liệu:** Đặc tả Nghiệp vụ Chi tiết (Business Requirements Specification - BRS)  
-> **Phạm vi hệ thống:** 3 Cổng tương tác trên nền tảng Web: **Client Portal** (Phụ huynh/Học sinh), **Tutor Portal** (Gia sư), **Admin CRM** (Quản trị & Vận hành).
+> **Căn cứ tài liệu:** `UC_CRM_Gia_Su_Phan_ra_va_Dien_giai-1.docx` (Bản Use Case chốt)  
+> **Phiên bản:** 2.0 (Chuẩn hóa toàn diện 3 Cổng tương tác & Quy tắc Cọc)  
+> **Tác nhân tham gia:** **Client** (Phụ huynh), **Tutor** (Gia sư), **Admin** (Quản trị viên trung tâm)
 
 ---
 
 ## 📑 MỤC LỤC
 
-1. [PHẦN I: TỔNG QUAN HỆ THỐNG & LUỒNG LIÊN CỔNG](#phần-i-tổng-quan-hệ-thống--luồng-liên-cổng)
-   * [1.1. Bản đồ 3 Phân hệ Cổng Nghiệp vụ](#11-bản-đồ-3-phân-hệ-cổng-nghiệp-vụ)
-   * [1.2. Sơ đồ Luồng Nghiệp vụ Xuyên suốt (End-to-End Workflow)](#12-sơ-đồ-luồng-nghiệp-vụ-xuyên-suốt-end-to-end-workflow)
-2. [PHẦN II: PHÂN HỆ CỔNG KHÁCH HÀNG (CLIENT PORTAL)](#phần-ii-phân-hệ-cổng-khách-hàng-client-portal)
-   * [2.1. Quản lý Hồ sơ Gia đình & Học sinh (Family & Student Profile)](#21-quản-lý-hồ-sơ-gia-đình--học-sinh-family--student-profile)
-   * [2.2. Đăng Yêu cầu Tìm Gia sư (Job Request Form)](#22-đăng-yêu-cầu-tìm-gia-sư-job-request-form)
-   * [2.3. Quy trình Dạy thử & 4 Kịch bản Đánh giá](#23-quy-trình-dạy-thử--4-kịch-bản-đánh-giá)
-   * [2.4. Thanh toán Học phí Trực tiếp & Chính sách Bảo hành 30 Ngày](#24-thanh-toán-học-phí-trực-tiếp--chính-sách-bảo-hành-30-ngày)
-   * [2.5. Theo dõi Lịch học & Nhật ký Buổi học Hàng ngày](#25-theo-dõi-lịch-học--nhật-ký-buổi-học-hàng-ngày)
-3. [PHẦN III: PHÂN HỆ CỔNG ĐỐI TÁC GIA SƯ (TUTOR PORTAL)](#phần-iii-phân-hệ-cổng-đối-tác-gia-sư-tutor-portal)
-   * [3.1. Xác thực Hồ sơ Năng lực (KYC) & Phân loại Giáo viên / Sinh viên](#31-xác-thực-hồ-sơ-năng-lực-kyc--phân-loại-giáo-viên--sinh-viên)
-   * [3.2. Hệ thống Điểm Tín nhiệm Karma (Karma Scoring System)](#32-hệ-thống-điểm-tín-nhiệm-karma-karma-scoring-system)
-   * [3.3. Sàn Lớp & Quy trình Đặt cọc Nhận lớp (Commitment Deposit)](#33-sàn-lớp--quy-trình-đặt-cọc-nhận-lớp-commitment-deposit)
-   * [3.4. 4 Kịch bản Quyết toán Tiền cọc Sau Dạy thử](#34-4-kịch-bản-quyết-toán-tiền-cọc-sau-dạy-thử)
-   * [3.5. Nhật ký Giảng dạy & Theo dõi Tiến độ Học sinh](#35-nhật-ký-giảng-dạy--theo-dõi-tiến-độ-học-sinh)
-   * [3.6. Lịch dạy & Quy chuẩn Báo nghỉ 24h](#36-lịch-dạy--quy-chuẩn-báo-nghỉ-24h)
-   * [3.7. Quản lý Tài khoản Ngân hàng & Sổ tay Thu nhập Đối soát](#37-quản-lý-tài-khoản-ngân-hàng--sổ-tay-thu-nhập-đối-soát)
-4. [PHẦN IV: PHÂN HỆ CỔNG QUẢN TRỊ TRUNG TÂM (ADMIN CRM BACK-OFFICE)](#phần-iv-phân-hệ-cổng-quản-trị-trung-tâm-admin-crm-back-office)
-   * [4.1. Tiếp nhận & Tự động Đẩy Lớp Lên Sàn (Automated Job Ingestion)](#41-tiếp-nhận--tự-động-đẩy-lớp-lên-sàn-automated-job-ingestion)
-   * [4.2. Bảng Kanban Giám sát Vòng đời Lớp học (Class Lifecycle Kanban)](#42-bảng-kanban-giám-sát-vòng-đời-lớp-học-class-lifecycle-kanban)
-   * [4.3. Hồ sơ Khách hàng 360 Độ & Lịch sử Học sinh](#43-hồ-sơ-khách-hàng-360-độ--lịch-sử-học-sinh)
-   * [4.4. Bộ máy Smart Matching Engine Gợi ý Top 5 Gia sư](#44-bộ-máy-smart-matching-engine-gợi-ý-top-5-gia-sư)
-   * [4.5. Phân hệ Trọng tài Đối soát Cọc & Lưu vết Kiểm toán Audit Logs](#45-phân-hệ-trọng-tài-đối-soát-cọc--lưu-vết-kiểm-toán-audit-logs)
-   * [4.6. Quản lý Ticket Bảo hành 30 Ngày & Báo cáo KPI Vận hành](#46-quản-lý-ticket-bảo-hành-30-ngày--báo-cáo-kpi-vận-hành)
-   * [4.7. Quản lý Phân quyền Người dùng (RBAC) & Cấu hình Tham số Vận hành](#47-quản-lý-phân-quyền-người-dùng-rbac--cấu-hình-tham-số-vận-hành)
-   * [4.8. Quản Lý Dữ Liệu Gia Sư & Phụ Huynh (Users Management)](#48-quản-lý-dữ-liệu-gia-sư--phụ-huynh-users-management)
-5. [PHẦN V: QUY CHUẨN TƯƠNG TÁC NGHIỆP VỤ TRÊN GIAO DIỆN WEB](#phần-v-quy-chuẩn-tương-tác-nghiệp-vụ-trên-giao-diện-web)
-   * [5.1. Luồng Thanh toán VietQR Động theo Màn hình Thiết bị](#51-luồng-thanh-toán-vietqr-động-theo-màn-hình-thiết-bị)
-   * [5.2. Luồng Thông báo Đa kênh Thời gian thực](#52-luồng-thông-báo-đa-kênh-thời-gian-thực)
-   * [5.3. Quy chuẩn Nhập liệu Nhật ký & Quản lý Tệp tin](#53-quy-chuẩn-nhập-liệu-nhật-ký--quản-lý-tệp-tin)
-   * [5.4. Quy chuẩn Bảng làm việc Phễu Bán hàng & Phím tắt Nhanh](#54-quy-chuẩn-bảng-làm-việc-phễu-bán-hàng--phím-tắt-nhanh)
+1. [PHẦN 1: TỔNG QUAN HỆ THỐNG & LUỒNG CỐT LÕI](#phần-1-tổng-quan-hệ-thống--luồng-cốt-lõi)
+2. [PHẦN 2: CHỨC NĂNG DÙNG CHUNG (COMMON MODULES)](#phần-2-chức-năng-dùng-chung-common-modules)
+3. [PHẦN 3: CỔNG CLIENT - PHỤ HUYNH](#phần-3-cổng-client---phụ-huynh)
+4. [PHẦN 4: CỔNG TUTOR - GIA SƯ](#phần-4-cổng-tutor---gia-sư)
+5. [PHẦN 5: CỔNG ADMIN - QUẢN TRỊ VIÊN](#phần-5-cổng-admin---quản-trị-viên)
+6. [PHẦN 6: QUY TẮC NGHIỆP VỤ VỀ CỌC & LUỒNG HOÀN TIỀN](#phần-6-quy-tắc-nghiệp-vụ-về-cọc--luồng-hoàn-tiền)
+7. [PHẦN 7: BẢNG TRẠNG THÁI VÀ MÔ HÌNH DỮ LIỆU](#phần-7-bảng-trạng-thái-và-mô-hình-dữ-liệu)
 
 ---
 
-# PHẦN I: TỔNG QUAN HỆ THỐNG & LUỒNG LIÊN CỔNG
+## PHẦN 1: TỔNG QUAN HỆ THỐNG & LUỒNG CỐT LÕI
 
-## 1.1. Bản đồ 3 Phân hệ Cổng Nghiệp vụ
+### 1.1. Mô hình kết nối và vai trò tác nhân
+Hệ thống kết nối **Client** (phụ huynh học sinh) với **Tutor** (gia sư), do **Admin** (trung tâm) làm đầu mối thẩm định và điều phối:
+- **Client (Phụ huynh):** Đăng ký/đăng nhập, tạo hồ sơ con, gửi yêu cầu tìm gia sư, duyệt gia sư do Admin ghép, đề xuất lịch dạy thử, đánh giá kết quả dạy thử, chốt lịch học chính thức, theo dõi lớp học, lịch dạy, nhật ký học tập, đánh giá và gửi khiếu nại.
+- **Tutor (Gia sư):** Đăng ký/đăng nhập, hoàn thiện hồ sơ năng lực (trình độ, môn dạy, giấy tờ xác thực) gửi Admin duyệt, nhận yêu cầu được trung tâm đề xuất, nộp tiền cọc cam kết để mở khóa thông tin liên hệ phụ huynh, thống nhất lịch dạy thử, thực hiện dạy thử, xác nhận hoàn thành và đánh giá dạy thử, xác nhận lịch học chính thức, quản lý lịch dạy, điểm danh, ghi nhật ký buổi học, báo nghỉ/đổi lịch, theo dõi trạng thái tiền cọc, xác nhận đã nhận hoàn cọc hoặc gửi khiếu nại chưa nhận tiền.
+- **Admin (Trung tâm điều phối):** Quản lý tài khoản người dùng (khóa/mở khóa có lý do bắt buộc), duyệt hồ sơ năng lực gia sư, xem danh sách yêu cầu của phụ huynh, tìm kiếm và gợi ý gia sư phù hợp, gán/đề xuất gia sư cho yêu cầu, theo dõi tiến trình (duyệt, nộp cọc, dạy thử), xét kết quả dạy thử (xem đánh giá hai bên, xác định có lỗi gia sư hay không), điều phối ghép lại gia sư khác nếu phụ huynh từ chối hoặc thử không đạt, xét hoàn/giữ cọc, tạo và quản lý phiếu hoàn cọc, xác nhận đã chuyển tiền hoàn kèm mã giao dịch/biên lai, xử lý khiếu nại chưa nhận tiền hoàn, tra cứu lớp học (kho dữ liệu), quản lý đánh giá & khiếu nại, quản lý báo cáo thống kê & doanh thu từ tiền cọc.
 
-Hệ thống CRM Gia Sư vận hành trên nền tảng Web với 3 phân hệ tương tác riêng biệt:
+### 1.2. Bản chất khoản tiền cọc (Commitment Deposit)
+- **Tiền cọc** là phí trung tâm thu khi gia sư nhận lớp nhằm bảo đảm cam kết giảng dạy nghiêm túc và trách nhiệm của gia sư.
+- Mức cọc được tính căn cứ theo **số buổi/tuần** mà phụ huynh yêu cầu:
+  $$\text{Tiền cọc} = \text{Số buổi/tuần} \times 250,000 \text{ VNĐ}$$
+  *(Ví dụ: 2 buổi/tuần = 500,000 đ; 3 buổi/tuần = 750,000 đ).*
+- Mỗi gia sư mới khi được ghép vào yêu cầu đều nộp cọc riêng.
+- Gia sư chỉ xem được thông tin liên hệ của phụ huynh (Số điện thoại, địa chỉ nhà chi tiết) **sau khi đã nộp cọc thành công**.
 
-```text
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                       HỆ THỐNG CRM TRUNG TÂM GIA SƯ                         │
-└─────────────────────────────────────────────────────────────────────────────┘
-         ▲                                     ▲                       ▲
-         │                                     │                       │
-┌────────┴───────────────┐           ┌─────────┴──────────┐  ┌─────────┴───────────────┐
-│ 1. CLIENT WEB PORTAL   │           │ 2. TUTOR WEB PORTAL│  │ 3. ADMIN CRM BACK-OFFICE│
-│ (Phụ huynh & Học sinh) │           │ (Đối tác Gia sư)   │  │ (Sales & Vận hành CSKH) │
-├────────────────────────┤           ├────────────────────┤  ├─────────────────────────┤
-│ • Đăng yêu cầu tìm GS  │           │ • Xác thực hồ sơ   │  │ • Tiếp nhận đơn từ Web │
-│ • Quản lý hồ sơ các con│           │ • Điểm tín nhiệm   │  │ • Phễu Kanban 6 bước    │
-│ • Đánh giá sau dạy thử │           │ • Sàn lớp & Nộp cọc│  │ • Smart Matching Top 5  │
-│ • Trả tiền trực tiếp GS│           │ • Lịch dạy & Báo nghỉ│• Trọng tài đối soát cọc│
-│ • Đổi gia sư 30 ngày   │           │ • Nhật ký buổi học │  │ • Ticket Bảo hành 30 ngày│
-│ • Theo dõi lịch & điểm │           │ • Sổ tay thu nhập  │  │ • Báo cáo KPI doanh số  │
-└────────────────────────┘           └────────────────────┘  └─────────────────────────┘
-```
-
----
-
-## 1.2. Sơ đồ Luồng Nghiệp vụ Xuyên suốt (End-to-End Workflow)
-
+### 1.3. Luồng cốt lõi xuyên suốt
 ```mermaid
 sequenceDiagram
     autonumber
-    actor PH as Phụ huynh (Client Web)
-    actor CRM as Sales / Admin (Admin CRM Web)
-    actor GS as Gia sư (Tutor Web)
+    actor PH as Phụ huynh (Client)
+    actor AD as Quản trị viên (Admin)
+    actor GS as Gia sư (Tutor)
 
-    %% Giai đoạn 1: Đăng tin & Tự động Lên Sàn
-    PH->>CRM: 1. Đăng yêu cầu tìm gia sư trên Web (Miễn phí 100%)
-    CRM->>CRM: 2. Hệ thống tự động kiểm duyệt & Đẩy lớp lên Sàn Lớp tức thì
-    CRM->>GS: 3. Smart Matching tự động quét & Bắn chuông thông báo Web tới Top 5 Gia sư
-
-    %% Giai đoạn 2: Đặt cọc & Dạy thử
-    GS->>CRM: 4. Gia sư bấm 'Nhận lớp' & Quét mã VietQR nộp cọc 500k
-    CRM->>GS: 5. Xác nhận tiền cọc -> Mở khóa SĐT & Địa chỉ chính xác của PH
-    CRM->>PH: 6. Gửi thông báo Web: 'Đã có gia sư nhận lớp! Gia sư sẽ liên hệ bạn trong 2 giờ'
+    Note over PH, AD: 1. Tạo yêu cầu & Ghép gia sư
+    PH->>AD: Gửi yêu cầu tìm gia sư (Môn, Lịch, Số buổi/tuần)
+    AD->>AD: Tìm / Gợi ý gia sư phù hợp
+    AD->>PH: Gán / Đề xuất gia sư cho yêu cầu
     
-    rect rgb(240, 248, 255)
-        Note over PH, GS: Giai đoạn Dạy thử (Giáo viên: 1 buổi | Sinh viên: 2 buổi)
-        GS->>PH: 8. Liên hệ trong 2h & Đến nhà dạy thử theo số buổi quy định
-        GS->>CRM: 9. Điền nhật ký buổi dạy & tải ảnh bài kiểm tra lên web
-        CRM->>PH: 10. Gửi link đánh giá kết quả dạy thử
+    alt Phụ huynh từ chối gia sư
+        PH->>AD: Từ chối gia sư được đề xuất
+        AD->>AD: Ghép gia sư khác cho phụ huynh
+    else Phụ huynh đồng ý gia sư
+        PH->>AD: Duyệt đồng ý gia sư
+        AD->>GS: Bắn thông báo mời nhận lớp kèm mức cọc
+        
+        alt Gia sư từ chối nhận lớp
+            GS->>AD: Từ chối nhận lớp
+            AD->>AD: Ghép gia sư khác cho phụ huynh
+        else Gia sư nhận lớp & Nộp cọc
+            GS->>AD: Nhận lớp & Nộp tiền cọc (Quét VietQR)
+            AD->>GS: Mở khóa thông tin liên hệ Phụ huynh (SĐT, Địa chỉ)
+            
+            Note over PH, GS: 2. Chốt lịch dạy thử & Dạy thử
+            PH->>GS: Đề xuất lịch dạy thử
+            GS->>PH: Phản hồi lịch dạy thử (Đồng ý hoặc Đề xuất lại)
+            Note over PH, GS: Gia sư đến dạy thử thực tế tại nhà / online
+            GS->>AD: Xác nhận hoàn thành buổi dạy thử & Gửi đánh giá
+            PH->>AD: Gửi đánh giá buổi dạy thử
+            
+            Note over PH, AD: 3. Đánh giá & Xử lý sau dạy thử
+            alt Buổi dạy thử ĐẠT
+                PH->>AD: Đánh giá ĐẠT & Chốt lịch chính thức
+                opt Phụ huynh giảm số buổi/tuần (VD: 2 buổi -> 1 buổi)
+                    AD->>AD: Tự động tính hoàn chênh lệch (250k) & Sinh phiếu hoàn cọc
+                    AD->>GS: Chuyển khoản hoàn cọc chênh lệch (nhập mã GD & biên lai)
+                end
+                opt Phụ huynh giữ nguyên số buổi/tuần
+                    AD->>AD: Giữ nguyên cọc -> Chuyển thành doanh thu phí dịch vụ trung tâm
+                end
+                GS->>AD: Xác nhận lịch học chính thức
+                AD->>AD: Tạo LỚP HỌC CHÍNH THỨC (Status: TEACHING)
+            else Buổi dạy thử KHÔNG ĐẠT
+                PH->>AD: Đánh giá KHÔNG ĐẠT (Yêu cầu đổi gia sư)
+                AD->>AD: Xét kết quả dạy thử (Đọc đánh giá 2 bên)
+                alt Không do lỗi gia sư (Học sinh bận/không hợp tính cách)
+                    AD->>AD: Xét duyệt HOÀN CỌC ĐỦ 100% -> Sinh phiếu hoàn cọc
+                    AD->>GS: Chuyển khoản hoàn cọc & Nhập biên lai
+                    GS->>AD: Xác nhận đã nhận tiền (hoặc báo khiếu nại)
+                else Do lỗi gia sư (Trễ giờ, thiếu chuyên môn, tác phong kém)
+                    AD->>AD: Xét duyệt KHÔNG HOÀN CỌC (Trung tâm giữ cọc)
+                end
+                AD->>AD: Ghép lại gia sư mới cho Phụ huynh (Gia sư mới nộp cọc riêng)
+            end
+        end
     end
-
-    %% Giai đoạn 3: Phán quyết & Quyết toán cọc
-    alt Kịch bản A: Phụ huynh Hài lòng (Chốt lớp)
-        PH->>CRM: 11a. Bấm 'Chốt nhận gia sư' trên web
-        CRM->>CRM: 12a. Tiền cọc 500k chuyển thành Doanh thu phí môi giới
-        Note over PH, GS: Hàng tháng PH thanh toán tiền học trực tiếp cho GS (TM/CK)
-    else Kịch bản B: Reject do lỗi Phụ huynh (Đổi ý, bận)
-        PH->>CRM: 11b. Bấm 'Hủy lớp' (Lý do: Gia đình bận/hoãn học)
-        CRM->>GS: 12b. Hoàn lại 100% tiền cọc (500k) về STK ngân hàng GS trong 24h
-    else Kịch bản C: Reject do lỗi Gia sư (Trễ giờ, kiến thức kém)
-        PH->>CRM: 11c. Bấm 'Từ chối' (Lý do: Gia sư dạy không đạt)
-        CRM->>CRM: 12c. Tịch thu cọc của Gia sư -> Trừ điểm Karma
-        CRM->>PH: 13c. Tạo Ticket bảo hành: Điều động GS khác trong 24h
-    else Kịch bản D: Giảm số buổi (Từ 2 buổi xuống 1 buổi)
-        PH->>CRM: 11d. Bấm 'Chốt nhận nhưng giảm còn 1 buổi/tuần'
-        CRM->>GS: 12d. Hoàn cọc 50% (250k) cho GS, Trung tâm giữ 250k phí
-    end
 ```
 
 ---
 
-# PHẦN II: PHÂN HỆ CỔNG KHÁCH HÀNG (CLIENT PORTAL)
+## PHẦN 2: CHỨC NĂNG DÙNG CHUNG (COMMON MODULES)
 
-## 2.1. Quản lý Hồ sơ Gia đình & Học sinh (Family & Student Profile)
+### 2.1. Đăng ký tài khoản (Register)
+- **Tác nhân:** Client, Tutor.
+- **Biểu mẫu đăng ký:**
+  + Họ và tên, Số điện thoại, Email, Mật khẩu, Xác nhận mật khẩu, Vai trò đăng ký (`PARENT` hoặc `TUTOR`).
+- **Quan hệ `include`: Xác thực Email/OTP:**
+  + Sau khi gửi form đăng ký, hệ thống gửi mã OTP xác thực (6 chữ số) đến Số điện thoại/Email.
+  + Người dùng nhập đúng mã OTP trong vòng 5 phút để kích hoạt tài khoản (`isActive = true`).
 
-* **Xác thực tài khoản:** Đăng nhập qua **Số điện thoại + OTP Zalo/SMS** hoặc **Google Login**.
-* **Quản lý đa học sinh:** Mỗi tài khoản phụ huynh quản lý tối đa 5 học sinh trong gia đình.
-* **Cấu trúc dữ liệu học sinh (`students`):**
-
-| Trường dữ liệu | Bắt buộc | Ví dụ dữ liệu | Ý nghĩa nghiệp vụ |
-| :--- | :---: | :--- | :--- |
-| `full_name` | Có | Nguyễn Minh Khôi | Tên học sinh |
-| `gender` | Có | Nam / Nữ | Tiêu chí ghép gia sư theo nguyện vọng gia đình |
-| `birth_date` | Có | 15/08/2012 | Xác định chính xác khối lớp và độ tuổi |
-| `school_name` | Không | THCS Trưng Vương | Nhận diện chương trình đào tạo (Công lập / Quốc tế) |
-| `current_grade` | Có | Lớp 8 | Khối lớp bám sát sách giáo khoa |
-| `academic_level` | Có | Mất gốc Hình học | Năng lực học tập hiện tại cần bổ trợ |
-| `personality_notes`| Không| Nhút nhát, sợ hỏi | Ghi chú tâm lý giúp gia sư chuẩn bị phương pháp dạy |
-| `target_goal` | Không | Thi đỗ chuyên Toán | Mục tiêu đầu ra để xây dựng lộ trình học |
-
-* **Quy tắc bảo lưu dữ liệu (BR-STUDENT-DELETE):**
-  * Học sinh chưa có lớp học: Được phép xóa vĩnh viễn khỏi danh sách.
-  * Học sinh đã từng phát sinh lớp học: Chỉ được phép bấm "Ẩn hồ sơ", toàn bộ dữ liệu lịch sử buổi học và điểm số được lưu giữ phục vụ đối soát.
-
----
-
-## 2.2. Đăng Yêu cầu Tìm Gia sư (Job Request Form)
-
-* **Chi phí:** **Miễn phí 100%**. Phụ huynh không cần thanh toán bất kỳ khoản tiền nào khi đăng tin.
-* **Quy trình đăng tin gồm 5 bước:**
-  1. **Chọn học sinh:** Chọn 1 con từ danh sách hồ sơ gia đình.
-  2. **Chọn môn học:** Toán, Vật lý, Hóa học, Ngữ văn, Tiếng Anh, Luyện thi đại học...
-  3. **Yêu cầu đối tượng gia sư:**
-     * 👩‍🏫 **Giáo viên:** Có kinh nghiệm giảng dạy lâu năm. **Quy định dạy thử: 1 buổi**.
-     * 🎓 **Sinh viên:** Nhiệt huyết, mức phí hợp lý. **Quy định dạy thử: 2 buổi**.
-     * Giới tính ưu tiên: Nam / Nữ / Không yêu cầu.
-  4. **Thời gian học mong muốn:**
-     * Số buổi trong tuần (ví dụ: 2 buổi/tuần, 3 buổi/tuần).
-     * Ma trận ca học: Chọn thứ trong tuần và khung giờ (Sáng / Chiều / Tối).
-  5. **Địa điểm học & Mức học phí:**
-     * Địa chỉ: Tỉnh/Thành phố $\rightarrow$ Quận/Huyện $\rightarrow$ Phường/Xã $\rightarrow$ Tên đường/Chung cư $\rightarrow$ Số nhà/Căn hộ.
-     * Mức học phí đề xuất: Ví dụ 200,000 đ - 300,000 đ / buổi (thời lượng 1.5h - 2h).
+### 2.2. Đăng nhập hệ thống (Login)
+- **Tác nhân:** Cả 3 tác nhân (Admin, Client, Tutor).
+- **Quy trình:**
+  + Đăng nhập bằng Số điện thoại (hoặc Email) và Mật khẩu.
+  + Hệ thống kiểm tra: Tài khoản có bị khóa không (`isActive = false` thì báo lỗi kèm lý do khóa do Admin nhập).
+  + Trả về JWT Token và thông tin Profile tương ứng với quyền hạn (`UserRole`).
+- **Quan hệ `extend`: Quên mật khẩu / Đặt lại mật khẩu:**
+  + Người dùng bấm "Quên mật khẩu", nhập Số điện thoại đã đăng ký.
+  + Nhận mã OTP xác thực để nhập mật khẩu mới.
+- **Đổi mật khẩu:**
+  + Người dùng đã đăng nhập có thể nhập Mật khẩu hiện tại và Mật khẩu mới để thay đổi.
+- **Đăng xuất:**
+  + Thu hồi phiên, xóa Token và làm sạch thông tin phiên lưu trữ trên trình duyệt.
 
 ---
 
-## 2.3. Quy trình Dạy thử & 4 Kịch bản Đánh giá
+## PHẦN 3: CỔNG CLIENT - PHỤ HUYNH
 
-Sau khi hoàn thành số buổi dạy thử quy định (**1 buổi đối với Giáo viên, 2 buổi đối với Sinh viên**), hệ thống gửi thông báo kèm đường link đánh giá cho phụ huynh với 4 lựa chọn:
+### 3.1. UC: Quản lý hồ sơ con
+- **Mục tiêu:** Lưu trữ thông tin học tập của các con trong gia đình để làm dữ liệu nền khi đăng ký tìm gia sư.
+- **Xem danh sách hồ sơ con:** Hiển thị thẻ thông tin từng người con (Họ tên, khối lớp, trường học, học lực, đặc điểm tính cách).
+- **Thêm hồ sơ con:** Biểu mẫu gồm Họ tên, giới tính, ngày sinh, khối lớp (Lớp 1 - Lớp 12, Luyện thi), trường đang học, lực học hiện tại (Yếu, Trung bình, Khá, Giỏi), mục tiêu học tập, ghi chú tính cách/phương pháp tiếp thu.
+- **Cập nhật hồ sơ con:** Sửa đổi thông tin lớp, học lực, mục tiêu khi có thay đổi.
+- **Xóa hồ sơ con:** Xóa hồ sơ (chỉ cho phép xóa mềm khi học sinh chưa có lớp đang học).
 
-```text
-[KẾT THÚC THỜI GIAN DẠY THỬ (GV: 1B | SV: 2B)]
-                     │
-    ┌────────────────┼────────────────┬────────────────┐
-    ▼                ▼                ▼                ▼
-1. CHỐT NHẬN GS  2. TỪ CHỐI DO GS  3. HỦY DO PH    4. GIẢM BUỔI
-  (Accept)       (Tutor Fault)    (Parent Fault)   (Scale Down)
-    │                │                │                │
-Chuyển cọc 500k  Tịch thu cọc GS  Hoàn 100% cọc GS Hoàn 50% cọc (250k)
-thành Phí Môi    Kích hoạt Ticket (500k) trong 24h Trung tâm giữ 250k
-giới trung tâm   Bảo hành ĐỔI GS  Không phạt GS    Lớp tiếp tục học
-```
+### 3.2. UC: Quản lý yêu cầu tìm gia sư
+- **Tạo yêu cầu tìm gia sư:**
+  + Chọn học sinh từ danh sách hồ sơ con.
+  + Chọn môn học (Toán, Tiếng Việt/Ngữ Văn, Tiếng Anh, Vật Lý, Hóa Học, Sinh Học, Tin Học, Rèn chữ...).
+  + Chọn hình thức học: Trực tiếp tại nhà (Offline) hoặc Học trực tuyến (Online).
+  + Chọn lịch học mong muốn (Các buổi trong tuần, ca học sáng/chiều/tối).
+  + **Chọn số buổi/tuần:** (1 buổi, 2 buổi, 3 buổi, 4 buổi, 5 buổi/tuần). Đây là **căn cứ tính cọc** cho gia sư.
+  + Ngân sách dự kiến/buổi (ví dụ 150k, 200k, 250k, 300k, 500k).
+  + Yêu cầu về gia sư (Giới tính ưu tiên: Nam/Nữ/Tùy chọn; Đối tượng: Sinh viên / Giáo viên; Yêu cầu cụ thể khác).
+- **Xem danh sách / chi tiết / trạng thái yêu cầu:**
+  + Theo dõi từng yêu cầu với chuỗi trạng thái trực quan:
+    * `NEW`: Yêu cầu mới gửi, chờ trung tâm xử lý.
+    * `PROPOSED`: Admin đã đề xuất gia sư, chờ Phụ huynh xem duyệt.
+    * `AWAITING_DEPOSIT`: Phụ huynh đã duyệt, chờ gia sư nộp cọc.
+    * `TRIAL_SCHEDULING`: Gia sư đã cọc, hai bên đang thống nhất lịch dạy thử.
+    * `TRIAL_ONGOING`: Đã chốt lịch thử, đang trong giai đoạn dạy thử.
+    * `TRIAL_EVALUATING`: Đã dạy thử xong, chờ Phụ huynh đánh giá kết quả.
+    * `OFFICIAL_CLASS`: Dạy thử đạt, đã chuyển thành Lớp học chính thức.
+    * `CANCELLED`: Yêu cầu đã hủy.
+- **Chỉnh sửa yêu cầu:** Phụ huynh có thể sửa môn, lịch, ngân sách khi yêu cầu còn ở trạng thái `NEW` (chưa ghép gia sư).
+- **Hủy yêu cầu:** Hủy yêu cầu khi gia đình không còn nhu cầu tìm gia sư.
+- **Duyệt gia sư được ghép:**
+  + Xem Profile trích ngang của gia sư do Admin đề xuất: Họ tên, trình độ, trường tốt nghiệp/đang học, kinh nghiệm, chứng chỉ, đánh giá sao.
+  + **Hành động 1 - Đồng ý:** Chuyển trạng thái yêu cầu sang chờ gia sư nộp cọc.
+  + **Hành động 2 - Từ chối:** Nhập lý do không phù hợp $\rightarrow$ Thông báo cho Admin để Admin tìm kiếm đề xuất gia sư khác.
+- **Đề xuất lịch dạy thử:**
+  + Sau khi gia sư nộp cọc thành công, Phụ huynh chọn ngày và giờ dự kiến cho buổi dạy thử đầu tiên.
+  + Gửi đề xuất sang cho Gia sư phản hồi.
+- **Đánh giá buổi dạy thử:**
+  + Sau khi gia sư xác nhận hoàn thành buổi thử, Phụ huynh vào đánh giá:
+    * **Trường hợp 1 - ĐẠT:** Bấm "Đạt yêu cầu". Hệ thống mở bước Chốt lịch học chính thức.
+    * **Trường hợp 2 - KHÔNG ĐẠT:** Bấm "Không đạt" và nhập lý do/nhận xét (Gia sư dạy không đúng kiến thức, trễ giờ, phương pháp không hợp...). Yêu cầu được chuyển về Admin để xét kết quả và đổi gia sư khác.
+- **Chốt lịch học chính thức:**
+  + Sau khi đánh giá Đạt, Phụ huynh xác nhận thời khóa biểu học chính thức.
+  + **Tùy chọn thay đổi số buổi/tuần:**
+    * Giữ nguyên số buổi: Lớp chính thức hoạt động theo thỏa thuận ban đầu.
+    * Giảm số buổi/tuần (ví dụ từ 2 buổi xuống 1 buổi/tuần): Hệ thống tự động ghi nhận số tiền cọc chênh lệch cần hoàn lại cho gia sư và tự động tạo Phiếu hoàn cọc.
 
-1. **Kịch bản 1: Chốt nhận gia sư (`ACCEPT`)**
-   * Đánh giá chất lượng (1 - 5 sao) kèm nhận xét.
-   * Lớp chuyển sang trạng thái chính thức `TEACHING`.
-   * Học phí buổi dạy thử được tính gộp vào kỳ thanh toán học phí đầu tiên cho gia sư.
-2. **Kịch bản 2: Từ chối do lỗi Gia sư (`REJECT_TUTOR_FAULT`)**
-   * Lý do vi phạm bắt buộc: *Đến muộn, tác phong thiếu chuẩn mực, hổng kiến thức, phương pháp dạy không phù hợp*.
-   * Hệ thống kích hoạt Ticket **Bảo hành đổi gia sư miễn phí trong 24 giờ** và tịch thu cọc của gia sư vi phạm.
-3. **Kịch bản 3: Hủy do lý do Phụ huynh (`REJECT_PARENT_FAULT`)**
-   * Lý do: *Gia đình có việc bận đột xuất, học sinh đổi lịch học ở trường, tạm hoãn tìm gia sư*.
-   * Trung tâm thực hiện **hoàn lại 100% tiền cọc (500k)** cho gia sư trong 24 giờ.
-4. **Kịch bản 4: Giảm số buổi (`SCALE_DOWN`)**
-   * Phụ huynh muốn giảm số buổi học (ví dụ: từ 2 buổi xuống 1 buổi/tuần).
-   * Trung tâm điều chỉnh lớp và hoàn lại 50% tiền cọc (250k) cho gia sư.
-
----
-
-## 2.4. Thanh toán Học phí Trực tiếp & Chính sách Bảo hành 30 Ngày
-
-* **Cơ chế thanh toán trực tiếp:**
-  * Phụ huynh không cần nạp tiền vào ví trung gian trên hệ thống.
-  * Hàng tháng (hoặc sau mỗi chu kỳ 10 buổi học), phụ huynh thanh toán học phí trực tiếp cho gia sư bằng tiền mặt hoặc chuyển khoản ngân hàng.
-* **Chính sách Bảo hành 30 ngày (30-Day Warranty):**
-  * Trong vòng 30 ngày kể từ buổi dạy đầu tiên: Nếu gia sư xin nghỉ đột xuất hoặc dạy không hiệu quả, phụ huynh được quyền bấm **"Yêu cầu đổi gia sư"** hoàn toàn miễn phí.
-  * Phụ huynh chỉ thanh toán cho gia sư cũ số buổi thực tế đã học.
-  * Trung tâm cam kết điều động gia sư mới đến nhà dạy thử trong vòng **24 giờ**.
-
----
-
-## 2.5. Theo dõi Lịch học & Nhật ký Buổi học Hàng ngày
-
-* **Thời khóa biểu trực quan (Calendar View):** Theo dõi lịch học của các con theo tuần/tháng với màu sắc phân biệt từng bé.
-* **Xem Nhật ký buổi học:**
-  * Kiến thức trọng tâm đã học trong buổi.
-  * Bài tập về nhà được giao.
-  * Đánh giá thái độ học tập và mức độ tiếp thu bài của con.
-  * Xem trực tiếp ảnh chụp phiếu bài tập, bài kiểm tra 15 phút đính kèm.
-* **Báo nghỉ học & Duyệt học bù:**
-  * Bấm nút "Báo nghỉ" khi con ốm/bận $\rightarrow$ Hệ thống tự động báo cho gia sư và tư vấn viên.
-  * Duyệt khung giờ học bù do gia sư đề xuất trực tiếp trên giao diện web.
-* **Sổ đối soát số buổi cuối tháng:** Tự động tổng hợp số buổi thực tế đã học trong tháng: *Ví dụ: 8 buổi $\times$ 200,000 đ = 1,600,000 đ*, đảm bảo minh bạch, tránh tranh cãi về số buổi.
+### 3.3. UC: Theo dõi lớp học chính thức
+- **Xem danh sách / chi tiết lớp:** Chỉ hiển thị các lớp đã hoàn tất dạy thử và chuyển thành chính thức (`ClassStatus = TEACHING`).
+- **Xem thông tin chi tiết lớp:** Gia sư phụ trách, học sinh, số buổi đã học, thời khóa biểu hàng tuần, thông tin liên hệ gia sư.
+- **Xem lịch học và nhật ký buổi học:**
+  + Xem từng buổi học đã diễn ra: Ngày giờ, trạng thái điểm danh (`ATTENDED`).
+  + Đọc nhật ký buổi học do gia sư ghi lại: Nội dung đã dạy, mức độ tiếp thu của con, bài tập về nhà.
+- **Gửi đánh giá lớp / gia sư (`extend`):** Đánh giá số sao (1-5 sao) và nhận xét về gia sư định kỳ sau các buổi học chính thức.
+- **Gửi khiếu nại (`extend`):** Gửi khiếu nại lên trung tâm nếu gia sư nghỉ không báo trước hoặc vi phạm nội quy.
 
 ---
 
-# PHẦN III: PHÂN HỆ CỔNG ĐỐI TÁC GIA SƯ (TUTOR PORTAL)
+## PHẦN 4: CỔNG TUTOR - GIA SƯ
 
-## 3.1. Xác thực Hồ sơ Năng lực (KYC) & Phân loại Giáo viên / Sinh viên
+### 4.1. UC: Quản lý hồ sơ năng lực
+- **Cập nhật thông tin cá nhân:** Họ tên, ngày sinh, giới tính, số điện thoại, email, địa chỉ thường trú, ảnh đại diện chân dung.
+- **Khai báo trình độ, môn dạy, kinh nghiệm:**
+  + Đối tượng: Giáo viên / Sinh viên / Cử nhân.
+  + Đơn vị đào tạo / Trường Đại học, chuyên ngành.
+  + Danh sách môn học và khối lớp có thể nhận dạy.
+  + Kinh nghiệm gia sư thực tế (số năm, thành tích học sinh).
+- **Tải lên giấy tờ xác thực (KYC):**
+  + Ảnh chụp 2 mặt Căn cước công dân.
+  + Thẻ sinh viên (đối với sinh viên) hoặc Bằng tốt nghiệp đại học / Chứng chỉ sư phạm (đối với giáo viên).
+  + Các chứng chỉ ngoại ngữ (IELTS, TOEIC), giải thưởng học sinh giỏi (nếu có).
+- **Gửi hồ sơ chờ duyệt:** Bấm gửi hồ sơ sau khi hoàn thiện để Admin thẩm định.
+- **Xem kết quả duyệt / bổ sung hồ sơ:**
+  + Xem trạng thái: Đã duyệt (`APPROVED`), Từ chối (`REJECTED`) hoặc Cần bổ sung (`NEED_UPDATE`).
+  + Xem lời nhắn / lý do phản hồi từ Admin để kịp thời cập nhật lại hồ sơ nếu có sai sót.
 
-* **Hồ sơ thẩm định:** Tải ảnh 2 mặt CCCD, Thẻ sinh viên (đối với SV) hoặc Bằng tốt nghiệp Sư phạm / Chứng chỉ sư phạm (đối với GV).
-* **Phân loại gia sư (`tutor_type`):**
-  * `TEACHER` (Giáo viên): Dạy thử **1 buổi**.
-  * `STUDENT` (Sinh viên): Dạy thử **2 buổi**.
-* **Thiết lập Lịch rảnh & Khu vực nhận dạy:** Khai báo các buổi rảnh trong tuần và danh sách các Quận/Huyện có thể nhận dạy (ví dụ: Cầu Giấy, Nam Từ Liêm, Đống Đa) để nhận gợi ý lớp phù hợp.
+### 4.2. UC: Quản lý nhận lớp & Dạy thử
+- **Xem yêu cầu được đề xuất / thông báo nộp cọc:**
+  + Nhận thông báo khi được Admin đề xuất vào một lớp và Phụ huynh đã bấm đồng ý.
+  + Xem chi tiết lớp: Môn học, khối lớp, địa bàn quận/huyện, số buổi/tuần, mức học phí, yêu cầu của gia đình.
+  + **Bảo mật thông tin:** Tại bước này, hệ thống **chưa hiển thị Số điện thoại và Địa chỉ nhà chi tiết** của Phụ huynh.
+- **Nhận lớp:** Bấm "Đồng ý nhận lớp".
+- **Nộp cọc (`include` trong Nhận lớp):**
+  + Hệ thống hiển thị mã VietQR động chứa đúng số tiền cọc (tính theo số buổi/tuần) và cú pháp nội dung chuyển khoản.
+  + Gia sư quét mã thanh toán nộp cọc vào tài khoản trung tâm.
+- **Từ chối nhận lớp:** Nếu gia sư bận lịch hoặc không phù hợp, có thể từ chối để Admin chuyển cho ứng viên khác.
+- **Xem thông tin liên hệ phụ huynh:**
+  + **Ngay sau khi giao dịch nộp cọc được ghi nhận thành công**, hệ thống mở khóa hiển thị đầy đủ Số điện thoại, Tên phụ huynh và Địa chỉ nhà chính xác để hai bên kết nối.
+- **Phản hồi lịch dạy thử:**
+  + Nhận lịch dạy thử do Phụ huynh đề xuất.
+  + Gia sư bấm "Đồng ý" hoặc bấm "Đề xuất lại" nếu bị trùng lịch bận.
+- **Xác nhận hoàn thành buổi dạy thử:** Sau khi kết thúc buổi dạy thử tại nhà hoặc online, gia sư bấm nút "Xác nhận đã hoàn thành buổi dạy thử".
+- **Đánh giá buổi dạy thử:**
+  + Gia sư gửi nhận xét về buổi học: Tinh thần học tập của học sinh, kiến thức nền tảng, giáo trình dự kiến.
+  + Nhận xét này là căn cứ khách quan để Admin đối chiếu và xét lỗi nếu phát sinh tranh chấp.
+- **Xác nhận lịch học chính thức:** Khi Phụ huynh đánh giá Đạt và chốt lại lịch/số buổi, Gia sư bấm xác nhận đồng thuận thời khóa biểu để bước vào giảng dạy chính thức.
 
----
+### 4.3. UC: Quản lý lịch dạy (chỉ cho lớp chính thức)
+- **Xem lịch dạy:** Bảng thời khóa biểu tuần/tháng các buổi học chính thức.
+- **Xác nhận / Điểm danh buổi dạy:** Sau mỗi buổi dạy, gia sư check-in hoàn thành ca học.
+- **Ghi nhật ký buổi học:**
+  + Nhập nội dung bài giảng vừa hoàn thành.
+  + Nhận xét ý thức và mức độ tiếp thu bài của học sinh.
+  + Giao bài tập về nhà.
+- **Báo nghỉ / đổi lịch buổi dạy (`extend`):**
+  + Nếu có việc bận đột xuất, gia sư gửi yêu cầu xin dời lịch buổi dạy trước tối thiểu 12-24h và đề xuất buổi dạy bù.
 
-## 3.2. Hệ thống Điểm Tín nhiệm Karma (Karma Scoring System)
-
-* **Điểm khởi tạo:** Mỗi gia sư được cấp **100 điểm Karma** khi tài khoản được phê duyệt.
-* **Quy tắc cộng điểm thưởng:**
-  * Dạy thử thành công và được phụ huynh nhận dạy chính thức: $+15$ điểm.
-  * Nhận đánh giá 5 sao từ phụ huynh: $+10$ điểm.
-  * Nộp cọc và liên hệ phụ huynh đúng hạn trong 2 giờ: $+5$ điểm.
-* **Quy tắc trừ điểm phạt:**
-  * Nhận lớp nhưng tự ý bỏ không đến dạy thử: $-50$ điểm (Tịch thu 100% cọc).
-  * Đến muộn buổi dạy không báo trước: $-20$ điểm.
-  * Bị phản ánh hổng kiến thức sư phạm: $-25$ điểm.
-  * Báo nghỉ muộn dưới 24 giờ: $-10$ điểm.
-* **4 Hạng danh hiệu Gia sư:**
-  * 🥇 **Ưu Tú ($\ge 120$ điểm):** Huy hiệu Sao vàng, ưu tiên xem lớp VIP sớm 2 giờ, chiết khấu 10% phí cọc.
-  * 🥈 **Chuẩn (60 - 119 điểm):** Hoạt động bình thường.
-  * ⚠️ **Cảnh Báo (20 - 59 điểm):** Giới hạn chỉ được nhận tối đa 1 lớp tại một thời điểm.
-  * 🚫 **Blacklist ($< 20$ điểm):** Khóa tài khoản vĩnh viễn, đưa CCCD và SĐT vào danh sách đen.
-
----
-
-## 3.3. Sàn Lớp & 2 Cơ Chế Nhận Lớp Của Gia Sư
-
-Gia sư có thể nhận lớp thông qua **2 hình thức song song**:
-1. **Hình thức 1 - Chủ động tìm trên Sàn lớp (Open Job Board):** Gia sư tự do lướt danh sách các lớp đang tuyển dụng trên Cổng Web Gia sư $\rightarrow$ Chọn lớp thấy phù hợp với môn dạy, lịch rảnh và quận/huyện của mình $\rightarrow$ Bấm nút *"Nhận lớp này"*.
-2. **Hình thức 2 - Nhận thông báo gợi ý từ hệ thống (Smart Matching):** Khi có lớp mới khớp cao với hồ sơ của gia sư (đúng môn, đúng khối lớp, khớp lịch rảnh, cùng Quận/Huyện), hệ thống **tự động bắn thông báo chuông trực tiếp trên Trang Web** cho Top 5 gia sư phù hợp nhất $\rightarrow$ Gia sư bấm vào thông báo để xem và chốt nhận lớp nhanh.
-
----
-
-### Quy chuẩn tin tuyển dụng trên Sàn lớp:
-* Hiển thị địa chỉ mốc cụ thể để gia sư nắm được khu vực:
-  > `SIÊU GẤP - SAM207 - TOÁN 10 (TB, KHÁ) - 200K/ 1,5 TIẾNG - 3B/TUẦN (TỐI T3,5,7) - CC HOPE 3, NGUYỄN LAM, SÀI ĐỒNG, LONG BIÊN - YCSV NỮ, DẠY TỐT`
-* **Thông tin CÔNG KHAI:** Mã lớp, Môn học, Khối lớp, Mức thù lao, Lịch học, Yêu cầu giới tính, Tên tòa chung cư, Tên đường, Phường, Quận.
-* **Thông tin BẢO MẬT (Chỉ mở khóa sau khi nộp cọc):** Họ tên phụ huynh, Số điện thoại và Số nhà/Số phòng cụ thể.
-
-### Quy trình nộp cọc nhận lớp (500,000 đ):
-1. Dù là tự tìm trên sàn hay bấm từ thông báo Web, gia sư đều bấm nút **"Nhận lớp này"**.
-2. Hệ thống sinh mã VietQR động chứa số tiền 500k và cú pháp giao dịch nhận diện.
-3. Gia sư thực hiện chuyển khoản nộp cọc $\rightarrow$ Khoản tiền được chuyển sang trạng thái **`HELD` (Tạm giữ)**.
-4. Màn hình tự động mở khóa toàn bộ thông tin liên hệ của phụ huynh.
-5. Đồng hồ đếm ngược **2 giờ**: Gia sư có trách nhiệm gọi điện cho phụ huynh để hẹn lịch dạy thử.
-
----
-
-## 3.4. 4 Kịch Bản Quyết Toán Tiền Cọc Sau Dạy Thử
-
-```mermaid
-flowchart TD
-    Held[Tiền cọc 500k ở trạng thái TẠM GIỮ - HELD] --> Check{Đánh giá sau đợt dạy thử}
-    
-    Check -->|Kịch bản 1: Nhận lớp thành công| S1[Chuyển cọc thành Phí Môi Giới<br>Trạng thái: CONFIRMED_FEE]
-    Check -->|Kịch bản 2: Bị Reject do lỗi Phụ huynh| S2[Hoàn 100% cọc: Chuyển lại 500k cho GS<br>Trạng thái: REFUNDED_FULL]
-    Check -->|Kịch bản 3: Bị Reject do lỗi Gia sư| S3[Tịch thu 100% cọc & Trừ điểm Karma<br>Trạng thái: FORFEITED]
-    Check -->|Kịch bản 4: Phụ huynh giảm số buổi| S4[Hoàn 50% cọc: Trả 250k cho GS<br>Trạng thái: REFUNDED_PARTIAL]
-```
-
-1. **Nhận lớp thành công (`CONFIRMED_FEE`):** Tiền cọc 500k chuyển thành doanh thu phí môi giới của trung tâm. Gia sư dạy chính thức, nhận 100% học phí từ phụ huynh cuối tháng, cộng $+15$ điểm Karma.
-2. **Từ chối do lỗi Phụ huynh (`REFUNDED_FULL`):** Phụ huynh bận việc, đổi ý không thuê $\rightarrow$ Kế toán hoàn 100% tiền cọc (500k) về tài khoản ngân hàng của gia sư trong 24 giờ.
-3. **Từ chối do lỗi Gia sư (`FORFEITED`):** Gia sư đến muộn, bỏ dạy, không đạt yêu cầu $\rightarrow$ Trung tâm tịch thu 100% tiền cọc (500k) và trừ $-25$ đến $-50$ điểm Karma.
-4. **Giảm số buổi học (`REFUNDED_PARTIAL`):** Giảm từ 2 buổi xuống 1 buổi/tuần $\rightarrow$ Trung tâm hoàn 50% tiền cọc (250k) cho gia sư, chỉ thu phí 250k.
+### 4.4. UC: Quản lý tiền cọc
+- **Xem trạng thái và lịch sử cọc:**
+  + Thống kê các khoản cọc theo từng lớp:
+    * `Đã nộp`: Cọc đang được giữ trong giai đoạn nhận lớp & dạy thử.
+    * `Hoàn đủ 100%`: Cọc được hoàn do dạy thử không đạt mà không có lỗi của gia sư.
+    * `Hoàn một phần`: Cọc được hoàn phần chênh lệch khi phụ huynh giảm số buổi/tuần.
+    * `Trung tâm giữ`: Cọc chuyển thành doanh thu trung tâm (khi lớp thành công) hoặc trung tâm giữ cọc do gia sư vi phạm lỗi.
+- **Xem chi tiết lý do hoàn / không hoàn:** Minh bạch rõ ràng lý do được phê duyệt bởi Admin hoặc lý do tự động tính toán từ hệ thống.
+- **Xác nhận đã nhận tiền hoàn:**
+  + Khi Admin đã thực hiện lệnh chuyển tiền hoàn và đăng tải biên lai lên hệ thống, gia sư nhận thông báo.
+  + Gia sư kiểm tra tài khoản ngân hàng và bấm "Xác nhận đã nhận được tiền" $\rightarrow$ Phiếu hoàn cọc chuyển sang trạng thái `COMPLETED` (Hoàn tất).
+- **Báo chưa nhận tiền hoàn:**
+  + Nếu sau khi Admin báo đã chuyển mà tài khoản gia sư chưa nhận được tiền, gia sư bấm "Báo chưa nhận tiền hoàn" và nhập phản ánh.
+  + Hệ thống gửi cảnh báo khẩn đến Admin để tra soát lại với ngân hàng.
 
 ---
 
-## 3.5. Nhật Ký Giảng Dạy & Theo Dõi Tiến Độ Học Sinh
+## PHẦN 5: CỔNG ADMIN - QUẢN TRỊ VIÊN
 
-* **Báo cáo sau mỗi buổi dạy:**
-  * Giờ bắt đầu và giờ kết thúc thực tế.
-  * Nội dung kiến thức đã giảng dạy.
-  * Bài tập về nhà được giao.
-  * Đánh giá thái độ học tập và mức độ tiếp thu (1 - 5 sao + nhận xét).
-  * Đính kèm ảnh phiếu bài tập, bài kiểm tra 15 phút.
-* **Biểu đồ tiến độ học sinh:** Tự động tổng hợp điểm số các bài kiểm tra thành biểu đồ đường thể hiện sự tiến bộ của học sinh qua từng tuần/tháng.
+### 5.1. UC: Quản lý người dùng
+- **Xem / tìm kiếm danh sách tài khoản:**
+  + Quản lý toàn bộ tài khoản Client (Phụ huynh) và Tutor (Gia sư).
+  + Bộ lọc đa tiêu chí: Theo vai trò (`PARENT` / `TUTOR`), trạng thái (`Đang hoạt động` / `Bị khóa`), từ khóa tìm kiếm (Họ tên, SĐT, Email).
+- **Xem chi tiết tài khoản:** Xem hồ sơ người dùng, các yêu cầu/lớp học liên quan, lịch sử nộp cọc, đánh giá phản hồi.
+- **Cập nhật thông tin tài khoản:** Hỗ trợ cập nhật số điện thoại, sửa email hoặc đặt lại thông tin theo yêu cầu hỗ trợ của khách hàng.
+- **Khóa / mở khóa tài khoản:**
+  + **Quy tắc bắt buộc:** Khi bấm "Khóa tài khoản", hệ thống yêu cầu Admin **bắt buộc phải nhập Lý do khóa** (ví dụ: Gian lận thông tin, vi phạm hợp đồng, khiếu nại nhiều lần...).
+  + Lý do này sẽ hiển thị trực tiếp cho người dùng khi họ cố gắng đăng nhập.
+
+### 5.2. UC: Quản lý duyệt hồ sơ gia sư
+- **Xem danh sách hồ sơ chờ duyệt:** Bảng danh sách các gia sư ở trạng thái `PENDING_REVIEW` mới nộp hồ sơ.
+- **Xem chi tiết hồ sơ:**
+  + Xem toàn bộ thông tin cá nhân, trường học, chuyên môn.
+  + Xem tài liệu đính kèm: Ảnh phóng to CCCD, thẻ sinh viên, bằng tốt nghiệp, chứng chỉ.
+- **Ra quyết định kiểm duyệt:**
+  + `Duyệt (APPROVE)`: Kích hoạt hồ sơ gia sư thành công (`status = ACTIVE`), gia sư đủ điều kiện để được ghép lớp.
+  + `Từ chối (REJECT)`: Từ chối hồ sơ không đạt tiêu chuẩn kèm ghi chú lý do.
+  + `Yêu cầu bổ sung (NEED_UPDATE)`: Gửi yêu cầu gia sư chụp lại ảnh giấy tờ rõ nét hoặc cập nhật thêm bằng cấp còn thiếu.
+
+### 5.3. UC: Điều phối ghép lớp & Xử lý cọc
+- **Xem danh sách yêu cầu của Client:** Bảng điều hành tổng hợp các yêu cầu tìm gia sư với đầy đủ thông tin môn, lớp, địa bàn, lịch học.
+- **Tìm / gợi ý gia sư phù hợp:**
+  + Bộ lọc thông minh tìm kiếm gia sư có môn dạy, khối lớp, khu vực sinh sống và lịch rảnh trùng khớp với yêu cầu của phụ huynh.
+- **Gán / đề xuất gia sư cho yêu cầu:**
+  + Chọn gia sư phù hợp nhất và bấm "Đề xuất cho Phụ huynh".
+  + Yêu cầu chuyển sang trạng thái `PROPOSED` để phụ huynh xem xét hồ sơ gia sư.
+- **Theo dõi tiến trình:**
+  + Theo dõi từng bước theo thời gian thực: Phụ huynh duyệt $\rightarrow$ Gia sư nhận được thông báo $\rightarrow$ Gia sư nộp cọc $\rightarrow$ Hai bên thống nhất lịch thử $\rightarrow$ Buổi dạy thử hoàn thành $\rightarrow$ Đánh giá gửi về.
+- **Xét kết quả dạy thử:**
+  + Khi phụ huynh đánh giá "Không đạt", Admin truy cập màn hình đối soát:
+    * Đọc nhận xét đánh giá từ phía Phụ huynh.
+    * Đọc nhật ký và nhận xét từ phía Gia sư.
+    * Xem xét các yếu tố khách quan và đưa ra phán quyết: Có lỗi của gia sư hay Không có lỗi của gia sư.
+- **Ghép lại gia sư (`extend`):** Sau khi xử lý xong kết quả thử không đạt hoặc khi phụ huynh từ chối đề xuất ban đầu, Admin bấm "Ghép lại" để chọn gia sư khác cho phụ huynh.
+- **Xét hoàn / giữ cọc:**
+  + Không do lỗi gia sư $\rightarrow$ Chọn "Hoàn cọc đủ 100%".
+  + Do lỗi gia sư $\rightarrow$ Chọn "Giữ cọc (Không hoàn)".
+  + Thử đạt nhưng giảm số buổi $\rightarrow$ Hệ thống tự động tính số tiền hoàn chênh lệch.
+- **Tạo phiếu hoàn cọc (Refund Slip):**
+  + Tự động sinh phiếu hoàn tiền ở trạng thái `PENDING_TRANSFER` (Chờ chuyển khoản) chứa: Tên gia sư, STK, Ngân hàng, Số tiền cần hoàn, Lý do hoàn.
+- **Xác nhận đã chuyển tiền hoàn:**
+  + Admin thực hiện lệnh chuyển khoản qua Internet Banking ngoài đời thực.
+  + Quay lại hệ thống bấm "Xác nhận đã chuyển tiền", nhập **Mã giao dịch ngân hàng** và **Tải ảnh biên lai chuyển tiền**.
+  + Phiếu hoàn cọc chuyển sang trạng thái `TRANSFERRED` (Đã chuyển, chờ gia sư xác nhận).
+- **Xử lý khiếu nại chưa nhận tiền hoàn:**
+  + Nếu gia sư báo chưa nhận được tiền, hệ thống gắn cờ `DISPUTED` cho phiếu hoàn. Admin tiến hành tra soát ngân hàng, cập nhật lại biên lai hoặc liên hệ gia sư hỗ trợ.
+
+### 5.4. UC: Tra cứu lớp học (Kho dữ liệu)
+- **Xem / tìm kiếm danh sách lớp:** Tra cứu tất cả các lớp học trong hệ thống theo trạng thái (Đang dạy, Đã hoàn thành, Đã đóng), môn học, tên gia sư, tên phụ huynh.
+- **Xem chi tiết lớp học:**
+  + Toàn bộ thông tin hợp đồng lớp học.
+  + Thông tin các bên: Phụ huynh, học sinh, gia sư phụ trách.
+  + Thời khóa biểu hàng tuần và lịch sử các buổi xin dời lịch.
+  + Lịch sử nhật ký từng buổi dạy và điểm danh.
+  + Toàn bộ đánh giá, nhận xét của phụ huynh.
+  + Lịch sử giao dịch tiền cọc của lớp.
+  + Lịch sử ghép gia sư trước khi lớp trở thành chính thức.
+
+### 5.5. UC: Quản lý đánh giá & Khiếu nại
+- **Xem danh sách / chi tiết đánh giá:** Xem tất cả đánh giá của phụ huynh về gia sư và lớp học.
+- **Xử lý khiếu nại:** Tiếp nhận khiếu nại về chất lượng hoặc thái độ giảng dạy, liên hệ 2 bên hòa giải.
+- **Ẩn / phản hồi đánh giá:** Ẩn các đánh giá có từ ngữ không phù hợp, nhập phản hồi chính thức từ trung tâm dưới từng đánh giá.
+
+### 5.6. UC: Quản lý báo cáo thống kê
+- **Báo cáo lớp học / gia sư / phụ huynh / đánh giá:**
+  + Biểu đồ số lượng yêu cầu mới, tỷ lệ ghép lớp thành công, số lượng lớp đang hoạt động.
+  + Thống kê đánh giá trung bình của đội ngũ gia sư.
+- **Báo cáo doanh thu từ cọc:**
+  + Thống kê tổng tiền cọc đã thu.
+  + Tổng tiền cọc đã giữ (chuyển thành doanh thu phí dịch vụ khi lớp thành công hoặc khi gia sư vi phạm).
+  + Tổng tiền cọc đã hoàn trả lại cho gia sư.
+- **Xuất báo cáo (`extend`):** Hỗ trợ xuất dữ liệu ra file Excel hoặc PDF để lưu trữ và báo cáo định kỳ.
 
 ---
 
-## 3.6. Lịch Dạy & Quy Chuẩn Báo Nghỉ 24h
+## PHẦN 6: QUY TẮC NGHIỆP VỤ VỀ CỌC & LUỒNG HOÀN TIỀN
 
-* **Thời khóa biểu dạy tuần:** Hiển thị danh sách các ca dạy trong tuần theo thứ tự thời gian.
-* **Chi tiết ca dạy & Địa chỉ:** Hiển thị đầy đủ môn học, khối lớp, họ tên phụ huynh, số điện thoại liên hệ và địa chỉ nhà chính xác (kèm nút "Sao chép địa chỉ" 1 chạm tiện lợi).
-* **Quy chuẩn Báo nghỉ & Đề xuất dạy bù:**
-  * Báo nghỉ trước $\ge 24$ giờ: Hợp lệ, không trừ điểm uy tín.
-  * Báo nghỉ muộn ($< 24$ giờ): Trừ 10 điểm Karma.
-  * Đề xuất giờ dạy bù: Gia sư chọn khung giờ rảnh mới $\rightarrow$ Phụ huynh bấm đồng ý $\rightarrow$ Lịch dạy bù được cập nhật tự động.
+### 6.1. Bảng quy tắc xử lý cọc
+| Tình huống thực tế | Xử lý tiền cọc | Người quyết định | Căn cứ & Cách tính toán |
+| :--- | :--- | :--- | :--- |
+| **Dạy thử không đạt, không do lỗi gia sư** | **Hoàn cọc đủ 100%** | **Admin xét** | Học sinh đổi ý, gia đình bận việc đột xuất, phong cách dạy chưa phù hợp nhu cầu riêng biệt nhưng gia sư thực hiện đúng giờ và đầy đủ trách nhiệm. |
+| **Dạy thử không đạt, do lỗi gia sư** | **Không hoàn (Trung tâm giữ cọc)** | **Admin xét** | Gia sư đến trễ không báo trước, kiến thức chuyên môn sai lệch, tác phong sư phạm không chuẩn mực, tự ý bỏ buổi dạy. |
+| **Dạy thử đạt, giữ nguyên số buổi/tuần** | **Giữ cọc (Doanh thu trung tâm)** | **Tự động** | Tiền cọc được chuyển thành Doanh thu phí môi giới/quản lý của trung tâm gia sư. |
+| **Dạy thử đạt, giảm số buổi/tuần** | **Hoàn phần chênh lệch** | **Tự động tính, Admin chuyển** | $\text{Tiền hoàn} = \text{Tiền cọc ban đầu} \times \frac{\text{Số buổi giảm}}{\text{Số buổi ban đầu}}$<br>*Ví dụ: Yêu cầu 2 buổi (cọc 500k), sau thử chốt 1 buổi $\rightarrow$ Hoàn $500k \times \frac{1}{2} = 250k$.* |
+| **Gia sư mới sau khi thử không đạt** | **Nộp cọc mới riêng** | **Tự động** | Khi Admin điều phối một gia sư mới cho yêu cầu, gia sư mới nộp một khoản cọc độc lập mới. |
 
----
-
-## 3.7. Quản Lý Tài Khoản Ngân Hàng & Sổ Tay Thu Nhập Đối Soát
-
-* **Tài khoản ngân hàng (`tutor_bank_accounts`):** Lưu tối đa 3 tài khoản ngân hàng chính chủ để nhận tiền hoàn cọc.
-* **Sổ tay thu nhập:**
-  * Tự động tổng hợp: Số buổi đã dạy trong tháng, tổng tiền học phí cần thu từ phụ huynh.
-  * Nút "Đã nhận đủ tiền từ phụ huynh" để lưu vết tài chính cá nhân.
-  * Nút "Nhờ trung tâm can thiệp" nếu phụ huynh chậm trả học phí quá 5 ngày.
-
----
-
-# PHẦN IV: PHÂN HỆ CỔNG QUẢN TRỊ TRUNG TÂM (ADMIN CRM BACK-OFFICE)
-
-## 4.1. Tiếp Nhận & Tự Động Đẩy Lớp Lên Sàn (Automated Job Ingestion)
-
-* **Tự động hóa 100%:** Ngay khi phụ huynh hoàn tất biểu mẫu tìm gia sư trên Cổng Web (Client Portal), hệ thống **tự động kiểm duyệt dữ liệu** (chống spam, kiểm tra hợp lệ môn học, học phí) và kích hoạt lớp ngay lập tức mà **hoàn toàn không cần nhân viên gọi điện tư vấn**.
-* **Tự động sinh mã lớp & Đẩy lên Sàn:**
-  * Hệ thống tự động sinh mã lớp duy nhất (Ví dụ: `SAM207`).
-  * Tự động chuẩn hóa nội dung tin tuyển dụng công khai (hiển thị môn học, khối lớp, lịch học, học phí, tên tòa nhà/đường/quận; ẩn SĐT và số phòng) và đẩy thẳng lên **Sàn lớp** để gia sư chủ động nhận.
-* **Kích hoạt Smart Matching tức thì:** Đồng thời, hệ thống tự động chạy thuật toán quét hồ sơ và bắn thông báo chuông Web đến Top 5 gia sư phù hợp nhất.
-
----
-
-## 4.2. Bảng Kanban Giám Sát Vòng Đời Lớp Học (Class Lifecycle Kanban)
-
-Thay vì phễu telesales truyền thống, bảng Kanban của Admin CRM đóng vai trò là **Bảng giám sát trạng thái lớp học tự động** gồm 4 cột:
-
+### 6.2. Quy trình đối soát & Luồng hoàn tiền chi tiết
 ```mermaid
 stateDiagram-v2
-    direction LR
-    [*] --> C1_OPEN: 1. Đang tuyển (Mới lên sàn)
-    C1_OPEN --> C2_TRIAL: 2. GS đã cọc -> Đang dạy thử
+    [*] --> Xét_Hoàn_Cọc: Admin ra quyết định hoặc Hệ thống tự tính giảm buổi
+    Xét_Hoàn_Cọc --> PENDING_TRANSFER: Tự động sinh Phiếu hoàn cọc (Chờ chuyển tiền)
+    PENDING_TRANSFER --> TRANSFERRED: Admin chuyển khoản qua ngân hàng & Tải ảnh biên lai lên hệ thống
     
-    C2_TRIAL --> C3_TEACHING: 3. PH chốt nhận -> DẠY CHÍNH THỨC
-    C2_TRIAL --> C4_CLOSED: 4. Dạy thử thất bại -> ĐÓNG / HỦY LỚP
-    C1_OPEN --> C4_CLOSED: Quá hạn / PH tự hủy tin
+    TRANSFERRED --> COMPLETED: Gia sư bấm 'Đã nhận được tiền'
+    TRANSFERRED --> DISPUTED: Gia sư bấm 'Chưa nhận được tiền' (Có khiếu nại)
+    TRANSFERRED --> COMPLETED: Tự động Hoàn tất sau 72h nếu gia sư không phản hồi
     
-    C3_TEACHING --> C4_CLOSED: Lớp kết thúc khóa học
-    C4_CLOSED --> [*]
+    DISPUTED --> PENDING_TRANSFER: Admin tra soát lại tài khoản ngân hàng & Chuyển lại nếu có sai sót
+    COMPLETED --> [*]
 ```
 
-* **Ý nghĩa 4 cột trạng thái lớp:**
-  1. **Đang tuyển (`OPEN`):** Lớp đang mở trên Sàn tuyển dụng và hệ thống đang gửi thông báo ghép gia sư.
-  2. **Đang dạy thử (`TRIAL`):** Đã có gia sư đóng cọc 500k giữ chỗ và đang tiến hành dạy thử tại nhà phụ huynh (GV 1 buổi / SV 2 buổi).
-  3. **Học chính thức (`TEACHING`):** Phụ huynh đã bấm chốt nhận trên web, cọc chuyển thành phí môi giới, lớp học đều đặn hàng tuần.
-  4. **Đã đóng / Hủy (`CLOSED`):** Lớp hoàn tất khóa học hoặc bị hủy (kèm lý do `cancel_reason`: *Gia sư dạy kém, Phụ huynh bận, v.v.*).
-
-* **Chế độ xem kép (Dual View Mode):**
-  * **Chế độ Kanban Board:** Dành cho việc theo dõi trực quan luồng tiến độ trạng thái (có thanh cuộn độc lập cho từng cột chống tràn trang).
-  * **Chế độ Danh sách (Table View):** Dành cho Kế toán hoặc Quản lý khi cần hiển thị danh sách gọn gàng dưới dạng Bảng, kết hợp tính năng Phân trang giúp dễ dàng quét số lượng dữ liệu lớn.
+- **Thời hạn tự động hoàn tất:** Sau 72 giờ kể từ khi Admin cập nhật biên lai chuyển tiền (`TRANSFERRED`), nếu gia sư không bấm xác nhận và cũng không khiếu nại, hệ thống sẽ tự động chuyển trạng thái phiếu hoàn cọc sang `COMPLETED` (Hoàn tất).
 
 ---
 
-## 4.3. Hồ Sơ Khách Hàng 360 Độ & Lịch Sử Lớp Học
+## PHẦN 7: BẢNG TRẠNG THÁI VÀ MÔ HÌNH DỮ LIỆU
 
-* **Customer 360:** Xem thông tin tập trung của từng gia đình: Họ tên phụ huynh, số điện thoại, địa chỉ, danh sách các con, lực học, tính cách từng bé.
-* **Lịch sử lớp học:** Theo dõi toàn bộ các lớp mà gia đình từng mở, gia sư nào đã phụ trách, kết quả đánh giá và lịch sử thanh toán.
-* **Nhật ký hỗ trợ (Support Tickets):** Lưu vết mọi yêu cầu cần giải đáp khi phụ huynh bấm nút *"Yêu cầu hỗ trợ"* hoặc *"Yêu cầu đổi gia sư"* trên Cổng Web.
+### 7.1. Bảng trạng thái yêu cầu tìm gia sư (`RequestStatus`)
+- `NEW`: Phụ huynh mới tạo yêu cầu, chờ trung tâm xử lý.
+- `PROPOSED`: Admin đã đề xuất gia sư cho yêu cầu, chờ phụ huynh duyệt.
+- `AWAITING_DEPOSIT`: Phụ huynh đã duyệt gia sư, chờ gia sư thanh toán cọc.
+- `TRIAL_SCHEDULING`: Gia sư đã nộp cọc, đang thống nhất lịch dạy thử.
+- `TRIAL_ONGOING`: Đã chốt lịch, đang tiến hành dạy thử.
+- `TRIAL_EVALUATING`: Dạy thử xong, chờ phụ huynh đánh giá kết quả.
+- `MATCHED`: Dạy thử đạt, đã hình thành Lớp học chính thức.
+- `CANCELLED`: Yêu cầu đã hủy.
 
----
-
-## 4.4. Bộ Máy Smart Matching Engine Gợi Ý Top 5 Gia Sư
-
-Thuật toán tự động chấm điểm tương thích **% Match Score** dựa trên 4 trọng số:
-
-$$\text{Match Score} = (S_{\text{chuyên môn}} \times 40\%) + (S_{\text{lịch rảnh}} \times 30\%) + (S_{\text{khu vực quận/huyện}} \times 20\%) + (S_{\text{uy tín Karma}} \times 10\%)$$
-
-* **Hiển thị Top 5 gia sư phù hợp nhất** xếp theo tỷ lệ % tương thích giảm dần.
-* **Thao tác 1-Click:**
-  * Bấm "Bắn thông báo mời nhận lớp": Tự động gửi thông báo trực tiếp trên Cổng Web của 5 gia sư này để họ xem và nộp cọc nhận lớp.
-  * Bấm "Chỉ định lớp": Gán trực tiếp gia sư vào lớp khi có thỏa thuận đặc biệt.
-
----
-
-## 4.5. Phân Hệ Trọng Tài Đối Soát Cọc & Lưu Vết Kiểm Toán Audit Logs
-
-Màn hình chuyên trách của Học vụ và Kế toán khi lớp kết thúc đợt dạy thử:
-* **Hồ sơ thẩm định:** Đánh giá của phụ huynh trên Web, báo cáo nhật ký buổi dạy của gia sư và nội dung phản ánh khiếu nại.
-* **4 Nút Thao tác Quyết toán Tài chính:**
-  1. `[Duyệt Doanh Thu Phí]`: Chốt 500k thành doanh thu dịch vụ khi lớp thành công.
-  2. `[Duyệt Hoàn Cọc 100%]`: Chuyển trả lại 500k cho gia sư kèm mã giao dịch ngân hàng đối soát.
-  3. `[Tịch Thu Cọc]`: Tịch thu tiền cọc, chuyển vào quỹ phạt và tự động trừ điểm Karma của gia sư.
-  4. `[Duyệt Hoàn Cọc 50%]`: Hoàn lại 250k khi giảm số buổi học.
-* **Lưu vết kiểm toán (Audit Logs):** Mọi thao tác phê duyệt tài chính được lưu vĩnh viễn với đầy đủ thông tin: `user_id`, `timestamp`, `action`, `amount`, `notes`.
-
----
-
-## 4.6. Quản Lý Ticket Bảo Hành 30 Ngày & Báo Cáo KPI Vận Hành
-
-* **Quy trình xử lý Ticket Bảo hành (SLA $\le 24$ giờ):** Khi phụ huynh gửi yêu cầu đổi gia sư trên web, hệ thống tự động tạo Ticket ưu tiên khẩn cấp. Nhân viên CSKH có tối đa 24 giờ để điều phối gia sư mới đến dạy thử miễn phí.
-* **Tự động hóa khảo sát & nhắc việc:**
-  * Tự động gửi thông báo Web nhắc phụ huynh đánh giá sau khi hoàn thành buổi dạy thử.
-  * Tự động gửi thông báo khảo sát mức độ hài lòng vào ngày thứ 30.
-* **Báo cáo KPI Giám đốc:**
-  * Tỷ lệ chốt đơn thành công (Win Rate %).
-  * Thời gian ghép lớp trung bình (Average Time-to-Match).
-  * Báo cáo tiền cọc: Tổng cọc đang giữ (`HELD`), Doanh thu phí môi giới (`CONFIRMED_FEE`), Tổng cọc đã hoàn (`REFUNDED`).
-  * Chỉ số hài lòng khách hàng NPS.
-
----
-
-## 4.7. Quản Lý Phân Quyền Người Dùng (RBAC) & Cấu Hình Tham Số Vận Hành
-
-### Ma trận Phân quyền Vai trò (Role-Based Access Control):
-
-| Vai trò người dùng | Quyền hạn chính trên hệ thống CRM |
-| :--- | :--- |
-| **Giám đốc / Admin** | • Toàn quyền xem và quản trị mọi dữ liệu lớp học, gia sư, phụ huynh trên hệ thống.<br>• Xem toàn bộ báo cáo doanh thu, dòng tiền cọc và KPI vận hành.<br>• Cài đặt và điều chỉnh các tham số vận hành hệ thống. |
-| **Nhân viên Vận hành / CSKH** | • Thẩm định và duyệt hồ sơ năng lực gia sư (KYC CCCD, bằng cấp, thẻ sinh viên).<br>• Giám sát bảng Kanban trạng thái lớp học (OPEN, TRIAL, TEACHING, CLOSED).<br>• Tiếp nhận và xử lý các Ticket bảo hành 30 ngày (điều phối gia sư mới thay thế).<br>• Không có quyền xem hoặc chỉnh sửa số liệu tài chính của kế toán. |
-| **Kế toán (Accountant)** | • Quản trị phân hệ Trọng tài & Đối soát cọc sau đợt dạy thử.<br>• Quyền bấm các nút tài chính: Duyệt doanh thu phí, Duyệt lệnh hoàn cọc 100%, Duyệt hoàn cọc 50%.<br>• Nhập mã giao dịch ngân hàng đối soát và xuất file báo cáo dòng tiền cọc. |
-
-### Cấu hình Tham số Vận hành Hệ thống:
-* **Mức cọc nhận lớp mặc định:** Cài đặt số tiền cọc (Ví dụ: 500,000 đ hoặc theo % học phí tháng).
-* **Thời gian gia sư liên hệ phụ huynh:** Cài đặt đồng hồ đếm ngược gia sư phải gọi điện cho phụ huynh sau khi cọc (mặc định 2 giờ).
-* **Thời gian dạy thử chuẩn:** Cài đặt số buổi dạy thử theo từng nhóm đối tượng (Giáo viên: 1 buổi, Sinh viên: 2 buổi).
-* **Thời hạn bảo hành đổi gia sư:** Cài đặt số ngày bảo hành miễn phí (mặc định 30 ngày).
-* **Quản lý danh mục dùng chung:** Thêm/sửa/ẩn danh mục Môn học, Khối lớp và Danh sách Quận/Huyện phục vụ lọc dữ liệu.
-
----
-
-## 4.8. Quản Lý Dữ Liệu Gia Sư & Phụ Huynh (Users Management)
-
-Hệ thống Admin CRM cung cấp phân hệ quản trị tài khoản người dùng với các tính năng sau:
-* **Tạo mới người dùng thủ công:** Thông qua cửa sổ "Add User Modal", quản trị viên có thể trực tiếp nhập thông tin (*Họ tên, SĐT, Mật khẩu*) để khởi tạo tài khoản Gia sư hoặc Phụ huynh ngay từ Dashboard mà không cần người dùng tự đăng ký. Hệ thống sẽ tự động khởi tạo các Profile (`parent_profiles`, `tutor_profiles`) tương ứng.
-* **Tìm kiếm & Phân trang dữ liệu:** Hỗ trợ thanh tìm kiếm thời gian thực (Search Bar) bằng Tên hoặc Số điện thoại. Danh sách người dùng được thiết kế dưới dạng Table hiện đại, có phân trang (Pagination) giới hạn số dòng hiển thị giúp tốc độ tải trang nhanh kể cả khi dữ liệu lên tới hàng nghìn hồ sơ.
-* **Bộ lọc trạng thái (Filters):** Cho phép lọc danh sách Gia sư hoặc Phụ huynh theo trạng thái (Tất cả, Đang hoạt động `ACTIVE`, Bị khóa `BANNED`).
-* **Khóa/Mở khóa tài khoản 1 chạm:** Tích hợp nút thao tác nhanh trên mỗi dòng để Block hoặc Unblock tài khoản ngay lập tức.
-
----
-
-# PHẦN V: QUY CHUẨN TƯƠNG TÁC NGHIỆP VỤ TRÊN GIAO DIỆN WEB
-
-## 5.1. Luồng Thanh toán VietQR Động theo Màn hình Thiết bị
-
-* **Giao diện Desktop/Laptop (Màn hình lớn):** Hiển thị mã VietQR động lớn ở trung tâm kèm bộ đếm ngược 10 phút. Gia sư mở App Ngân hàng trên điện thoại quét thẳng vào màn hình máy tính. Web tự động lắng nghe kết quả qua WebSocket và cập nhật trạng thái nhận lớp thành công tức thì.
-* **Giao diện Mobile Web (Trình duyệt điện thoại):** Cung cấp nút bấm "Mở App Ngân hàng" (VietQR Deep Link) hoặc 1 chạm "Sao chép STK" và "Sao chép Cú pháp CK".
-
-## 5.2. Luồng Thông báo Đa kênh Thời gian thực
-
-* **Thông báo dạng Popup xịn xò (Toast Notifications):** 100% các thao tác thành công, thất bại hay cảnh báo trên toàn bộ hệ thống (Web CRM) đều được thay thế bằng các bảng thông báo góc màn hình (`react-hot-toast`), tự động biến mất, loại bỏ hoàn toàn các popup `alert()` gây gián đoạn luồng người dùng.
-* **Thông báo trong Web (In-App Bell):** Hiển thị chấm đỏ và danh sách thông báo thời gian thực khi người dùng đang mở tab web.
-* **Kênh Zalo ZNS / SMS Brandname:** Tự động gửi tin nhắn khi người dùng đóng tab web (Mã OTP đăng nhập, thông báo lớp mới kèm link, link đánh giá dạy thử, thông báo hoàn cọc ngân hàng).
-* **Telegram Bot:** Kênh thông báo lớp mới tức thì cho gia sư có liên kết tài khoản.
-
-## 5.3. Quy chuẩn Nhập liệu Nhật ký & Quản lý Tệp tin
-
-* **Kéo thả tệp tin (Drag & Drop):** Hỗ trợ kéo thả đồng thời nhiều ảnh bài tập, CCCD, chứng chỉ.
-* **Dán trực tiếp từ bộ nhớ tạm (`Ctrl + V`):** Cho phép chụp màn hình và dán trực tiếp ảnh vào ô nhật ký/bằng chứng mà không cần lưu file ra máy.
-* **Xem trực tiếp trên trình duyệt (In-Browser Lightbox):** Phóng to, xoay ảnh bài kiểm tra ngay trên cửa sổ Popup của web mà không cần tải file về máy tính.
-
-## 5.4. Quy chuẩn Bảng làm việc Phễu Bán hàng & Phím tắt Nhanh
-
-* **Bảng Kanban cuộn ngang:** Hiển thị đồng thời cả 6 cột phễu trên màn hình máy tính để bàn (1080p+), hỗ trợ kéo thả thẻ chuột mượt mà.
-* **Phím tắt hỗ trợ thao tác nhanh:**
-  * `Ctrl + K`: Mở ô tìm kiếm nhanh toàn hệ thống.
-  * `Alt + N`: Mở form tạo Lead mới siêu tốc.
-  * `Esc`: Đóng cửa sổ chi tiết.
+### 7.2. Bảng trạng thái phiếu hoàn cọc (`RefundSlipStatus`)
+- `PENDING_TRANSFER`: Chờ Admin chuyển khoản.
+- `TRANSFERRED`: Admin đã chuyển khoản và đăng tải mã giao dịch/biên lai, chờ gia sư xác nhận.
+- `COMPLETED`: Đã hoàn tất đối soát thành công.
+- `DISPUTED`: Gia sư khiếu nại chưa nhận được tiền, chờ Admin xử lý.

@@ -374,11 +374,13 @@ flowchart LR
         L2(["Xem thời khóa biểu lớp học"])
         L3(["Xem chi tiết nhật ký buổi dạy"])
         L4(["Xác nhận đã đọc nhật ký"])
+        L5(["Báo nghỉ học & Đề xuất học bù"])
     end
     Parent --> L1
     Parent --> L2
     Parent --> L3
     Parent --> L4
+    Parent --> L5
 ```
 
 **b) Đặc tả chi tiết từng Use Case con trong nhóm Lớp học và Nhật ký:**
@@ -439,6 +441,26 @@ flowchart LR
   5. Hệ thống gửi thông báo cho gia sư biết phụ huynh đã ghi nhận.
 * **Luồng sự kiện thay thế (Alternative Flow):**
   - *Nếu thông tin nhật ký không đúng thực tế:* Phụ huynh nhấn nút "Báo cáo sai lệch nhật ký" để gửi yêu cầu đính chính tới điều phối viên.
+
+###### b.5) Đặc tả chi tiết: Báo nghỉ học và Đề xuất học bù (UC-PAR-05.5)
+* **Tên Use Case:** Báo nghỉ học và Đề xuất học bù (Request Leave & Propose Makeup Session)
+* **Tác nhân (Actor):** Phụ huynh (Parent)
+* **Mục đích (Description):** Phụ huynh chủ động gửi thông báo xin nghỉ có phép cho con trước ca dạy (do con bị ốm, gia đình bận đột xuất) và thỏa thuận chọn buổi học bù mà không bị trừ số buổi học.
+* **Tiền điều kiện (Pre-condition):** Lớp học đang ở trạng thái học chính thức `TEACHING` (hoặc `ACTIVE`), buổi học sắp tới chưa bắt đầu.
+* **Hậu điều kiện (Post-condition):** Buổi học được cập nhật trạng thái xin nghỉ có phép `LEAVE_REQUESTED`, thông báo được gửi đến gia sư kèm đề xuất ca học bù.
+* **Luồng sự kiện chính (Normal Flow):**
+  1. Phụ huynh vào trang Lớp học / Thời khóa biểu, chọn ca học sắp diễn ra.
+  2. Bấm nút "Báo nghỉ buổi này".
+  3. Form hiển thị yêu cầu: Chọn lý do nghỉ (Bận việc gia đình, Học sinh bị ốm, Trùng lịch thi ở trường...), nhập ghi chú chi tiết.
+  4. Phụ huynh chọn hình thức:
+     - "Đề xuất ca học bù ngay": Chọn ngày và khung giờ rảnh mới trong tuần.
+     - "Để gia sư đề xuất bù sau": Gia sư sẽ chủ động gửi lịch sau.
+  5. Bấm "Gửi thông báo báo nghỉ".
+  6. Hệ thống kiểm tra thời gian báo nghỉ: Nếu báo trước giờ dạy theo quy định ($\ge 2h$), hệ thống tự động duyệt trạng thái nghỉ có phép, bảo lưu 100% số buổi cho học sinh.
+  7. Hệ thống gửi thông báo Notification/Zalo/SMS đến gia sư để gia sư không phải di chuyển đến nhà học sinh.
+  8. Khi gia sư xác nhận đồng ý ca học bù, hệ thống tự động chèn buổi học bù mới vào Thời khóa biểu của lớp.
+* **Luồng sự kiện thay thế (Alternative Flow):**
+  - *Báo nghỉ gấp sát giờ học (< 2h):* Hệ thống hiển thị lưu ý nhắc nhở phụ huynh nên gọi điện trực tiếp cho gia sư để tránh phiền hà cho việc đi lại của gia sư.
 
 ---
 

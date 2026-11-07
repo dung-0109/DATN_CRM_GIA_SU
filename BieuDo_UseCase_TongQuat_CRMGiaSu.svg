@@ -1,215 +1,179 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1350 960" width="1350" height="960" style="background:#ffffff; font-family:'Segoe UI', Arial, sans-serif;">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="100%" height="100%" style="background-color: #ffffff; font-family: 'Segoe UI', Arial, sans-serif;">
   <defs>
     <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
-      <feDropShadow dx="2" dy="2" stdDeviation="3" flood-opacity="0.1"/>
-    </filter>
-    <filter id="cardShadow" x="-2%" y="-2%" width="104%" height="104%">
-      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.08"/>
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-opacity="0.08" />
     </filter>
   </defs>
 
-  <!-- Title -->
-  <rect x="200" y="25" width="940" height="910" rx="12" fill="#f8fafc" stroke="#475569" stroke-width="2.5" filter="url(#shadow)"/>
-  <rect x="200" y="25" width="940" height="42" rx="12" fill="#334155"/>
-  <rect x="200" y="55" width="940" height="12" fill="#334155"/>
-  <text x="670" y="52" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="bold" letter-spacing="0.5">HỆ THỐNG QUẢN LÝ VÀ KẾT NỐI GIA SƯ (TUTORING CRM SYSTEM)</text>
+  <!-- SYSTEM BOUNDARY -->
+  <rect x="250" y="30" width="1020" height="940" rx="16" fill="#f8fafc" stroke="#0284c7" stroke-width="2.5" filter="url(#shadow)" />
+  <rect x="250" y="30" width="1020" height="50" rx="16" fill="#e0f2fe" />
+  <text x="760" y="62" font-size="16" font-weight="700" fill="#0369a1" text-anchor="middle">HỆ THỐNG CRM GIA SƯ (SYSTEM BOUNDARY)</text>
 
-  <!-- ACTOR 1: PHU HUYNH (PARENT) -->
-  <g id="actor-parent" transform="translate(30, 200)">
-    <!-- Stickman Head -->
-    <circle cx="50" cy="25" r="16" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/>
-    <!-- Body -->
-    <line x1="50" y1="41" x2="50" y2="80" stroke="#2563eb" stroke-width="2.5"/>
-    <!-- Arms -->
-    <line x1="25" y1="58" x2="75" y2="58" stroke="#2563eb" stroke-width="2.5"/>
-    <!-- Legs -->
-    <line x1="50" y1="80" x2="30" y2="120" stroke="#2563eb" stroke-width="2.5"/>
-    <line x1="50" y1="80" x2="70" y2="120" stroke="#2563eb" stroke-width="2.5"/>
-    <!-- Label -->
-    <text x="50" y="142" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e293b">Phụ huynh</text>
-    <text x="50" y="160" text-anchor="middle" font-size="12" font-weight="600" fill="#2563eb">(Parent)</text>
+  <!-- ACTORS -->
+  <!-- Admin (Trái) -->
+  <g transform="translate(80, 430)">
+    <circle cx="35" cy="22" r="16" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5" />
+    <line x1="35" y1="38" x2="35" y2="75" stroke="#b91c1c" stroke-width="2.5" />
+    <line x1="12" y1="52" x2="58" y2="52" stroke="#b91c1c" stroke-width="2.5" />
+    <line x1="35" y1="75" x2="15" y2="105" stroke="#b91c1c" stroke-width="2.5" />
+    <line x1="35" y1="75" x2="55" y2="105" stroke="#b91c1c" stroke-width="2.5" />
+    <rect x="-10" y="115" width="90" height="38" rx="6" fill="#fee2e2" stroke="#ef4444" stroke-width="1.5" />
+    <text x="35" y="132" font-size="12" font-weight="700" fill="#991b1b" text-anchor="middle">Quản trị viên</text>
+    <text x="35" y="146" font-size="10" fill="#b91c1c" text-anchor="middle">(Admin)</text>
   </g>
 
-  <!-- ACTOR 2: GIA SU (TUTOR) -->
-  <g id="actor-tutor" transform="translate(30, 620)">
-    <circle cx="50" cy="25" r="16" fill="#f0fdf4" stroke="#16a34a" stroke-width="2.5"/>
-    <line x1="50" y1="41" x2="50" y2="80" stroke="#16a34a" stroke-width="2.5"/>
-    <line x1="25" y1="58" x2="75" y2="58" stroke="#16a34a" stroke-width="2.5"/>
-    <line x1="50" y1="80" x2="30" y2="120" stroke="#16a34a" stroke-width="2.5"/>
-    <line x1="50" y1="80" x2="70" y2="120" stroke="#16a34a" stroke-width="2.5"/>
-    <text x="50" y="142" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e293b">Gia sư</text>
-    <text x="50" y="160" text-anchor="middle" font-size="12" font-weight="600" fill="#16a34a">(Tutor)</text>
+  <!-- Client (Phải trên) -->
+  <g transform="translate(1360, 220)">
+    <circle cx="35" cy="22" r="16" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2.5" />
+    <line x1="35" y1="38" x2="35" y2="75" stroke="#1d4ed8" stroke-width="2.5" />
+    <line x1="12" y1="52" x2="58" y2="52" stroke="#1d4ed8" stroke-width="2.5" />
+    <line x1="35" y1="75" x2="15" y2="105" stroke="#1d4ed8" stroke-width="2.5" />
+    <line x1="35" y1="75" x2="55" y2="105" stroke="#1d4ed8" stroke-width="2.5" />
+    <rect x="-10" y="115" width="90" height="38" rx="6" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5" />
+    <text x="35" y="132" font-size="12" font-weight="700" fill="#1e40af" text-anchor="middle">Phụ huynh</text>
+    <text x="35" y="146" font-size="10" fill="#1d4ed8" text-anchor="middle">(Client)</text>
   </g>
 
-  <!-- ACTOR 3: ADMIN -->
-  <g id="actor-admin" transform="translate(1200, 420)">
-    <circle cx="50" cy="25" r="16" fill="#fff1f2" stroke="#e11d48" stroke-width="2.5"/>
-    <line x1="50" y1="41" x2="50" y2="80" stroke="#e11d48" stroke-width="2.5"/>
-    <line x1="25" y1="58" x2="75" y2="58" stroke="#e11d48" stroke-width="2.5"/>
-    <line x1="50" y1="80" x2="30" y2="120" stroke="#e11d48" stroke-width="2.5"/>
-    <line x1="50" y1="80" x2="70" y2="120" stroke="#e11d48" stroke-width="2.5"/>
-    <text x="50" y="142" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e293b">Quản trị viên</text>
-    <text x="50" y="160" text-anchor="middle" font-size="12" font-weight="600" fill="#e11d48">(Admin)</text>
+  <!-- Tutor (Phải dưới) -->
+  <g transform="translate(1360, 650)">
+    <circle cx="35" cy="22" r="16" fill="#dcfce7" stroke="#15803d" stroke-width="2.5" />
+    <line x1="35" y1="38" x2="35" y2="75" stroke="#15803d" stroke-width="2.5" />
+    <line x1="12" y1="52" x2="58" y2="52" stroke="#15803d" stroke-width="2.5" />
+    <line x1="35" y1="75" x2="15" y2="105" stroke="#15803d" stroke-width="2.5" />
+    <line x1="35" y1="75" x2="55" y2="105" stroke="#15803d" stroke-width="2.5" />
+    <rect x="-10" y="115" width="90" height="38" rx="6" fill="#dcfce7" stroke="#22c55e" stroke-width="1.5" />
+    <text x="35" y="132" font-size="12" font-weight="700" fill="#166534" text-anchor="middle">Gia sư</text>
+    <text x="35" y="146" font-size="10" fill="#15803d" text-anchor="middle">(Tutor)</text>
   </g>
 
-  <!-- SUBSYSTEM 1: PHU HUYNH (PARENT) -->
-  <rect x="220" y="85" width="440" height="395" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.8" stroke-dasharray="4 2"/>
-  <rect x="230" y="73" width="230" height="24" rx="4" fill="#2563eb"/>
-  <text x="240" y="89" fill="#ffffff" font-size="12" font-weight="bold">Phân hệ Phụ huynh (Parent Subsystem)</text>
-
-  <!-- SUBSYSTEM 2: GIA SU (TUTOR) -->
-  <rect x="220" y="505" width="440" height="415" rx="8" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.8" stroke-dasharray="4 2"/>
-  <rect x="230" y="493" width="200" height="24" rx="4" fill="#16a34a"/>
-  <text x="240" y="509" fill="#ffffff" font-size="12" font-weight="bold">Phân hệ Gia sư (Tutor Subsystem)</text>
-
-  <!-- SUBSYSTEM 3: ADMIN -->
-  <rect x="680" y="85" width="440" height="835" rx="8" fill="#fff1f2" stroke="#f43f5e" stroke-width="1.8" stroke-dasharray="4 2"/>
-  <rect x="690" y="73" width="260" height="24" rx="4" fill="#e11d48"/>
-  <text x="700" y="89" fill="#ffffff" font-size="12" font-weight="bold">Phân hệ Quản trị viên (Admin Subsystem)</text>
-
-  <!-- ASSOCIATION LINES (PARENT) -->
-  <path d="M 105 270 L 235 140" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 105 270 L 445 140" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 105 270 L 235 220" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 105 270 L 445 220" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 105 270 L 235 300" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 105 270 L 335 385" stroke="#64748b" stroke-width="1.2"/>
-
-  <!-- USE CASES: PARENT -->
-  <!-- P1 -->
-  <g transform="translate(235, 115)">
-    <rect width="195" height="50" rx="25" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="97" y="23" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">Đăng ký tài khoản</text>
-    <text x="97" y="38" text-anchor="middle" font-size="10" font-weight="500" fill="#2563eb">(Register Account)</text>
-  </g>
-  <!-- P2 -->
-  <g transform="translate(445, 115)">
-    <rect width="195" height="50" rx="25" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="97" y="23" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">Đăng nhập hệ thống</text>
-    <text x="97" y="38" text-anchor="middle" font-size="10" font-weight="500" fill="#2563eb">(Login System)</text>
-  </g>
-  <!-- P3 -->
-  <g transform="translate(235, 195)">
-    <rect width="195" height="50" rx="25" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="97" y="23" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">Quản lý hồ sơ con</text>
-    <text x="97" y="38" text-anchor="middle" font-size="10" font-weight="500" fill="#2563eb">(Manage Children Profiles)</text>
-  </g>
-  <!-- P4 -->
-  <g transform="translate(445, 195)">
-    <rect width="195" height="50" rx="25" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="97" y="23" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">Quản lý yêu cầu tìm gia sư</text>
-    <text x="97" y="38" text-anchor="middle" font-size="10" font-weight="500" fill="#2563eb">(Manage Tutor Requests)</text>
-  </g>
-  <!-- P5 -->
-  <g transform="translate(235, 275)">
-    <rect width="195" height="50" rx="25" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="97" y="23" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Quản lý lớp học &amp; nhật ký</text>
-    <text x="97" y="38" text-anchor="middle" font-size="10" font-weight="500" fill="#2563eb">(Manage Classes &amp; Diaries)</text>
-  </g>
-  <!-- P6 -->
-  <g transform="translate(335, 360)">
-    <rect width="215" height="50" rx="25" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="107" y="23" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Đánh giá &amp; khiếu nại lớp học</text>
-    <text x="107" y="38" text-anchor="middle" font-size="10" font-weight="500" fill="#2563eb">(Evaluate &amp; Dispute Classes)</text>
+  <!-- USE CASES DÙNG CHUNG (TOP) -->
+  <!-- UC_REG -->
+  <line x1="880" y1="125" x2="1360" y2="280" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 3" />
+  <line x1="880" y1="125" x2="1360" y2="700" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 3" />
+  <g transform="translate(660, 100)">
+    <ellipse cx="110" cy="26" rx="110" ry="26" fill="#ffffff" stroke="#0284c7" stroke-width="2" />
+    <text x="110" y="24" font-size="12" font-weight="700" fill="#0369a1" text-anchor="middle">Đăng ký tài khoản</text>
+    <text x="110" y="38" font-size="10" fill="#64748b" text-anchor="middle">(Client, Tutor | include: OTP)</text>
   </g>
 
-  <!-- ASSOCIATION LINES (TUTOR) -->
-  <path d="M 105 690 L 235 560" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 105 690 L 445 560" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 105 690 L 235 645" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 105 690 L 445 645" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 105 690 L 235 730" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 105 690 L 445 730" stroke="#64748b" stroke-width="1.2"/>
-
-  <!-- USE CASES: TUTOR -->
-  <!-- T1 -->
-  <g transform="translate(235, 535)">
-    <rect width="195" height="50" rx="25" fill="#ffffff" stroke="#16a34a" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="97" y="23" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">Đăng ký tài khoản</text>
-    <text x="97" y="38" text-anchor="middle" font-size="10" font-weight="500" fill="#16a34a">(Register Account)</text>
-  </g>
-  <!-- T2 -->
-  <g transform="translate(445, 535)">
-    <rect width="195" height="50" rx="25" fill="#ffffff" stroke="#16a34a" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="97" y="23" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#0f172a">Đăng nhập hệ thống</text>
-    <text x="97" y="38" text-anchor="middle" font-size="10" font-weight="500" fill="#16a34a">(Login System)</text>
-  </g>
-  <!-- T3 -->
-  <g transform="translate(235, 620)">
-    <rect width="195" height="50" rx="25" fill="#ffffff" stroke="#16a34a" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="97" y="23" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Quản lý hồ sơ năng lực</text>
-    <text x="97" y="38" text-anchor="middle" font-size="10" font-weight="500" fill="#16a34a">(Manage Tutor Profile &amp; KYC)</text>
-  </g>
-  <!-- T4 -->
-  <g transform="translate(445, 620)">
-    <rect width="195" height="50" rx="25" fill="#ffffff" stroke="#16a34a" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="97" y="23" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Quản lý nhận lớp &amp; nộp cọc</text>
-    <text x="97" y="38" text-anchor="middle" font-size="10" font-weight="500" fill="#16a34a">(Claim Classes &amp; Pay Deposit)</text>
-  </g>
-  <!-- T5 -->
-  <g transform="translate(235, 705)">
-    <rect width="195" height="50" rx="25" fill="#ffffff" stroke="#16a34a" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="97" y="23" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Quản lý lịch dạy &amp; nhật ký</text>
-    <text x="97" y="38" text-anchor="middle" font-size="10" font-weight="500" fill="#16a34a">(Manage Schedule &amp; Diaries)</text>
-  </g>
-  <!-- T6 -->
-  <g transform="translate(445, 705)">
-    <rect width="195" height="50" rx="25" fill="#ffffff" stroke="#16a34a" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="97" y="23" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">Quản lý tiền cọc &amp; hoàn cọc</text>
-    <text x="97" y="38" text-anchor="middle" font-size="10" font-weight="500" fill="#16a34a">(Manage Escrow &amp; Refunds)</text>
+  <!-- UC_LOG -->
+  <line x1="150" y1="480" x2="660" y2="175" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 3" />
+  <line x1="880" y1="175" x2="1360" y2="290" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 3" />
+  <line x1="880" y1="175" x2="1360" y2="710" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 3" />
+  <g transform="translate(660, 160)">
+    <ellipse cx="110" cy="26" rx="110" ry="26" fill="#ffffff" stroke="#0284c7" stroke-width="2" />
+    <text x="110" y="24" font-size="12" font-weight="700" fill="#0369a1" text-anchor="middle">Đăng nhập hệ thống</text>
+    <text x="110" y="38" font-size="10" fill="#64748b" text-anchor="middle">(Cả 3 vai trò | extend: Quên/Đổi MK)</text>
   </g>
 
-  <!-- ASSOCIATION LINES (ADMIN) -->
-  <path d="M 1220 490 L 1030 145" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 1220 490 L 1030 245" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 1220 490 L 1030 345" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 1220 490 L 1030 445" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 1220 490 L 1030 545" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 1220 490 L 1030 645" stroke="#64748b" stroke-width="1.2"/>
-  <path d="M 1220 490 L 1030 745" stroke="#64748b" stroke-width="1.2"/>
-
-  <!-- USE CASES: ADMIN -->
-  <!-- A1 -->
-  <g transform="translate(760, 118)">
-    <rect width="270" height="54" rx="27" fill="#ffffff" stroke="#e11d48" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="135" y="24" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">Đăng nhập hệ thống</text>
-    <text x="135" y="40" text-anchor="middle" font-size="10.5" font-weight="500" fill="#e11d48">(Login System)</text>
-  </g>
-  <!-- A2 -->
-  <g transform="translate(760, 218)">
-    <rect width="270" height="54" rx="27" fill="#ffffff" stroke="#e11d48" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="135" y="24" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">Quản lý tài khoản người dùng</text>
-    <text x="135" y="40" text-anchor="middle" font-size="10.5" font-weight="500" fill="#e11d48">(Manage User Accounts)</text>
-  </g>
-  <!-- A3 -->
-  <g transform="translate(760, 318)">
-    <rect width="270" height="54" rx="27" fill="#ffffff" stroke="#e11d48" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="135" y="24" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">Quản lý duyệt hồ sơ gia sư</text>
-    <text x="135" y="40" text-anchor="middle" font-size="10.5" font-weight="500" fill="#e11d48">(Review &amp; Verify Tutor Profiles)</text>
-  </g>
-  <!-- A4 -->
-  <g transform="translate(760, 418)">
-    <rect width="270" height="54" rx="27" fill="#ffffff" stroke="#e11d48" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="135" y="24" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">Quản lý lớp học &amp; ghép lớp</text>
-    <text x="135" y="40" text-anchor="middle" font-size="10.5" font-weight="500" fill="#e11d48">(Manage Classes &amp; Smart Matching)</text>
-  </g>
-  <!-- A5 -->
-  <g transform="translate(760, 518)">
-    <rect width="270" height="54" rx="27" fill="#ffffff" stroke="#e11d48" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="135" y="24" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">Quản lý tiền cọc &amp; thanh toán</text>
-    <text x="135" y="40" text-anchor="middle" font-size="10.5" font-weight="500" fill="#e11d48">(Manage Deposits &amp; Payments)</text>
-  </g>
-  <!-- A6 -->
-  <g transform="translate(760, 618)">
-    <rect width="270" height="54" rx="27" fill="#ffffff" stroke="#e11d48" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="135" y="24" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">Quản lý khiếu nại &amp; tranh chấp</text>
-    <text x="135" y="40" text-anchor="middle" font-size="10.5" font-weight="500" fill="#e11d48">(Manage Disputes &amp; Complaints)</text>
-  </g>
-  <!-- A7 -->
-  <g transform="translate(760, 718)">
-    <rect width="270" height="54" rx="27" fill="#ffffff" stroke="#e11d48" stroke-width="1.6" filter="url(#cardShadow)"/>
-    <text x="135" y="24" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">Quản lý báo cáo thống kê</text>
-    <text x="135" y="40" text-anchor="middle" font-size="10.5" font-weight="500" fill="#e11d48">(Manage Reports &amp; Analytics)</text>
+  <!-- CỘT 1: ADMIN (Bên trái) -->
+  <line x1="150" y1="480" x2="280" y2="255" stroke="#dc2626" stroke-width="1.5" />
+  <g transform="translate(280, 230)">
+    <ellipse cx="120" cy="25" rx="120" ry="25" fill="#ffffff" stroke="#dc2626" stroke-width="2" />
+    <text x="120" y="23" font-size="11" font-weight="700" fill="#b91c1c" text-anchor="middle">Quản lý người dùng</text>
+    <text x="120" y="37" font-size="10" fill="#64748b" text-anchor="middle">(Client &amp; Tutor | Khóa có lý do)</text>
   </g>
 
+  <line x1="150" y1="490" x2="280" y2="335" stroke="#dc2626" stroke-width="1.5" />
+  <g transform="translate(280, 310)">
+    <ellipse cx="120" cy="25" rx="120" ry="25" fill="#ffffff" stroke="#dc2626" stroke-width="2" />
+    <text x="120" y="23" font-size="11" font-weight="700" fill="#b91c1c" text-anchor="middle">Quản lý duyệt hồ sơ gia sư</text>
+    <text x="120" y="37" font-size="10" fill="#64748b" text-anchor="middle">(Duyệt / Từ chối / Yêu cầu bổ sung)</text>
+  </g>
+
+  <line x1="150" y1="500" x2="280" y2="415" stroke="#dc2626" stroke-width="1.5" />
+  <g transform="translate(280, 390)">
+    <ellipse cx="120" cy="26" rx="120" ry="26" fill="#fff1f2" stroke="#dc2626" stroke-width="2" />
+    <text x="120" y="22" font-size="11" font-weight="700" fill="#b91c1c" text-anchor="middle">Điều phối ghép lớp &amp; Hoàn cọc</text>
+    <text x="120" y="36" font-size="10" fill="#64748b" text-anchor="middle">(Gợi ý/gán GS, xét dạy thử, chuyển cọc)</text>
+  </g>
+
+  <line x1="150" y1="510" x2="280" y2="495" stroke="#dc2626" stroke-width="1.5" />
+  <g transform="translate(280, 470)">
+    <ellipse cx="120" cy="25" rx="120" ry="25" fill="#ffffff" stroke="#dc2626" stroke-width="2" />
+    <text x="120" y="23" font-size="11" font-weight="700" fill="#b91c1c" text-anchor="middle">Tra cứu lớp học</text>
+    <text x="120" y="37" font-size="10" fill="#64748b" text-anchor="middle">(Kho dữ liệu, lịch, nhật ký, cọc)</text>
+  </g>
+
+  <line x1="150" y1="520" x2="280" y2="575" stroke="#dc2626" stroke-width="1.5" />
+  <g transform="translate(280, 550)">
+    <ellipse cx="120" cy="25" rx="120" ry="25" fill="#ffffff" stroke="#dc2626" stroke-width="2" />
+    <text x="120" y="23" font-size="11" font-weight="700" fill="#b91c1c" text-anchor="middle">Quản lý đánh giá &amp; Khiếu nại</text>
+    <text x="120" y="37" font-size="10" fill="#64748b" text-anchor="middle">(Ẩn/hiện, phản hồi, xử lý khiếu nại)</text>
+  </g>
+
+  <line x1="150" y1="530" x2="280" y2="655" stroke="#dc2626" stroke-width="1.5" />
+  <g transform="translate(280, 630)">
+    <ellipse cx="120" cy="25" rx="120" ry="25" fill="#ffffff" stroke="#dc2626" stroke-width="2" />
+    <text x="120" y="23" font-size="11" font-weight="700" fill="#b91c1c" text-anchor="middle">Quản lý báo cáo thống kê</text>
+    <text x="120" y="37" font-size="10" fill="#64748b" text-anchor="middle">(Lớp, gia sư, phụ huynh, doanh thu cọc)</text>
+  </g>
+
+  <!-- CỘT 2: CLIENT (Phụ huynh - Giữa phải) -->
+  <line x1="870" y1="265" x2="1360" y2="280" stroke="#2563eb" stroke-width="1.5" />
+  <g transform="translate(640, 240)">
+    <ellipse cx="115" cy="25" rx="115" ry="25" fill="#ffffff" stroke="#2563eb" stroke-width="2" />
+    <text x="115" y="23" font-size="11" font-weight="700" fill="#1d4ed8" text-anchor="middle">Quản lý hồ sơ con</text>
+    <text x="115" y="37" font-size="10" fill="#64748b" text-anchor="middle">(Xem, Thêm / Sửa / Xóa hồ sơ)</text>
+  </g>
+
+  <line x1="885" y1="355" x2="1360" y2="300" stroke="#2563eb" stroke-width="1.5" />
+  <g transform="translate(630, 325)">
+    <ellipse cx="125" cy="28" rx="125" ry="28" fill="#eff6ff" stroke="#2563eb" stroke-width="2" />
+    <text x="125" y="23" font-size="11" font-weight="700" fill="#1d4ed8" text-anchor="middle">Quản lý yêu cầu tìm gia sư</text>
+    <text x="125" y="37" font-size="10" fill="#64748b" text-anchor="middle">(Tạo, duyệt GS, hẹn dạy thử, chốt lịch)</text>
+  </g>
+
+  <line x1="870" y1="445" x2="1360" y2="320" stroke="#2563eb" stroke-width="1.5" />
+  <g transform="translate(640, 420)">
+    <ellipse cx="115" cy="25" rx="115" ry="25" fill="#ffffff" stroke="#2563eb" stroke-width="2" />
+    <text x="115" y="23" font-size="11" font-weight="700" fill="#1d4ed8" text-anchor="middle">Theo dõi lớp học chính thức</text>
+    <text x="115" y="37" font-size="10" fill="#64748b" text-anchor="middle">(Chi tiết, nhật ký, đánh giá &amp; khiếu nại)</text>
+  </g>
+
+  <!-- CỘT 3: TUTOR (Gia sư - Dưới phải) -->
+  <line x1="1200" y1="585" x2="1360" y2="690" stroke="#16a34a" stroke-width="1.5" />
+  <g transform="translate(970, 560)">
+    <ellipse cx="115" cy="25" rx="115" ry="25" fill="#ffffff" stroke="#16a34a" stroke-width="2" />
+    <text x="115" y="23" font-size="11" font-weight="700" fill="#15803d" text-anchor="middle">Quản lý hồ sơ năng lực</text>
+    <text x="115" y="37" font-size="10" fill="#64748b" text-anchor="middle">(Cập nhật, bằng cấp, giấy tờ, gửi duyệt)</text>
+  </g>
+
+  <line x1="1225" y1="665" x2="1360" y2="710" stroke="#16a34a" stroke-width="1.5" />
+  <g transform="translate(960, 635)">
+    <ellipse cx="125" cy="28" rx="125" ry="28" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" />
+    <text x="125" y="23" font-size="11" font-weight="700" fill="#15803d" text-anchor="middle">Quản lý nhận lớp &amp; Dạy thử</text>
+    <text x="125" y="37" font-size="10" fill="#64748b" text-anchor="middle">(Nhận lớp, nộp cọc, mở SĐT, phản hồi lịch)</text>
+  </g>
+
+  <line x1="1200" y1="745" x2="1360" y2="730" stroke="#16a34a" stroke-width="1.5" />
+  <g transform="translate(970, 720)">
+    <ellipse cx="115" cy="25" rx="115" ry="25" fill="#ffffff" stroke="#16a34a" stroke-width="2" />
+    <text x="115" y="23" font-size="11" font-weight="700" fill="#15803d" text-anchor="middle">Quản lý lịch dạy</text>
+    <text x="115" y="37" font-size="10" fill="#64748b" text-anchor="middle">(Điểm danh, nhật ký buổi dạy, báo nghỉ)</text>
+  </g>
+
+  <line x1="1200" y1="825" x2="1360" y2="750" stroke="#16a34a" stroke-width="1.5" />
+  <g transform="translate(970, 800)">
+    <ellipse cx="115" cy="25" rx="115" ry="25" fill="#ffffff" stroke="#16a34a" stroke-width="2" />
+    <text x="115" y="23" font-size="11" font-weight="700" fill="#15803d" text-anchor="middle">Quản lý tiền cọc</text>
+    <text x="115" y="37" font-size="10" fill="#64748b" text-anchor="middle">(Lịch sử cọc, xác nhận / khiếu nại hoàn)</text>
+  </g>
+
+  <!-- CHÚ THÍCH / LEGEND -->
+  <g transform="translate(280, 880)">
+    <rect x="0" y="0" width="960" height="60" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+    <circle cx="20" cy="30" r="6" fill="#dc2626" />
+    <text x="35" y="34" font-size="11" font-weight="600" fill="#334155">Admin CRM: 6 UC cha</text>
+    
+    <circle cx="240" cy="30" r="6" fill="#2563eb" />
+    <text x="255" y="34" font-size="11" font-weight="600" fill="#334155">Client Portal: 3 UC cha</text>
+
+    <circle cx="460" cy="30" r="6" fill="#16a34a" />
+    <text x="475" y="34" font-size="11" font-weight="600" fill="#334155">Tutor Portal: 4 UC cha</text>
+
+    <circle cx="680" cy="30" r="6" fill="#0284c7" />
+    <text x="695" y="34" font-size="11" font-weight="600" fill="#334155">Chức năng dùng chung: 2 UC cha</text>
+  </g>
 </svg>
