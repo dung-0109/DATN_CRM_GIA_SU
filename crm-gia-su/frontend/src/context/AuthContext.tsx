@@ -35,6 +35,7 @@ interface AuthContextType {
   verifyOtp: (phone: string, otp: string) => Promise<any>;
   selectProfile: (profileId: string, profileType: string, parentPin?: string) => Promise<any>;
   logout: () => void;
+  logoutAll: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -171,6 +172,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSessions((prev) => ({ ...prev, [portal]: null }));
   };
 
+  // Đăng xuất và xóa sạch tất cả phiên trên mọi phân hệ (dùng để reset test)
+  const logoutAll = () => {
+    clearSession('STAFF');
+    clearSession('PARENT');
+    clearSession('TUTOR');
+    localStorage.clear();
+    setSessions({ STAFF: null, PARENT: null, TUTOR: null });
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -190,6 +200,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         verifyOtp,
         selectProfile,
         logout,
+        logoutAll,
       }}
     >
       {children}

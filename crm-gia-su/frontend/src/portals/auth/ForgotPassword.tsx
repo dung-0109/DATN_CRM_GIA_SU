@@ -134,7 +134,7 @@ export default function ForgotPassword() {
                   <input
                     type="tel"
                     required
-                    placeholder="0912345678"
+                    placeholder="Nhập số điện thoại"
                     value={phone}
                     onChange={(e) => setPhone(sanitizePhone(e.target.value))}
                     className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-[#566a7f] placeholder-[#a1acb8] focus:outline-none focus:border-[#696cff] focus:ring-2 focus:ring-[#696cff]/20 transition-all text-sm"
@@ -159,7 +159,7 @@ export default function ForgotPassword() {
                 <input
                   type="text"
                   required
-                  placeholder="123456"
+                  placeholder="Nhập mã OTP (6 số)"
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value)}
                   className="w-full px-4 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-[#566a7f] placeholder-[#a1acb8] focus:outline-none focus:border-[#696cff] focus:ring-2 focus:ring-[#696cff]/20 transition-all text-sm font-mono tracking-widest text-center text-base"
@@ -173,7 +173,7 @@ export default function ForgotPassword() {
                 <input
                   type="password"
                   required
-                  placeholder="············"
+                  placeholder="Nhập mật khẩu mới"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="w-full px-4 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-[#566a7f] placeholder-[#a1acb8] focus:outline-none focus:border-[#696cff] focus:ring-2 focus:ring-[#696cff]/20 transition-all text-sm"
@@ -187,7 +187,7 @@ export default function ForgotPassword() {
                 <input
                   type="password"
                   required
-                  placeholder="············"
+                  placeholder="Nhập lại mật khẩu mới"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="w-full px-4 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-[#566a7f] placeholder-[#a1acb8] focus:outline-none focus:border-[#696cff] focus:ring-2 focus:ring-[#696cff]/20 transition-all text-sm"

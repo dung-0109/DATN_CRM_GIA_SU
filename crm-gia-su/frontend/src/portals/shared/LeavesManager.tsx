@@ -132,13 +132,39 @@ export default function LeavesManager() {
       subtitle="Quản lý các yêu cầu hoãn lịch học và phối hợp sắp xếp lịch học bù"
       badge={isTutorRole ? 'Tutor Portal' : 'Client Portal'}
     >
-      <div className="w-full space-y-6 text-left font-sans text-[#566a7f]">
-        <div className="flex items-center justify-between">
+      <div className="w-full space-y-6 text-left font-sans text-slate-700">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          {isTutorRole ? (
+            <div className="flex bg-white rounded-xl shadow-xs p-1.5 border border-slate-200/80 w-full sm:w-fit gap-1">
+              <Link
+                to="/tutor/attendance"
+                className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors"
+              >
+                <Calendar size={14} /> Điểm Danh & Nhật Ký
+              </Link>
+              <span className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-xs">
+                <Calendar size={14} /> Báo Nghỉ & Dạy Bù
+              </span>
+            </div>
+          ) : (
+            <div className="flex bg-white rounded-xl shadow-xs p-1.5 border border-slate-200/80 w-full sm:w-fit gap-1">
+              <Link
+                to="/client/attendance"
+                className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors"
+              >
+                <Calendar size={14} /> Lớp Học & Điểm Danh
+              </Link>
+              <span className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-xs">
+                <Calendar size={14} /> Báo Nghỉ & Học Bù
+              </span>
+            </div>
+          )}
+
           <Link
             to={isTutorRole ? '/tutor' : '/client'}
-            className="text-xs font-semibold text-[#697a8d] hover:text-[#696cff] bg-white border border-gray-200 px-3 py-1.5 rounded-lg shadow-sm transition-colors flex items-center gap-1.5"
+            className="text-xs font-semibold text-slate-600 hover:text-indigo-600 bg-white border border-slate-200 px-3.5 py-2 rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
           >
-            <ArrowLeft size={14} /> Quay lại {isTutorRole ? 'Tutor Portal' : 'Client Portal'}
+            <ArrowLeft size={14} /> Về Trang Tổng Quan
           </Link>
         </div>
 

@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Users, BookOpen, Wallet, LogOut, ArrowRight, ShieldCheck, UserCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -50,7 +51,19 @@ function PortalCard({ title, badge, desc, icon: Icon, to, theme }: PortalCardPro
 }
 
 export default function PortalSelector() {
-  const { activeProfile, logout } = useAuth();
+  const { user, activeProfile, logout } = useAuth();
+  const navigate = useNavigate();
+
+  // Tự động chuyển hướng người dùng thẳng vào Cổng phân hệ tương ứng
+  useEffect(() => {
+    if (user?.role === 'PARENT') {
+      navigate('/client', { replace: true });
+    } else if (user?.role === 'TUTOR') {
+      navigate('/tutor', { replace: true });
+    } else if (['ADMIN', 'SALES', 'ACADEMIC', 'ACCOUNTANT'].includes(user?.role as string)) {
+      navigate('/admin-crm', { replace: true });
+    }
+  }, [user, navigate]);
 
   return (
     <div className="min-h-screen bg-[#f5f5f9] font-sans text-[#566a7f] flex flex-col justify-between p-6">
@@ -96,7 +109,7 @@ export default function PortalSelector() {
           <p className="text-sm text-[#a1acb8]">
             {activeProfile
               ? `Bạn đang đăng nhập với vai trò: ${activeProfile.name} (${activeProfile.subType || activeProfile.type})`
-              : 'Vui lòng chọn cổng thông tin tương ứng với nhiệm vụ của bạn.'}
+              : 'Đang chuyển hướng vào không gian làm việc của bạn...'}
           </p>
         </div>
 
@@ -104,7 +117,7 @@ export default function PortalSelector() {
           <PortalCard
             title="CRM Back-office"
             badge="Staff & Admin"
-            desc="Dành cho Nhân viên Học vụ, Sales và Kế toán: quản trị học viên, giáo viên, đối soát ví lương và ghép lớp tự động."
+            desc="Dành cho Quản trị viên, Học vụ, Sales và Kế toán: quản trị người dùng, điều phối gia sư, xử lý hoàn cọc và thống kê doanh thu."
             icon={Users}
             to="/admin-crm"
             theme={{
@@ -119,7 +132,7 @@ export default function PortalSelector() {
           <PortalCard
             title="Client Portal"
             badge="Phụ huynh & HS"
-            desc="Dành cho Phụ huynh và Học sinh: tìm gia sư, quản lý con em, xác nhận điểm danh bằng PIN và báo nghỉ trực tuyến."
+            desc="Dành cho Phụ huynh và Học sinh: tạo yêu cầu tìm gia sư, duyệt gia sư đề xuất, hẹn lịch dạy thử và đánh giá buổi thử."
             icon={BookOpen}
             to="/client"
             theme={{
@@ -134,7 +147,7 @@ export default function PortalSelector() {
           <PortalCard
             title="Tutor Portal"
             badge="Gia sư / Giáo viên"
-            desc="Dành cho Gia sư: cập nhật hồ sơ năng lực, đăng ký lịch rảnh, nhận lớp dạy thử, điểm danh và rút tiền ví lương."
+            desc="Dành cho Gia sư: cập nhật hồ sơ năng lực KYC, nhận lớp đề xuất, nộp cọc mở khóa liên hệ, dạy thử và quản lý ví cọc."
             icon={Wallet}
             to="/tutor"
             theme={{

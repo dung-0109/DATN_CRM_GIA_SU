@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
-import { ArrowLeft, Loader, CheckCircle, Calendar, Plus, RefreshCw, AlertCircle, Clock } from 'lucide-react';
+import { ArrowLeft, Loader, CheckCircle, Calendar, Plus, RefreshCw, AlertCircle, Clock, X } from 'lucide-react';
 import PageTemplate from '../../components/PageTemplate';
+import toast from 'react-hot-toast';
 
 export default function TutorAttendance() {
   const [classes, setClasses] = useState<any[]>([]);
@@ -22,6 +23,22 @@ export default function TutorAttendance() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  // Modal Báo dời lịch dạy (UC-TUT-12)
+  const [leaveModal, setLeaveModal] = useState<{
+    isOpen: boolean;
+    session: any | null;
+    reason: string;
+    rescheduleDate: string;
+    rescheduleTime: string;
+  }>({
+    isOpen: false,
+    session: null,
+    reason: '',
+    rescheduleDate: '',
+    rescheduleTime: '19:00',
+  });
+  const [submittingLeave, setSubmittingLeave] = useState(false);
 
   const fetchClasses = async () => {
     setLoading(true);
@@ -142,19 +159,60 @@ export default function TutorAttendance() {
     }
   };
 
+  const handleRequestLeave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!leaveModal.session) return;
+    if (!leaveModal.reason.trim()) {
+      toast.error('Vui lòng nhập lý do xin dời/nghỉ dạy');
+      return;
+    }
+    if (!leaveModal.rescheduleDate) {
+      toast.error('Vui lòng chọn ngày đề xuất dạy bù');
+      return;
+    }
+    setSubmittingLeave(true);
+    try {
+      const rescheduleDateTime = new Date(`${leaveModal.rescheduleDate}T${leaveModal.rescheduleTime || '19:00'}:00`);
+      await api.post('/api/v1/leaves/tutor', {
+        sessionId: leaveModal.session.id,
+        reason: leaveModal.reason,
+        rescheduleSuggested: rescheduleDateTime.toISOString(),
+      });
+      toast.success('Đã gửi đơn xin dời lịch / nghỉ dạy có phép! Đề xuất lịch bù đang chờ Phụ huynh duyệt.');
+      setLeaveModal({ isOpen: false, session: null, reason: '', rescheduleDate: '', rescheduleTime: '19:00' });
+      fetchSessions(selectedClassId);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Không thể gửi yêu cầu dời lịch');
+    } finally {
+      setSubmittingLeave(false);
+    }
+  };
+
   return (
     <PageTemplate
-      title="Điểm Danh Buổi Học"
-      subtitle="Ghi nhận giờ dạy, nội dung bài giảng để gửi Phụ huynh đối soát"
-      badge="Tutor Portal"
+      title="Quản lý Lịch dạy & Báo dời lịch"
+      subtitle="Theo dõi lịch giảng dạy, ghi nhận điểm danh buổi học và gửi đơn báo dời lịch có phép"
+      badge="Lịch dạy & Điểm danh"
     >
-      <div className="w-full space-y-6 text-left font-sans text-[#566a7f]">
-        <div className="flex items-center justify-between">
+      <div className="w-full space-y-6 text-left font-sans text-slate-700">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div className="flex bg-white rounded-xl shadow-xs p-1.5 border border-slate-200/80 w-full sm:w-fit gap-1">
+            <span className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-xs">
+              <CheckCircle size={14} /> Điểm Danh & Nhật Ký
+            </span>
+            <Link
+              to="/tutor/leaves"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors"
+            >
+              <Calendar size={14} /> Báo Nghỉ & Dạy Bù
+            </Link>
+          </div>
+
           <Link
             to="/tutor"
-            className="text-xs font-semibold text-[#697a8d] hover:text-[#696cff] bg-white border border-gray-200 px-3 py-1.5 rounded-lg shadow-sm transition-colors flex items-center gap-1.5"
+            className="text-xs font-semibold text-slate-600 hover:text-indigo-600 bg-white border border-slate-200 px-3.5 py-2 rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
           >
-            <ArrowLeft size={14} /> Quay lại Tutor Portal
+            <ArrowLeft size={14} /> Về Trang Tổng Quan
           </Link>
         </div>
 
@@ -315,7 +373,7 @@ export default function TutorAttendance() {
                           "{ses.description || 'Không có ghi chú'}"
                         </p>
                       </div>
-                      <div>
+                      <div className="flex items-center gap-2">
                         <span
                           className={`px-2.5 py-1 text-xs font-bold rounded-md flex items-center gap-1 ${
                             ses.status === 'CONFIRMED'
@@ -339,11 +397,128 @@ export default function TutorAttendance() {
                             </>
                           )}
                         </span>
+
+                        {ses.status !== 'CONFIRMED' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const d = new Date();
+                              d.setDate(d.getDate() + 1);
+                              const defaultDate = d.toISOString().split('T')[0];
+                              setLeaveModal({
+                                isOpen: true,
+                                session: ses,
+                                reason: '',
+                                rescheduleDate: defaultDate,
+                                rescheduleTime: '19:00',
+                              });
+                            }}
+                            className="text-xs px-2.5 py-1 border border-amber-300 text-amber-700 hover:bg-amber-50 rounded-md font-semibold transition flex items-center gap-1 cursor-pointer"
+                            title="Báo dời lịch có phép"
+                          >
+                            <Calendar size={12} /> Xin dời lịch
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* Modal Báo dời lịch dạy có phép */}
+        {leaveModal.isOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 animate-in fade-in zoom-in duration-150">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+                    <Calendar size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-800">Xin Dời Lịch Dạy</h3>
+                    <p className="text-[11px] text-slate-400">Báo dời lịch có phép & đề xuất buổi dạy bù</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setLeaveModal({ isOpen: false, session: null, reason: '', rescheduleDate: '', rescheduleTime: '19:00' })}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleRequestLeave} className="mt-4 space-y-3.5">
+                <div className="p-3 bg-amber-50/60 rounded-xl border border-amber-200/60 text-xs text-amber-800 space-y-1">
+                  <div className="font-semibold">Buổi học cần dời:</div>
+                  <div>
+                    {leaveModal.session && new Date(leaveModal.session.startTime).toLocaleString('vi-VN')}
+                  </div>
+                  <div className="text-[11px] text-amber-600">
+                    * Quy định: Báo trước tối thiểu để phụ huynh kịp sắp xếp thời gian.
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Lý do dời lịch / xin nghỉ <span className="text-rose-500">*</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    placeholder="VD: Trùng lịch thi học kỳ ở trường, có việc đột xuất của gia đình..."
+                    value={leaveModal.reason}
+                    onChange={(e) => setLeaveModal({ ...leaveModal, reason: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:border-indigo-500 resize-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Ngày dạy bù đề xuất <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={leaveModal.rescheduleDate}
+                      onChange={(e) => setLeaveModal({ ...leaveModal, rescheduleDate: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Giờ dạy bù đề xuất
+                    </label>
+                    <input
+                      type="time"
+                      value={leaveModal.rescheduleTime}
+                      onChange={(e) => setLeaveModal({ ...leaveModal, rescheduleTime: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setLeaveModal({ isOpen: false, session: null, reason: '', rescheduleDate: '', rescheduleTime: '19:00' })}
+                    className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingLeave}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-xs disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    {submittingLeave ? <Loader size={13} className="animate-spin" /> : <Calendar size={13} />}
+                    {submittingLeave ? 'Đang gửi...' : 'Gửi Đơn Xin Dời'}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}

@@ -31,9 +31,9 @@ export default function TutorReviews() {
 
   return (
     <PageTemplate
-      title="Đánh giá & Phản hồi"
-      subtitle="Xem các nhận xét từ phụ huynh và học sinh về quá trình giảng dạy"
-      badge="Reviews"
+      title="Đánh giá từ Phụ Huynh"
+      subtitle="Xem phản hồi, số sao đánh giá và nhận xét từ phụ huynh trong quá trình giảng dạy chính thức"
+      badge="Đánh giá"
     >
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden w-full text-left font-sans text-[#566a7f] p-6 space-y-6">
         <div className="flex flex-col md:flex-row gap-6 justify-between items-start md:items-center">

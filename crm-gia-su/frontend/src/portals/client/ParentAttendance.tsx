@@ -43,6 +43,14 @@ export default function ParentAttendance() {
   const [warrantyNotes, setWarrantyNotes] = useState<string>('');
   const [warrantySubmitting, setWarrantySubmitting] = useState(false);
 
+  // Modal Báo nghỉ & Dời lịch ca học (UC-CLI-15)
+  const [leaveModalSession, setLeaveModalSession] = useState<any | null>(null);
+  const [leaveReason, setLeaveReason] = useState<string>('Việc bận gia đình đột xuất');
+  const [customLeaveReason, setCustomLeaveReason] = useState<string>('');
+  const [makeupDate, setMakeupDate] = useState<string>('');
+  const [makeupTime, setMakeupTime] = useState<string>('19:30');
+  const [leaveSubmitting, setLeaveSubmitting] = useState(false);
+
   // Lớp dạy thử
   const [trialClasses, setTrialClasses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -252,6 +260,50 @@ export default function ParentAttendance() {
       toast.error(err.response?.data?.message || 'Gửi yêu cầu thất bại');
     } finally {
       setWarrantySubmitting(false);
+    }
+  };
+
+  // Mở modal Báo nghỉ & Dời lịch
+  const openLeaveModal = (session: any) => {
+    setLeaveModalSession(session);
+    setLeaveReason('Việc bận gia đình đột xuất');
+    setCustomLeaveReason('');
+    const suggest = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+    setMakeupDate(suggest.toISOString().split('T')[0]);
+    setMakeupTime('19:30');
+  };
+
+  // Gửi đơn Báo nghỉ ca học
+  const handleLeaveSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!leaveModalSession) return;
+    if (!makeupDate) {
+      toast.error('Vui lòng chọn ngày đề xuất học bù');
+      return;
+    }
+    const finalReason = leaveReason === 'OTHER' ? customLeaveReason : leaveReason;
+    if (!finalReason.trim()) {
+      toast.error('Vui lòng nhập lý do xin nghỉ');
+      return;
+    }
+
+    setLeaveSubmitting(true);
+    try {
+      const rescheduledTo = new Date(`${makeupDate}T${makeupTime}:00`).toISOString();
+      await api.post('/api/v1/leaves/student', {
+        sessionId: leaveModalSession.id,
+        reason: finalReason,
+        rescheduledTo,
+      });
+      toast.success('Đã gửi đơn báo nghỉ và lịch học bù đề xuất tới Gia sư thành công!');
+      setLeaveModalSession(null);
+      if (selectedClassId) {
+        await fetchSessionsForClass(selectedClassId);
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Không thể gửi đơn báo nghỉ');
+    } finally {
+      setLeaveSubmitting(false);
     }
   };
 
@@ -674,6 +726,22 @@ export default function ParentAttendance() {
                                       <Check size={14} /> Duyệt Buổi Học & Chấm Sao
                                     </button>
                                   </div>
+                                </div>
+                              )}
+
+                              {/* Hàng nút hành động khi buổi học SCHEDULED (Lịch sắp tới) - UC-CLI-15 */}
+                              {isScheduled && (
+                                <div className="mt-3 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                                  <div className="text-xs text-[#a1acb8] flex items-center gap-1">
+                                    <Calendar size={13} className="text-[#696cff]" />
+                                    <span>Bạn có thể xin nghỉ có phép và đề xuất lịch học bù trước ca dạy tối thiểu 2-4 giờ.</span>
+                                  </div>
+                                  <button
+                                    onClick={() => openLeaveModal(session)}
+                                    className="px-3 py-1.5 bg-white hover:bg-amber-50 text-amber-700 border border-amber-300 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                                  >
+                                    <Calendar size={13} /> Báo nghỉ / Dời lịch ca này
+                                  </button>
                                 </div>
                               )}
                             </div>
@@ -1335,6 +1403,123 @@ export default function ParentAttendance() {
                     className="px-5 py-2.5 bg-[#ff3e1d] hover:bg-[#d63317] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
                   >
                     {warrantySubmitting ? 'Đang gửi...' : 'Gửi Yêu Cầu Đổi Gia Sư'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* MODAL BÁO NGHỈ & DỜI LỊCH CA HỌC (UC-CLI-15)             */}
+        {/* ======================================================== */}
+        {leaveModalSession && (
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl border border-gray-100">
+              <div className="flex justify-between items-center pb-3 border-b border-gray-100">
+                <h3 className="font-bold text-base text-[#566a7f] flex items-center gap-2">
+                  <Calendar size={18} className="text-[#696cff]" /> Báo Nghỉ & Dời Lịch Buổi Học
+                </h3>
+                <button
+                  onClick={() => setLeaveModalSession(null)}
+                  className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-[#566a7f] flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form onSubmit={handleLeaveSubmit} className="space-y-4">
+                <div className="p-3 bg-[#e7e7ff]/40 border border-[#696cff]/20 rounded-xl text-xs space-y-1">
+                  <span className="font-semibold text-[#696cff]">Thông tin buổi học xin nghỉ:</span>
+                  <div className="text-sm font-bold text-[#566a7f]">
+                    {new Date(leaveModalSession.scheduledTime).toLocaleDateString('vi-VN', {
+                      weekday: 'long',
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                    })}
+                  </div>
+                  <div className="text-xs text-[#697a8d]">
+                    Giờ học: {new Date(leaveModalSession.scheduledTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#566a7f] mb-1.5">
+                    Lý do xin nghỉ học: <span className="text-[#ff3e1d]">*</span>
+                  </label>
+                  <select
+                    value={leaveReason}
+                    onChange={(e) => setLeaveReason(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-white border border-[#d9dee3] rounded-xl text-xs font-semibold text-[#566a7f] focus:outline-none focus:border-[#696cff]"
+                  >
+                    <option value="Việc bận gia đình đột xuất">Việc bận gia đình đột xuất</option>
+                    <option value="Bé bị ốm / sức khỏe không tốt">Bé bị ốm / sức khỏe không tốt</option>
+                    <option value="Trùng lịch thi cử hoặc hoạt động ở trường">Trùng lịch thi cử hoặc hoạt động ở trường</option>
+                    <option value="OTHER">Lý do khác...</option>
+                  </select>
+                </div>
+
+                {leaveReason === 'OTHER' && (
+                  <div>
+                    <label className="block text-xs font-bold text-[#566a7f] mb-1.5">
+                      Nhập lý do cụ thể: <span className="text-[#ff3e1d]">*</span>
+                    </label>
+                    <textarea
+                      rows={2}
+                      placeholder="Nhập lý do xin nghỉ của gia đình..."
+                      value={customLeaveReason}
+                      onChange={(e) => setCustomLeaveReason(e.target.value)}
+                      className="w-full p-3 bg-white border border-[#d9dee3] rounded-xl text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] resize-none"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-[#566a7f] mb-1.5">
+                      Ngày đề xuất học bù: <span className="text-[#ff3e1d]">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={makeupDate}
+                      onChange={(e) => setMakeupDate(e.target.value)}
+                      min={new Date().toISOString().split('T')[0]}
+                      className="w-full px-3.5 py-2.5 bg-white border border-[#d9dee3] rounded-xl text-xs font-semibold text-[#566a7f] focus:outline-none focus:border-[#696cff]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-[#566a7f] mb-1.5">
+                      Giờ bắt đầu học bù: <span className="text-[#ff3e1d]">*</span>
+                    </label>
+                    <input
+                      type="time"
+                      value={makeupTime}
+                      onChange={(e) => setMakeupTime(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-white border border-[#d9dee3] rounded-xl text-xs font-semibold text-[#566a7f] focus:outline-none focus:border-[#696cff]"
+                    />
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-[#a1acb8] italic">
+                  * Sau khi gửi, gia sư sẽ nhận được thông báo để xác nhận ca học bù. Buổi học nghỉ có phép không bị trừ vào số buổi đã học của bé.
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setLeaveModalSession(null)}
+                    className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-[#566a7f] text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                  >
+                    Hủy bỏ
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={leaveSubmitting}
+                    className="px-5 py-2.5 bg-[#696cff] hover:bg-[#5f61e6] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {leaveSubmitting ? 'Đang gửi...' : 'Gửi Yêu Cầu Báo Nghỉ'}
                   </button>
                 </div>
               </form>

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { 
   Users, Check, AlertTriangle, Loader, Settings, DollarSign, 
-  Search, Filter, Sparkles, Clock, CheckCircle, RefreshCw, Eye 
+  Search, Filter, Sparkles, Clock, CheckCircle, RefreshCw, Eye, ShieldCheck, ArrowRight
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -17,11 +17,20 @@ export default function SalesMatching() {
   const [appLoading, setAppLoading] = useState(false);
   const [proposingTutorId, setProposingTutorId] = useState<string | null>(null);
 
-  // States cho quyết toán dạy thử
-  const [trialClass, setTrialClass] = useState<any | null>(null);
-  const [trialOutcome, setTrialOutcome] = useState<'SUCCESS' | 'FAILED'>('SUCCESS');
-  const [trialNote, setTrialNote] = useState('');
-  const [submittingResolve, setSubmittingResolve] = useState(false);
+  // States cho xét duyệt kết quả dạy thử & xử lý cọc (UC 3.3.3)
+  const [verdictModal, setVerdictModal] = useState<{
+    isOpen: boolean;
+    request: any | null;
+    verdict: 'FAILED_NO_FAULT' | 'FAILED_TUTOR_FAULT';
+    note: string;
+  }>({
+    isOpen: false,
+    request: null,
+    verdict: 'FAILED_NO_FAULT',
+    note: '',
+  });
+  const [submittingVerdict, setSubmittingVerdict] = useState(false);
+  const [rematchingId, setRematchingId] = useState<string | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -51,7 +60,7 @@ export default function SalesMatching() {
       const reqResponse = await api.get('/api/v1/matching/requests');
       setRequests(reqResponse.data || []);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Không thể tải dữ liệu điều hành');
+      setError(err.response?.data?.message || 'Không thể tải dữ liệu điều phối');
     } finally {
       setLoading(false);
     }
@@ -61,17 +70,7 @@ export default function SalesMatching() {
     fetchRequestsAndClasses();
   }, []);
 
-  // 1. Duyệt đăng tin tìm Gia sư (NEW -> PUBLISHED)
-  const handlePublish = async (_requestId: string) => {
-    try {
-      toast.error('Không có tính năng này ở bản API hiện tại');
-      fetchRequestsAndClasses();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Không thể duyệt đăng tin');
-    }
-  };
-
-  // 2. Mở danh sách ứng cử viên
+  // 1. Mở danh sách ứng cử viên
   const handleViewApplicants = async (request: any) => {
     setSelectedRequest(request);
     setAppLoading(true);
@@ -86,7 +85,7 @@ export default function SalesMatching() {
     }
   };
 
-  // Đề xuất 1 Gia sư cho Phụ huynh duyệt (Agency Curation Model)
+  // 2. Đề xuất 1 Gia sư cho Phụ huynh duyệt (Agency Curation Model - UC 3.3.1)
   const handleProposeTutor = async (tutorId: string, tutorName: string) => {
     if (!selectedRequest) return;
     setProposingTutorId(tutorId);
@@ -103,69 +102,77 @@ export default function SalesMatching() {
     }
   };
 
-  // 4. Mở quyết toán dạy thử (giả lập lấy thông tin lớp từ DB dựa vào request)
-  const handleOpenResolveTrial = async (request: any) => {
-    setLoading(true);
+  // 3. Admin xét duyệt kết quả dạy thử & xử lý cọc (UC 3.3.3)
+  const handleOpenVerdictModal = (request: any) => {
+    setVerdictModal({
+      isOpen: true,
+      request,
+      verdict: 'FAILED_NO_FAULT',
+      note: '',
+    });
+  };
+
+  const handleVerdictSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!verdictModal.request) return;
+    if (!verdictModal.note.trim()) {
+      toast.error('Vui lòng nhập lý do/ghi chú phân xử kết quả dạy thử');
+      return;
+    }
+
+    setSubmittingVerdict(true);
     try {
-      // Để phục vụ đồ án, chúng ta lấy thông tin lớp trial liên quan bằng cách fetch
-      // Ở đây ta mock hoặc tạo API, tuy nhiên để đơn giản hoá ta mock tạm thông tin dựa vào request
-      // Trong thực tế sẽ gọi GET /api/v1/classes?tutor_request_id=...
-      // Mock một lớp học TRIAL_PENDING
-      setTrialClass({
-        id: '99999999-9999-9999-9999-999999999999', // mock class ID
-        tutorRequestId: request.id,
-        tutor: { fullName: 'Gia sư dạy thử' },
-        hourlyRate: request.budgetPerSession,
-        tutorWageRate: request.budgetPerSession * 0.8,
+      const res = await api.post(`/api/v1/matching/requests/${verdictModal.request.id}/verdict-trial`, {
+        verdict: verdictModal.verdict,
+        note: verdictModal.note.trim(),
       });
-      setTrialOutcome('SUCCESS');
-      setTrialNote('');
-    } catch (err) {
-      toast.error('Không tìm thấy lớp dạy thử liên quan');
+      toast.success(res.data?.message || 'Đã phân xử kết quả dạy thử và xử lý cọc!');
+      setVerdictModal({ isOpen: false, request: null, verdict: 'FAILED_NO_FAULT', note: '' });
+      fetchRequestsAndClasses();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Xét duyệt kết quả dạy thử thất bại');
     } finally {
-      setLoading(false);
+      setSubmittingVerdict(false);
     }
   };
 
-  const handleResolveSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!trialClass) return;
-
-    setSubmittingResolve(true);
+  // 4. Kích hoạt ghép lại gia sư khác (UC 3.3.4)
+  const handleRematch = async (requestId: string) => {
+    setRematchingId(requestId);
     try {
-      const res = await api.post(`/api/v1/classes/${trialClass.id}/trial-resolve`, {
-        outcome: trialOutcome,
-        note: trialNote,
-      });
-      setTrialClass(null);
+      const res = await api.post(`/api/v1/matching/requests/${requestId}/rematch`);
+      toast.success(res.data?.message || 'Đã làm mới yêu cầu để ghép gia sư khác!');
       fetchRequestsAndClasses();
-      toast.success(res.data.message);
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Quyết toán dạy thử thất bại');
+      toast.error(err.response?.data?.message || 'Không thể kích hoạt ghép lại');
     } finally {
-      setSubmittingResolve(false);
+      setRematchingId(null);
     }
   };
 
   return (
-    <div className="w-full flex flex-col">
-
+    <div className="w-full flex flex-col font-sans">
       <main className="flex-1 w-full pb-6">
         {loading ? (
           <div className="text-center py-12">
-            <Loader size={36} className="animate-spin text-indigo-500 mx-auto" />
-            <p className="mt-4 text-slate-400">Đang tải dữ liệu điều phối lớp học...</p>
+            <Loader size={36} className="animate-spin text-[#696cff] mx-auto" />
+            <p className="mt-4 text-[#a1acb8] text-sm">Đang tải dữ liệu điều phối lớp học...</p>
           </div>
         ) : error ? (
-          <div className="p-4 bg-red-950/40 border border-red-800/40 rounded-2xl text-center text-red-400">
+          <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-center text-[#ff3e1d] text-sm">
             {error}
           </div>
         ) : (
           <div className="bg-white rounded-xl p-8 shadow-sm">
             <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
-              <h2 className="text-2xl font-extrabold tracking-tight flex items-center gap-3 text-[#566a7f]">
-                <Settings className="text-[#696cff]" /> Bảng Điều phối & Khớp lớp
-              </h2>
+              <div>
+                <h2 className="text-2xl font-extrabold tracking-tight flex items-center gap-3 text-[#566a7f]">
+                  <Settings className="text-[#696cff]" /> Điều phối Ghép lớp & Xử lý Cọc
+                </h2>
+                <p className="text-xs text-[#a1acb8] mt-1">
+                  Đề xuất gia sư, giám sát nộp cọc & giải quyết dạy thử không đạt
+                </p>
+              </div>
               
               <div className="flex items-center gap-3 w-full md:w-auto">
                 <div className="relative flex-1 md:w-64">
@@ -186,9 +193,8 @@ export default function SalesMatching() {
                     onChange={(e) => { setFilterStatus(e.target.value); setPage(1); }}
                   >
                     <option value="ALL">Tất cả trạng thái</option>
-                    <option value="NEW">Mới (Chờ duyệt)</option>
-                    <option value="PUBLISHED">Đang Tuyển</option>
-                    <option value="CONSULTING">Chờ PH Duyệt Đề Xuất</option>
+                    <option value="NEW">Mới (Chờ điều phối)</option>
+                    <option value="PUBLISHED">Đang tuyển / Đề xuất</option>
                     <option value="MATCHED">Đã Khớp / Dạy thử</option>
                   </select>
                 </div>
@@ -201,111 +207,150 @@ export default function SalesMatching() {
                 <thead className="bg-[#f8f9fa] text-[#a1acb8] text-xs uppercase font-bold tracking-wider border-b border-[#d9dee3]">
                   <tr>
                     <th className="px-6 py-4 rounded-tl-lg">Môn & Lớp</th>
-                    <th className="px-6 py-4">Chi tiết Yêu cầu</th>
+                    <th className="px-6 py-4">Chi tiết Lịch & Cọc</th>
                     <th className="px-6 py-4">Phụ huynh</th>
-                    <th className="px-6 py-4">Học sinh</th>
+                    <th className="px-6 py-4">Tiến trình Dạy thử</th>
                     <th className="px-6 py-4">Trạng Thái</th>
-                    <th className="px-6 py-4 text-center rounded-tr-lg">Thao Tác</th>
+                    <th className="px-6 py-4 text-center rounded-tr-lg">Thao Tác Điều Phối</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#d9dee3]">
+                <tbody className="divide-y divide-[#d9dee3] text-xs">
                   {paginatedRequests.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-12 text-center text-[#a1acb8]">
                         Không tìm thấy yêu cầu nào phù hợp.
                       </td>
                     </tr>
-                  ) : paginatedRequests.map((req) => (
-                    <tr key={req.id} className="hover:bg-[#fcfcfd] transition-colors group border-b border-[#f9f9fa]">
-                      <td className="px-6 py-4">
-                        <div className="font-bold text-[#696cff] group-hover:text-[#5f61e6] transition-colors">{req.subject}</div>
-                        <div className="text-xs text-[#a1acb8] font-semibold">Khối {req.grade}</div>
-                      </td>
-                      <td className="px-6 py-4 text-xs space-y-1.5">
-                        <div className="flex items-center gap-1.5"><strong className="text-[#566a7f] w-16">Ngân sách:</strong> <span className="text-[#71dd37] font-bold bg-[#e8fadf] px-1.5 py-0.5 rounded">{parseInt(req.budgetPerSession).toLocaleString()}đ/buổi</span></div>
-                        <div className="flex items-center gap-1.5"><strong className="text-[#566a7f] w-16">Lịch học:</strong> <span className="text-[#697a8d]">{req.sessionsPerWeek} buổi/tuần ({req.learningMode === 'OFFLINE' ? 'Tại nhà' : 'Online'})</span></div>
-                        {req.learningMode === 'OFFLINE' && req.address && (
-                          <div className="flex items-start gap-1.5"><strong className="text-[#566a7f] w-16">Khu vực:</strong> <span className="text-[#a1acb8] line-clamp-1">{req.address}</span></div>
-                        )}
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-white shadow-sm text-xs" style={{ backgroundColor: `hsl(${req.parent?.fullName?.length || 0 * 40 % 360}, 60%, 55%)` }}>
-                            {(req.parent?.fullName || 'A').charAt(0).toUpperCase()}
-                          </div>
-                          <span className="font-semibold text-[#566a7f]">{req.parent?.fullName || 'Ẩn danh'}</span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white shadow-sm text-[10px]" style={{ backgroundColor: `hsl(${req.student?.fullName?.length || 0 * 70 % 360}, 50%, 65%)` }}>
-                            {(req.student?.fullName || 'S').charAt(0).toUpperCase()}
-                          </div>
-                          <span className="text-sm text-[#697a8d]">{req.student?.fullName || 'Chưa rõ'}</span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-full ${
-                            req.status === 'PUBLISHED'
-                              ? 'bg-[#e8fadf] text-[#71dd37]'
-                              : req.status === 'NEW'
-                              ? 'bg-[#e1f0ff] text-[#03c3ec]'
-                              : req.status === 'CONSULTING'
-                              ? 'bg-[#fff2d6] text-[#ffab00]'
-                              : req.status === 'MATCHED'
-                              ? 'bg-[#e7e7ff] text-[#696cff]'
-                              : 'bg-[#f1f2f4] text-[#a1acb8]'
-                          }`}
-                        >
-                          <div className={`w-1.5 h-1.5 rounded-full ${
-                            req.status === 'PUBLISHED' 
-                              ? 'bg-[#71dd37]' 
-                              : req.status === 'NEW' 
-                              ? 'bg-[#03c3ec]' 
-                              : req.status === 'CONSULTING'
-                              ? 'bg-[#ffab00]'
-                              : req.status === 'MATCHED' 
-                              ? 'bg-[#696cff]' 
-                              : 'bg-[#a1acb8]'
-                          }`}></div>
-                          {req.status === 'PUBLISHED' ? 'Đang Tuyển' : req.status === 'NEW' ? 'Chờ duyệt' : req.status === 'CONSULTING' ? 'Chờ PH Duyệt' : req.status === 'MATCHED' ? 'Đã Khớp' : req.status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        {req.status === 'NEW' && (
-                          <button
-                            onClick={() => handlePublish(req.id)}
-                            className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold rounded-lg cursor-pointer transition-all"
-                          >
-                            Duyệt Đăng Tuyển
-                          </button>
-                        )}
+                  ) : paginatedRequests.map((req) => {
+                    const depositAmt = Number(req.depositAmount || req.sessionsPerWeek * 250000);
+                    const isTrialFailed = req.clientTrialPassed === false;
 
-                        {(req.status === 'PUBLISHED' || req.status === 'CONSULTING') && (
-                          <button
-                            onClick={() => handleViewApplicants(req)}
-                            className="px-3 py-1.5 bg-[#696cff] hover:bg-[#5f61e6] text-white text-xs font-bold rounded-md cursor-pointer transition-all inline-flex items-center gap-1.5 shadow-sm"
+                    return (
+                      <tr key={req.id} className="hover:bg-[#fcfcfd] transition-colors group border-b border-[#f9f9fa]">
+                        <td className="px-6 py-4">
+                          <div className="font-bold text-[#696cff] text-sm">{req.subject}</div>
+                          <div className="text-xs text-[#a1acb8] font-semibold">Khối {req.grade} • {req.learningMode === 'OFFLINE' ? 'Tại nhà' : 'Online'}</div>
+                          {req.learningMode === 'OFFLINE' && req.address && (
+                            <div className="text-[11px] text-[#a1acb8] mt-1 line-clamp-1">{req.address}</div>
+                          )}
+                        </td>
+                        <td className="px-6 py-4 space-y-1">
+                          <div className="text-[#566a7f]">
+                            <strong>Lịch:</strong> {req.sessionsPerWeek} buổi/tuần
+                          </div>
+                          <div className="text-[#71dd37] font-bold">
+                            Học phí: {Number(req.budgetPerSession).toLocaleString()}đ/buổi
+                          </div>
+                          <div className="text-[#ffab00] font-semibold flex items-center gap-1">
+                            <ShieldCheck size={12} /> Cọc: {depositAmt.toLocaleString()}đ ({req.depositPaid ? 'Đã nộp' : 'Chưa nộp'})
+                          </div>
+                        </td>
+                        <td className="px-6 py-4">
+                          <div className="font-semibold text-[#566a7f]">{req.parent?.fullName || 'Phụ huynh'}</div>
+                          <div className="text-[11px] text-[#a1acb8]">{req.parent?.user?.phone || 'Chưa cập nhật'}</div>
+                          <div className="text-[11px] text-[#697a8d] mt-1">HS: {req.student?.fullName || 'Chưa rõ'}</div>
+                        </td>
+                        <td className="px-6 py-4">
+                          {req.proposedTutor ? (
+                            <div>
+                              <div className="font-semibold text-[#696cff]">GS: {req.proposedTutor.fullName}</div>
+                              {req.trialDate ? (
+                                <div className="text-[11px] text-[#566a7f] mt-0.5">
+                                  Lịch thử: {new Date(req.trialDate).toLocaleDateString('vi-VN')} {req.trialTime}
+                                </div>
+                              ) : (
+                                <div className="text-[11px] text-[#ffab00]">Chưa chốt giờ thử</div>
+                              )}
+                              {req.trialCompleted && (
+                                <div className="text-[11px] text-[#71dd37] font-semibold mt-0.5">
+                                  ✓ Đã hoàn thành thử
+                                </div>
+                              )}
+                              {isTrialFailed && (
+                                <div className="text-[11px] text-[#ff3e1d] font-bold mt-1 bg-red-50 p-1 rounded">
+                                  PH đánh giá: Không đạt
+                                </div>
+                              )}
+                              {req.adminTrialVerdict && (
+                                <div className="text-[10px] text-[#697a8d] mt-1">
+                                  Đã phân xử: {req.adminTrialVerdict === 'FAILED_NO_FAULT' ? 'Hoàn cọc 100%' : 'Giữ cọc lỗi GS'}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-gray-400 italic">Chưa gán gia sư</span>
+                          )}
+                        </td>
+                        <td className="px-6 py-4">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-full ${
+                              isTrialFailed
+                                ? 'bg-[#ffe0db] text-[#ff3e1d]'
+                                : req.status === 'PUBLISHED'
+                                ? 'bg-[#e8fadf] text-[#71dd37]'
+                                : req.status === 'NEW'
+                                ? 'bg-[#e1f0ff] text-[#03c3ec]'
+                                : req.status === 'MATCHED'
+                                ? 'bg-[#e7e7ff] text-[#696cff]'
+                                : 'bg-[#f1f2f4] text-[#a1acb8]'
+                            }`}
                           >
-                            <span>Ứng cử viên</span>
-                            <span className="bg-white/20 text-white text-[10px] px-1.5 py-0.2 rounded-full font-extrabold">
-                              {req.classApplications?.length || req._count?.classApplications || 0}
-                            </span>
-                            <Users size={12} />
-                          </button>
-                        )}
+                            <div className={`w-1.5 h-1.5 rounded-full ${
+                              isTrialFailed ? 'bg-[#ff3e1d]' :
+                              req.status === 'PUBLISHED' ? 'bg-[#71dd37]' :
+                              req.status === 'NEW' ? 'bg-[#03c3ec]' :
+                              req.status === 'MATCHED' ? 'bg-[#696cff]' : 'bg-[#a1acb8]'
+                            }`} />
+                            {isTrialFailed ? 'Thử không đạt' :
+                             req.status === 'PUBLISHED' ? 'Đang tuyển' :
+                             req.status === 'NEW' ? 'Mới' :
+                             req.status === 'MATCHED' ? 'Đã ghép' : req.status}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 text-center">
+                          <div className="flex flex-col gap-1.5 items-center justify-center">
+                            {/* Nút 1: Đề xuất / Ứng cử viên */}
+                            {(req.status === 'NEW' || req.status === 'PUBLISHED') && (
+                              <button
+                                onClick={() => handleViewApplicants(req)}
+                                className="px-3 py-1.5 bg-[#696cff] hover:bg-[#5f61e6] text-white text-xs font-bold rounded-lg cursor-pointer transition-all inline-flex items-center gap-1.5 shadow-sm"
+                              >
+                                <Sparkles size={13} />
+                                <span>Gợi ý & Ghép GS</span>
+                              </button>
+                            )}
 
-                        {req.status === 'MATCHED' && (
-                          <button
-                            onClick={() => handleOpenResolveTrial(req)}
-                            className="px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold rounded-lg cursor-pointer transition-all inline-flex items-center gap-1"
-                          >
-                            Quyết toán Dạy thử
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                            {/* Nút 2: Xét duyệt cọc khi Dạy thử không đạt (UC 3.3.3) */}
+                            {isTrialFailed && !req.adminTrialVerdict && (
+                              <button
+                                onClick={() => handleOpenVerdictModal(req)}
+                                className="px-3 py-1.5 bg-[#ffab00] hover:bg-[#e09600] text-white text-xs font-bold rounded-lg cursor-pointer transition-all inline-flex items-center gap-1 shadow-sm"
+                              >
+                                <AlertTriangle size={13} />
+                                <span>Xét duyệt cọc</span>
+                              </button>
+                            )}
+
+                            {/* Nút 3: Ghép lại gia sư khác (UC 3.3.4) */}
+                            {(req.adminTrialVerdict || (req.proposedTutor && isTrialFailed)) && (
+                              <button
+                                onClick={() => handleRematch(req.id)}
+                                disabled={rematchingId === req.id}
+                                className="px-3 py-1.5 bg-gray-100 hover:bg-[#696cff] hover:text-white text-[#566a7f] text-xs font-semibold rounded-lg cursor-pointer transition-all inline-flex items-center gap-1"
+                              >
+                                {rematchingId === req.id ? (
+                                  <Loader size={12} className="animate-spin" />
+                                ) : (
+                                  <RefreshCw size={12} />
+                                )}
+                                <span>Ghép lại người khác</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -313,13 +358,13 @@ export default function SalesMatching() {
             {/* Pagination Controls */}
             {totalPages > 1 && (
               <div className="flex items-center justify-between mt-6 pt-4 border-t border-[#d9dee3]">
-                <div className="text-sm text-[#a1acb8]">
-                  Hiển thị <strong>{(page - 1) * ITEMS_PER_PAGE + 1}</strong> - <strong>{Math.min(page * ITEMS_PER_PAGE, filteredRequests.length)}</strong> trên tổng số <strong>{filteredRequests.length}</strong> yêu cầu
+                <div className="text-xs text-[#a1acb8]">
+                  Hiển thị <strong>{(page - 1) * ITEMS_PER_PAGE + 1}</strong> - <strong>{Math.min(page * ITEMS_PER_PAGE, filteredRequests.length)}</strong> trên <strong>{filteredRequests.length}</strong> yêu cầu
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1.5 text-sm border border-[#d9dee3] rounded-md text-[#697a8d] hover:bg-[#f5f5f9] disabled:opacity-50 transition-colors">Trước</button>
-                  <div className="flex items-center px-3 py-1.5 text-sm font-semibold bg-[#e7e7ff] text-[#696cff] rounded-md">{page} / {totalPages}</div>
-                  <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="px-3 py-1.5 text-sm border border-[#d9dee3] rounded-md text-[#697a8d] hover:bg-[#f5f5f9] disabled:opacity-50 transition-colors">Sau</button>
+                  <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1.5 text-xs border border-[#d9dee3] rounded-md text-[#697a8d] hover:bg-[#f5f5f9] disabled:opacity-50">Trước</button>
+                  <div className="flex items-center px-3 py-1.5 text-xs font-semibold bg-[#e7e7ff] text-[#696cff] rounded-md">{page} / {totalPages}</div>
+                  <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="px-3 py-1.5 text-xs border border-[#d9dee3] rounded-md text-[#697a8d] hover:bg-[#f5f5f9] disabled:opacity-50">Sau</button>
                 </div>
               </div>
             )}
@@ -327,124 +372,70 @@ export default function SalesMatching() {
         )}
       </main>
 
-      {/* Modal danh sách ứng cử viên */}
+      {/* Modal danh sách ứng cử viên & Đề xuất (UC 3.3.1) */}
       {selectedRequest && (
         <div className="fixed inset-0 z-40 bg-[#233446]/40 flex items-center justify-center p-4 backdrop-blur-sm">
           <div className="bg-white rounded-xl max-w-2xl w-full p-6 text-left shadow-2xl relative max-h-[85vh] flex flex-col font-sans">
-            <h3 className="text-xl font-bold mb-1 text-[#566a7f]">Hồ sơ ứng tuyển Gia sư</h3>
-            <p className="text-[#a1acb8] text-xs mb-6">
-              Lớp: {selectedRequest.subject} ({selectedRequest.grade}) | Học phí đề xuất: {parseInt(selectedRequest.budgetPerSession).toLocaleString()}đ/buổi
+            <h3 className="text-xl font-bold mb-1 text-[#566a7f]">Thuật toán gợi ý Gia sư phù hợp</h3>
+            <p className="text-[#a1acb8] text-xs mb-4">
+              Lớp: {selectedRequest.subject} ({selectedRequest.grade}) • Học phí: {Number(selectedRequest.budgetPerSession).toLocaleString()}đ/buổi • Cọc: {Number(selectedRequest.sessionsPerWeek * 250000).toLocaleString()}đ
             </p>
 
-            <div className="flex-1 overflow-y-auto mb-6 pr-2 space-y-4">
+            <div className="flex-1 overflow-y-auto mb-4 pr-1 space-y-3">
               {appLoading ? (
                 <div className="text-center py-10 space-y-3">
                   <Loader size={28} className="animate-spin text-[#696cff] mx-auto" />
-                  <p className="text-[#a1acb8] text-xs font-semibold uppercase tracking-wider">Đang phân tích hồ sơ ứng cử...</p>
+                  <p className="text-[#a1acb8] text-xs font-semibold uppercase tracking-wider">Đang phân tích và xếp hạng gia sư...</p>
                 </div>
               ) : applications.length === 0 ? (
-                <div className="text-center py-12 px-4 border-2 border-dashed border-gray-200 rounded-xl bg-gray-50/50">
-                  <div className="w-12 h-12 bg-gray-100 text-gray-400 rounded-full flex items-center justify-center mx-auto mb-3 shadow-inner">
-                    <Users size={20} />
-                  </div>
-                  <h4 className="text-[#566a7f] font-bold text-sm mb-1">Chưa có ứng viên</h4>
-                  <p className="text-[#a1acb8] text-xs">Hiện tại chưa có Gia sư nào ứng tuyển hoặc phù hợp với lớp học này.</p>
+                <div className="text-center py-12 px-4 border border-dashed border-gray-200 rounded-xl bg-gray-50">
+                  <Users size={28} className="text-gray-300 mx-auto mb-2" />
+                  <h4 className="text-[#566a7f] font-bold text-sm">Chưa tìm thấy gia sư phù hợp</h4>
+                  <p className="text-[#a1acb8] text-xs mt-1">Hệ thống sẽ cập nhật khi có thêm gia sư mới đạt chuẩn môn học.</p>
                 </div>
               ) : (
                 applications.map((app) => (
                   <div
-                    key={app.applicationId}
-                    className={`p-5 bg-white border rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-5 relative overflow-hidden group transition-all duration-300 ${
-                      app.status === 'SHORTLISTED'
-                        ? 'border-[#ffab00] shadow-[0_4px_16px_0_rgba(255,171,0,0.15)] bg-[#fffdfa]'
-                        : app.status === 'SELECTED_FOR_TRIAL'
-                        ? 'border-[#71dd37] shadow-[0_4px_16px_0_rgba(113,221,55,0.15)] bg-[#fafff8]'
-                        : app.status === 'REJECTED'
-                        ? 'border-[#ff3e1d]/30 bg-[#fffafa]'
-                        : 'border-gray-100 shadow-[0_2px_8px_0_rgba(67,89,113,0.05)] hover:border-[#696cff]/40 hover:shadow-[0_4px_12px_0_rgba(105,108,255,0.15)]'
-                    }`}
+                    key={app.applicationId || app.tutorId}
+                    className="p-4 bg-white border border-gray-100 rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 hover:border-[#696cff]/40 shadow-sm transition-all"
                   >
-                    <div className="absolute top-0 right-0 px-3 py-1 bg-gradient-to-l from-[#e8fadf] to-transparent text-[#71dd37] text-[11px] font-extrabold rounded-bl-xl shadow-sm">
-                      Độ phù hợp: {app.matchScore}%
-                    </div>
-
-                    <div className="flex items-start gap-4 flex-1">
-                      <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#696cff] to-[#5f61e6] text-white flex items-center justify-center font-bold shadow-md shadow-[#696cff]/30 shrink-0">
-                        {app.tutorName.charAt(0).toUpperCase()}
+                    <div className="flex items-start gap-3 flex-1">
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#696cff] to-[#5f61e6] text-white flex items-center justify-center font-bold text-sm shrink-0">
+                        {(app.tutorName || 'G').charAt(0).toUpperCase()}
                       </div>
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="font-bold text-[#566a7f] text-base group-hover:text-[#696cff] transition-colors">{app.tutorName}</h4>
-                          {app.status === 'SHORTLISTED' && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#fff2d6] text-[#ffab00] border border-[#ffab00]/40 flex items-center gap-1">
-                              <Sparkles size={11} /> Đang đề xuất cho PH
-                            </span>
-                          )}
-                          {app.status === 'SELECTED_FOR_TRIAL' && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#e8fadf] text-[#71dd37] border border-[#71dd37]/40 flex items-center gap-1">
-                              <CheckCircle size={11} /> PH đã chốt dạy thử
-                            </span>
-                          )}
-                          {app.status === 'REJECTED' && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#ffe0db] text-[#ff3e1d] border border-[#ff3e1d]/30">
-                              PH yêu cầu đổi người khác
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs">
-                          <span className="flex items-center gap-1 px-2 py-0.5 bg-[#f5f5f9] text-[#697a8d] rounded-md font-semibold">
-                            🎓 {app.qualification || 'Cử nhân'}
-                          </span>
-                          <span className="flex items-center gap-1 px-2 py-0.5 bg-[#e7e7ff] text-[#696cff] rounded-md font-semibold">
-                            {app.tutorType === 'TEACHER' ? 'Giáo viên' : 'Sinh viên'}
-                          </span>
-                          <span className="flex items-center gap-1 px-2 py-0.5 bg-[#fff8e1] text-[#ffab00] rounded-md font-bold">
-                            ⭐ Karma: {app.karmaScore}
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-bold text-[#566a7f] text-sm">{app.tutorName}</h4>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#e8fadf] text-[#71dd37]">
+                            Độ phù hợp: {app.matchScore || 90}%
                           </span>
                         </div>
-
-                        {app.status === 'REJECTED' && app.note && (
-                          <div className="mt-2 p-2 bg-[#ffe0db]/40 border border-[#ff3e1d]/20 rounded-md text-xs text-[#ff3e1d]">
-                            <strong>Lý do PH từ chối:</strong> {app.note}
-                          </div>
-                        )}
-
+                        <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-[#697a8d]">
+                          <span>🎓 {app.qualification || 'Cử nhân'}</span>
+                          <span>• {app.tutorType === 'TEACHER' ? 'Giáo viên' : 'Sinh viên'}</span>
+                          <span>• ⭐ {app.karmaScore || 100} Karma</span>
+                        </div>
                         {app.coverLetter && (
-                          <div className="mt-2.5 p-2.5 bg-gray-50 rounded-lg text-xs text-[#697a8d] italic border-l-4 border-[#696cff]/60 relative">
-                            <span className="absolute top-1 left-2 text-2xl text-[#696cff]/20 font-serif leading-none">"</span>
-                            <span className="relative z-10 block pl-4">{app.coverLetter}</span>
+                          <div className="text-[11px] text-[#a1acb8] italic mt-1 bg-gray-50 p-1.5 rounded">
+                            "{app.coverLetter}"
                           </div>
                         )}
                       </div>
                     </div>
 
-                    {/* Actions */}
-                    <div className="w-full md:w-auto flex flex-col sm:flex-row md:flex-col items-stretch gap-2 shrink-0">
-                      {app.status === 'SHORTLISTED' ? (
-                        <div className="px-4 py-2.5 bg-[#fff2d6] text-[#ffab00] border border-[#ffab00]/50 rounded-lg text-xs font-bold text-center flex items-center justify-center gap-1.5 shadow-sm">
-                          <Clock size={13} className="animate-spin" /> Chờ PH duyệt hồ sơ...
-                        </div>
-                      ) : app.status === 'SELECTED_FOR_TRIAL' ? (
-                        <div className="px-4 py-2.5 bg-[#e8fadf] text-[#71dd37] border border-[#71dd37]/50 rounded-lg text-xs font-bold text-center flex items-center justify-center gap-1.5">
-                          <CheckCircle size={13} /> PH đã chốt dạy thử
-                        </div>
+                    <button
+                      onClick={() => handleProposeTutor(app.tutorId, app.tutorName)}
+                      disabled={proposingTutorId === app.tutorId}
+                      className="px-4 py-2 bg-[#696cff] hover:bg-[#5f61e6] disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 shadow-sm whitespace-nowrap shrink-0"
+                    >
+                      {proposingTutorId === app.tutorId ? (
+                        <Loader size={13} className="animate-spin" />
                       ) : (
-                        <button
-                          onClick={() => handleProposeTutor(app.tutorId, app.tutorName)}
-                          disabled={proposingTutorId === app.tutorId}
-                          className="px-4 py-2.5 bg-[#696cff] hover:bg-[#5f61e6] text-white text-xs font-bold rounded-lg transition-all cursor-pointer inline-flex justify-center items-center gap-1.5 shadow-sm"
-                        >
-                          {proposingTutorId === app.tutorId ? (
-                            <Loader size={13} className="animate-spin" />
-                          ) : (
-                            <>
-                              <Sparkles size={13} /> {app.status === 'REJECTED' ? 'Đề xuất lại cho PH' : 'Đề xuất cho PH duyệt'}
-                            </>
-                          )}
-                        </button>
+                        <>
+                          <Sparkles size={13} /> Đề xuất cho PH duyệt
+                        </>
                       )}
-                    </div>
+                    </button>
                   </div>
                 ))
               )}
@@ -452,7 +443,7 @@ export default function SalesMatching() {
 
             <button
               onClick={() => setSelectedRequest(null)}
-              className="py-2.5 bg-[#f5f5f9] hover:bg-[#d9dee3] font-semibold rounded-md text-xs cursor-pointer transition-all text-[#566a7f] hover:text-[#696cff] text-center w-full"
+              className="py-2.5 bg-[#f5f5f9] hover:bg-[#d9dee3] font-semibold rounded-lg text-xs cursor-pointer text-[#566a7f] transition-all text-center w-full"
             >
               Đóng lại
             </button>
@@ -460,95 +451,101 @@ export default function SalesMatching() {
         </div>
       )}
 
-      {/* Modal quyết toán dạy thử */}
-      {trialClass && (
-        <div className="fixed inset-0 z-50 bg-[#233446]/40 flex items-center justify-center p-4 backdrop-blur-sm font-sans">
-          <div className="bg-white border-0 rounded-xl max-w-md w-full p-6 text-left shadow-2xl relative">
-            <h3 className="text-xl font-bold mb-2 text-[#566a7f]">Quyết toán kết quả dạy thử</h3>
-            <p className="text-[#a1acb8] text-xs mb-6">
-              Lớp dạy thử của Gia sư: <strong className="text-[#696cff]">{trialClass.tutor.fullName}</strong>
+      {/* Modal xét duyệt kết quả dạy thử & Xử lý cọc (UC 3.3.3) */}
+      {verdictModal.isOpen && (
+        <div className="fixed inset-0 z-50 bg-[#233446]/50 flex items-center justify-center p-4 backdrop-blur-sm font-sans">
+          <div className="bg-white rounded-xl max-w-lg w-full p-6 text-left shadow-2xl relative">
+            <div className="flex items-center gap-2 text-[#ffab00] mb-2 font-bold text-lg">
+              <AlertTriangle size={22} /> Xét duyệt kết quả dạy thử & Xử lý cọc (UC 3.3.3)
+            </div>
+            <p className="text-xs text-[#a1acb8] mb-4">
+              Lớp: <strong>{verdictModal.request?.subject}</strong> • Gia sư: <strong>{verdictModal.request?.proposedTutor?.fullName}</strong>
             </p>
 
-            <form onSubmit={handleResolveSubmit} className="space-y-5">
+            {/* Thông tin phản hồi phụ huynh */}
+            <div className="p-3.5 bg-red-50 border border-red-100 rounded-lg text-xs space-y-1 mb-4 text-[#ff3e1d]">
+              <div className="font-bold flex items-center gap-1">
+                Phụ huynh đánh giá: KHÔNG ĐẠT
+              </div>
               <div>
-                <label className="block text-xs font-semibold text-[#566a7f] mb-2">
-                  Kết quả dạy thử
+                <strong>Nhận xét của phụ huynh:</strong> {verdictModal.request?.clientTrialFeedback || 'Không có mô tả'}
+              </div>
+            </div>
+
+            <form onSubmit={handleVerdictSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-[#566a7f] mb-2">
+                  Quyết định của Ban quản trị:
                 </label>
-                <div className="grid grid-cols-2 gap-4">
-                  <button
-                    type="button"
-                    onClick={() => setTrialOutcome('SUCCESS')}
-                    className={`py-2.5 rounded-md border text-xs font-semibold transition-all ${
-                      trialOutcome === 'SUCCESS'
-                        ? 'bg-[#e8fadf] border-[#71dd37] text-[#71dd37]'
-                        : 'bg-[#f5f5f9] border-[#d9dee3] text-[#a1acb8] hover:border-[#696cff]'
-                    }`}
-                  >
-                    Thành công (Mua gói)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTrialOutcome('FAILED')}
-                    className={`py-2.5 rounded-md border text-xs font-semibold transition-all ${
-                      trialOutcome === 'FAILED'
-                        ? 'bg-[#ffe0db] border-[#ff3e1d] text-[#ff3e1d]'
-                        : 'bg-[#f5f5f9] border-[#d9dee3] text-[#a1acb8] hover:border-[#696cff]'
-                    }`}
-                  >
-                    Thất bại (Khấu trừ 1 buổi)
-                  </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className={`p-3 border rounded-xl flex items-start gap-2.5 cursor-pointer transition-all ${
+                    verdictModal.verdict === 'FAILED_NO_FAULT' 
+                      ? 'border-[#71dd37] bg-green-50/50' 
+                      : 'border-gray-200 hover:bg-gray-50'
+                  }`}>
+                    <input
+                      type="radio"
+                      name="verdict"
+                      checked={verdictModal.verdict === 'FAILED_NO_FAULT'}
+                      onChange={() => setVerdictModal(prev => ({ ...prev, verdict: 'FAILED_NO_FAULT' }))}
+                      className="mt-0.5 text-[#71dd37]"
+                    />
+                    <div>
+                      <div className="font-bold text-xs text-[#566a7f]">Không do lỗi gia sư</div>
+                      <div className="text-[11px] text-[#71dd37] mt-0.5 font-semibold">Hoàn cọc 100% cho gia sư</div>
+                      <div className="text-[10px] text-[#a1acb8]">Tự động tạo Phiếu hoàn cọc PENDING_TRANSFER</div>
+                    </div>
+                  </label>
+
+                  <label className={`p-3 border rounded-xl flex items-start gap-2.5 cursor-pointer transition-all ${
+                    verdictModal.verdict === 'FAILED_TUTOR_FAULT' 
+                      ? 'border-[#ff3e1d] bg-red-50/50' 
+                      : 'border-gray-200 hover:bg-gray-50'
+                  }`}>
+                    <input
+                      type="radio"
+                      name="verdict"
+                      checked={verdictModal.verdict === 'FAILED_TUTOR_FAULT'}
+                      onChange={() => setVerdictModal(prev => ({ ...prev, verdict: 'FAILED_TUTOR_FAULT' }))}
+                      className="mt-0.5 text-[#ff3e1d]"
+                    />
+                    <div>
+                      <div className="font-bold text-xs text-[#566a7f]">Lỗi do gia sư</div>
+                      <div className="text-[11px] text-[#ff3e1d] mt-0.5 font-semibold">Giữ cọc (Phí trung tâm)</div>
+                      <div className="text-[10px] text-[#a1acb8]">Tịch thu cọc do tác phong kém / vi phạm</div>
+                    </div>
+                  </label>
                 </div>
               </div>
 
-              {trialOutcome === 'FAILED' ? (
-                <>
-                  <div className="p-3.5 bg-[#ffe0db] border border-[#ff3e1d]/40 rounded-md flex items-start gap-2.5 text-xs text-[#ff3e1d] leading-relaxed">
-                    <AlertTriangle className="shrink-0 text-[#ff3e1d] mt-0.5" size={16} />
-                    <span>
-                      <strong>Lưu ý Tài chính (BR-FIN-01):</strong> Hệ thống sẽ tự động trừ <strong>{parseInt(trialClass.hourlyRate).toLocaleString()}đ</strong> từ số dư ví Phụ huynh để chuyển trả lương <strong>{parseInt(trialClass.tutorWageRate).toLocaleString()}đ</strong> cho Gia sư.
-                    </span>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#566a7f] mb-2">
-                      Lý do dạy thử thất bại / Đóng góp ý kiến
-                    </label>
-                    <textarea
-                      required
-                      rows={3}
-                      placeholder="Gia sư đi trễ, giảng bài không dễ hiểu..."
-                      value={trialNote}
-                      onChange={(e) => setTrialNote(e.target.value)}
-                      className="w-full px-4 py-2.5 bg-[#f5f5f9] border border-[#d9dee3] rounded-md text-[#566a7f] focus:outline-none focus:border-[#ff3e1d] transition-all text-xs resize-none"
-                    />
-                  </div>
-                </>
-              ) : (
-                <div className="p-3.5 bg-[#e8fadf] border border-[#71dd37]/40 rounded-md flex items-start gap-2.5 text-xs text-[#71dd37] leading-relaxed">
-                  <Check className="shrink-0 text-[#71dd37] mt-0.5" size={16} />
-                  <span>
-                    Lớp sẽ chuyển sang trạng thái <strong>Giảng dạy chính thức</strong>. Phụ huynh tiến hành mua gói học phí để tiếp tục lên lịch học.
-                  </span>
-                </div>
-              )}
+              <div>
+                <label className="block text-xs font-bold text-[#566a7f] mb-1">
+                  Biên bản xét duyệt / Lý do chi tiết: <span className="text-[#ff3e1d]">*</span>
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  placeholder="Ghi rõ lý do quyết định để lưu trữ đối soát và hiển thị cho gia sư..."
+                  value={verdictModal.note}
+                  onChange={(e) => setVerdictModal(prev => ({ ...prev, note: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs text-[#566a7f] resize-none focus:outline-none focus:border-[#696cff]"
+                />
+              </div>
 
-              <div className="flex gap-4 pt-2">
+              <div className="flex gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setTrialClass(null)}
-                  className="flex-1 py-2.5 bg-[#f5f5f9] hover:bg-[#d9dee3] font-semibold rounded-md text-xs cursor-pointer transition-all text-[#566a7f]"
+                  onClick={() => setVerdictModal({ isOpen: false, request: null, verdict: 'FAILED_NO_FAULT', note: '' })}
+                  className="flex-1 py-2 bg-gray-100 hover:bg-gray-200 text-[#566a7f] font-semibold rounded-lg text-xs"
                 >
-                  Huỷ bỏ
+                  Đóng lại
                 </button>
                 <button
                   type="submit"
-                  disabled={submittingResolve}
-                  className="flex-1 py-2.5 bg-[#696cff] hover:bg-[#5f61e6] active:bg-[#4d4fc4] disabled:bg-[#a1acb8] text-white font-bold rounded-md transition-all duration-200 flex items-center justify-center gap-1.5 text-xs cursor-pointer shadow-sm"
+                  disabled={submittingVerdict}
+                  className="flex-1 py-2 bg-[#696cff] hover:bg-[#5f61e6] disabled:opacity-50 text-white font-bold rounded-lg text-xs shadow-sm"
                 >
-                  {submittingResolve ? (
-                    <Loader size={14} className="animate-spin" />
-                  ) : (
-                    'Xác nhận chốt'
-                  )}
+                  {submittingVerdict ? 'Đang lưu...' : 'Xác nhận phân xử'}
                 </button>
               </div>
             </form>

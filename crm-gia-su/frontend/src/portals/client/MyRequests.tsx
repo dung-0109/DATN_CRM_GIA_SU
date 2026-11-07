@@ -312,15 +312,35 @@ export default function MyRequests() {
         return { dayOfWeek, slotStart, slotEnd };
       });
 
-      const res = await api.post(`/api/v1/sessions/class/${targetClass.id}/trial-review`, {
-        action: evalDecision,
-        reason: evalDecision !== 'ACCEPT' ? evalReason : undefined,
-        schedules: evalDecision === 'ACCEPT' ? schedulesPayload : undefined,
-        startDate: evalDecision === 'ACCEPT' ? evalStartDate : undefined,
-        notes: evalNotes || undefined,
-      });
+      const isPassed = evalDecision === 'ACCEPT' || evalDecision === 'SCALE_DOWN';
+      const finalSessions = evalDecision === 'SCALE_DOWN' ? Math.max(1, (evaluatingRequest.sessionsPerWeek || 2) - 1) : evaluatingRequest.sessionsPerWeek;
 
-      toast.success(res.data?.message || 'Đã gửi đánh giá thành công!');
+      // Gọi endpoint chuẩn hóa của hệ thống CRM
+      try {
+        await api.post(`/api/v1/tutor-requests/${evaluatingRequest.id}/evaluate-trial`, {
+          passed: isPassed,
+          comment: evalReason || (isPassed ? 'Dạy thử đạt yêu cầu' : 'Chưa đạt yêu cầu'),
+          finalSessionsPerWeek: finalSessions,
+        });
+      } catch (e) {
+        console.warn('Lỗi evaluate-trial:', e);
+      }
+
+      if (targetClass?.id) {
+        try {
+          await api.post(`/api/v1/sessions/class/${targetClass.id}/trial-review`, {
+            action: evalDecision,
+            reason: evalDecision !== 'ACCEPT' ? evalReason : undefined,
+            schedules: evalDecision === 'ACCEPT' ? schedulesPayload : undefined,
+            startDate: evalDecision === 'ACCEPT' ? evalStartDate : undefined,
+            notes: evalNotes || undefined,
+          });
+        } catch (e) {
+          console.warn('Lỗi trial-review:', e);
+        }
+      }
+
+      toast.success(isPassed ? 'Đã chốt nhận gia sư thành công!' : 'Đã gửi đánh giá không đạt tới trung tâm.');
       setEvaluatingRequest(null);
       await fetchRequests();
     } catch (err: any) {

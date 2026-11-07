@@ -50,19 +50,13 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
   // 1. Phân hệ Phụ Huynh (Client Portal Navigation)
   const clientNavSections: NavSection[] = [
     {
-      group: 'QUẢN LÝ HỌC TẬP',
+      group: 'CỔNG PHỤ HUYNH',
       items: [
         { label: 'Tổng quan học tập', path: '/client', icon: LayoutDashboard, exact: true },
-        { label: 'Hồ sơ các con', path: '/client/children', icon: Users },
-        { label: 'Điểm danh & Buổi học', path: '/client/attendance', icon: UserCheck },
-        { label: 'Báo nghỉ & Học bù', path: '/client/leaves', icon: Calendar },
-      ],
-    },
-    {
-      group: 'DỊCH VỤ GIA SƯ',
-      items: [
+        { label: 'Quản lý hồ sơ con', path: '/client/children', icon: Users },
         { label: 'Yêu cầu tìm gia sư', path: '/client/requests', icon: ClipboardList },
-        { label: 'Đăng ký tìm gia sư', path: '/client/request-tutor', icon: PlusCircle, isHighlight: true },
+        { label: 'Theo dõi lớp học', path: '/client/attendance', icon: BookOpen },
+        { label: 'Đơn báo nghỉ & học bù', path: '/client/leaves', icon: Calendar },
       ],
     },
   ];
@@ -70,19 +64,14 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
   // 2. Phân hệ Gia Sư (Tutor Portal Navigation)
   const tutorNavSections: NavSection[] = [
     {
-      group: 'LỚP HỌC & GIẢNG DẠY',
+      group: 'CỔNG GIA SƯ',
       items: [
         { label: 'Tổng quan giảng dạy', path: '/tutor', icon: LayoutDashboard, exact: true },
-        { label: 'Sàn lớp mới', path: '/tutor/jobs', icon: BookOpen },
-        { label: 'Điểm danh buổi dạy', path: '/tutor/attendance', icon: UserCheck },
-        { label: 'Báo nghỉ & Dạy bù', path: '/tutor/leaves', icon: Calendar },
-      ],
-    },
-    {
-      group: 'TÀI CHÍNH & UY TÍN',
-      items: [
-        { label: 'Ví & Rút tiền', path: '/tutor/transactions', icon: Wallet },
-        { label: 'Đánh giá & Điểm Karma', path: '/tutor/reviews', icon: Star },
+        { label: 'Hồ sơ năng lực & KYC', path: '/tutor/profile', icon: UserCheck },
+        { label: 'Lớp tuyển & Ứng tuyển', path: '/tutor/jobs', icon: BookOpen },
+        { label: 'Lịch dạy & Báo dời lịch', path: '/tutor/attendance', icon: Calendar },
+        { label: 'Ví cọc & Hoàn cọc', path: '/tutor/transactions', icon: Wallet },
+        { label: 'Đánh giá từ phụ huynh', path: '/tutor/reviews', icon: Star },
       ],
     },
   ];
@@ -267,18 +256,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
             </div>
           ))}
 
-          {/* 30-Day Guarantee Trust Badge */}
-          {isClientPortal && !collapsed && (
-            <div className="p-3 bg-emerald-50/70 border border-emerald-200/60 rounded-xl space-y-1 mt-4">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
-                <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
-                <span>Bảo hành 30 ngày</span>
-              </div>
-              <p className="text-[11px] text-emerald-700 leading-relaxed">
-                Đổi gia sư miễn phí và bảo lưu 100% số buổi học còn lại nếu chưa hài lòng.
-              </p>
-            </div>
-          )}
+
         </div>
 
         {/* Sidebar Footer Controls */}
@@ -348,19 +326,8 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
             </div>
           </div>
 
-          {/* Right: Quick Portal Action & Profile */}
+          {/* Right: Profile Info */}
           <div className="flex items-center gap-3 shrink-0">
-            {isClientPortal && (
-              <Link
-                to="/client/request-tutor"
-                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition-colors shadow-2xs"
-              >
-                <PlusCircle size={14} />
-                <span>Tìm Gia Sư Mới</span>
-              </Link>
-            )}
-
-            <div className="h-6 w-[1px] bg-slate-200 hidden sm:block mx-0.5" />
 
             {/* Profile Avatar & Name */}
             <div className="flex items-center gap-2.5">

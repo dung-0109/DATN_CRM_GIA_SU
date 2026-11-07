@@ -5,638 +5,499 @@ import {
   Sparkles, ShieldCheck, GraduationCap, Users, CheckCircle2, 
   ArrowRight, Clock, Award, Zap, ChevronDown, 
   ChevronUp, BookOpen, HeartHandshake, Flame, 
-  Lock
+  LogOut, Shield, User as UserIcon, Briefcase, DollarSign, Check
 } from 'lucide-react';
 
 export default function LandingPage() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
 
-  // State cho Tab trải nghiệm: Phụ Huynh vs Gia Sư
+  // Tab chuyển đổi tiện ích: Phụ Huynh vs Gia Sư
   const [activeTab, setActiveTab] = useState<'PARENT' | 'TUTOR'>('PARENT');
 
-  // State cho Accordion FAQ
+  // Accordion FAQ state
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
+  const getUserPortalLink = () => {
+    if (!user) return '/login';
+    if (user.role === 'PARENT') return '/client';
+    if (user.role === 'TUTOR') return '/tutor';
+    return '/admin';
+  };
+
+  const getUserPortalTitle = () => {
+    if (!user) return 'Vào Hệ Thống';
+    if (user.role === 'PARENT') return 'Cổng Phụ Huynh';
+    if (user.role === 'TUTOR') return 'Cổng Gia Sư';
+    return 'Cổng Quản Trị Admin';
+  };
+
   return (
-    <div className="min-h-screen bg-[#f5f5f9] font-sans text-[#566a7f] flex flex-col justify-between selection:bg-[#696cff]/20 selection:text-[#696cff]">
-      {/* 1. Header/Navbar */}
-      <header className="bg-white/90 backdrop-blur-md sticky top-0 z-40 border-b border-gray-100 shadow-[0_2px_12px_rgba(67,89,113,0.06)] px-4 sm:px-8 py-3.5 transition-all">
+    <div className="min-h-screen bg-[#f8fafc] font-sans text-slate-700 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-600">
+      
+      {/* 1. Header / Navbar */}
+      <header className="bg-white/90 backdrop-blur-md sticky top-0 z-40 border-b border-slate-200/80 shadow-2xs px-4 sm:px-8 py-3.5 transition-all">
         <div className="max-w-7xl mx-auto flex justify-between items-center">
+          
+          {/* Logo & Brand */}
           <Link to="/" className="flex items-center gap-3 group">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#696cff] to-[#4f46e5] flex items-center justify-center text-white font-black text-xl shadow-[0_4px_10px_rgba(105,108,255,0.35)] group-hover:scale-105 transition-transform">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-cyan-400 flex items-center justify-center text-white font-black text-xl shadow-md shadow-indigo-500/20 group-hover:scale-105 transition-transform">
               S
             </div>
             <div>
-              <span className="font-extrabold text-xl tracking-tight text-[#32475c] group-hover:text-[#696cff] transition-colors">
-                Sneat Tutor
+              <span className="font-extrabold text-xl tracking-tight text-slate-800 group-hover:text-indigo-600 transition-colors">
+                Sneat Tutor CRM
               </span>
-              <p className="hidden sm:block text-[11px] text-[#a1acb8] font-medium">
-                Nền tảng Kết nối & Quản lý Gia sư Chất lượng cao
+              <p className="hidden sm:block text-[11px] text-slate-400 font-medium">
+                Nền tảng Kết Nối Gia Sư & Tạo Cơ Hội Việc Làm
               </p>
             </div>
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-7 text-xs font-bold text-[#697a8d]">
-            <a href="#benefits" className="hover:text-[#696cff] transition-colors py-1">Lợi Ích</a>
-            <a href="#core-features" className="hover:text-[#696cff] transition-colors py-1">Tính Năng Vượt Trội</a>
-            <a href="#workflow" className="hover:text-[#696cff] transition-colors py-1">Quy Trình 4 Bước</a>
-            <a href="#tutors" className="hover:text-[#696cff] transition-colors py-1">Gia Sư Tiêu Biểu</a>
-            <a href="#faq" className="hover:text-[#696cff] transition-colors py-1">Hỏi Đáp</a>
+          {/* Navigation Links */}
+          <nav className="hidden lg:flex items-center gap-7 text-xs font-bold text-slate-600">
+            <a href="#benefits" className="hover:text-indigo-600 transition-colors py-1">Lợi Ích Hai Phía</a>
+            <a href="#parent-benefits" className="hover:text-indigo-600 transition-colors py-1">Tiện Ích Phụ Huynh</a>
+            <a href="#tutor-benefits" className="hover:text-indigo-600 transition-colors py-1">Việc Làm Gia Sư</a>
+            <a href="#workflow" className="hover:text-indigo-600 transition-colors py-1">Quy Trình 4 Bước</a>
+            <a href="#faq" className="hover:text-indigo-600 transition-colors py-1">Hỏi Đáp FAQ</a>
           </nav>
 
+          {/* Auth Action Buttons */}
           <div className="flex items-center gap-2.5">
             {user ? (
-              <Link
-                to="/portals"
-                className="px-4 py-2 bg-gradient-to-r from-[#696cff] to-[#5f61e6] hover:from-[#5f61e6] hover:to-[#5557cf] text-white text-xs font-bold rounded-lg shadow-[0_4px_10px_rgba(105,108,255,0.35)] transition-all flex items-center gap-1.5 active:scale-95"
-              >
-                <span>Vào Không Gian Học Tập</span>
-                <ArrowRight size={14} />
-              </Link>
+              <div className="flex items-center gap-2">
+                <Link
+                  to={getUserPortalLink()}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 active:scale-95"
+                >
+                  <UserIcon size={14} />
+                  <span>{getUserPortalTitle()}</span>
+                  <ArrowRight size={14} />
+                </Link>
+                <button
+                  onClick={logout}
+                  title="Đăng xuất"
+                  className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
+                >
+                  <LogOut size={16} />
+                </button>
+              </div>
             ) : (
-              <>
+              <div className="flex items-center gap-2">
                 <Link
                   to="/login"
-                  className="px-4 py-2 border border-gray-200 hover:border-[#696cff] hover:text-[#696cff] text-[#566a7f] text-xs font-bold rounded-lg bg-white shadow-xs transition-all active:scale-95"
+                  className="px-4 py-2 border border-slate-200 hover:border-indigo-600 hover:text-indigo-600 text-slate-700 text-xs font-bold rounded-xl bg-white shadow-2xs transition-all"
                 >
-                  Đăng nhập
+                  Đăng Nhập
                 </Link>
                 <Link
                   to="/register"
-                  className="px-4 py-2 bg-gradient-to-r from-[#696cff] to-[#5f61e6] hover:from-[#5f61e6] hover:to-[#5557cf] text-white text-xs font-bold rounded-lg shadow-[0_4px_10px_rgba(105,108,255,0.35)] transition-all active:scale-95"
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all"
                 >
-                  Đăng ký
+                  Đăng Ký
                 </Link>
-              </>
+              </div>
             )}
           </div>
         </div>
       </header>
 
       {/* 2. Hero Section */}
-      <section className="relative overflow-hidden pt-14 pb-20 px-4 sm:px-8">
-        {/* Decorative background glows */}
-        <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[650px] h-[350px] bg-gradient-to-tr from-[#696cff]/15 via-[#03c3ec]/10 to-[#71dd37]/10 rounded-full blur-3xl -z-10 pointer-events-none" />
+      <section className="relative overflow-hidden pt-12 pb-20 sm:pt-16 sm:pb-28 px-4 sm:px-8 bg-gradient-to-b from-indigo-50/40 via-white to-[#f8fafc]">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 bg-gradient-to-b from-indigo-100/50 via-purple-50/30 to-transparent blur-3xl pointer-events-none" />
 
-        <div className="max-w-7xl mx-auto flex flex-col items-center text-center space-y-6">
-          {/* Badge Tagline */}
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/95 border border-[#696cff]/20 text-[#696cff] text-xs font-black shadow-xs tracking-wide">
-            <Sparkles size={14} className="text-[#696cff] animate-pulse" />
-            <span>NỀN TẢNG KẾT NỐI GIA SƯ CHẤT LƯỢNG CAO • DẠY THỬ 1 BUỔI MIỄN PHÍ</span>
+        <div className="max-w-5xl mx-auto text-center space-y-7 relative z-10">
+          
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white border border-indigo-100 shadow-xs text-xs font-semibold text-indigo-700">
+            <Sparkles size={14} className="text-amber-500" />
+            <span>Hệ Thống Quản Trị & Kết Nối Gia Sư Thế Hệ Mới</span>
           </div>
 
-          {/* Main Headline */}
-          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight max-w-4xl text-[#32475c] leading-[1.2]">
-            Tìm Gia Sư Dạy Kèm Chuẩn Sư Phạm,{' '}
-            <span className="bg-gradient-to-r from-[#696cff] via-[#5457ff] to-[#03c3ec] bg-clip-text text-transparent">
-              Bảo Hành 30 Ngày
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-slate-900 tracking-tight leading-[1.15]">
+            Tìm Gia Sư Uy Tín Cho Con — <br className="hidden sm:block" />
+            <span className="bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 bg-clip-text text-transparent">
+              Tạo Việc Làm Vững Bền Cho Gia Sư
             </span>
           </h1>
 
-          {/* Subheading */}
-          <p className="text-sm sm:text-base text-[#697a8d] max-w-2xl mx-auto leading-relaxed">
-            Kết nối hơn 5,000+ giáo viên và sinh viên giỏi từ các trường đại học hàng đầu. 
-            Học sinh được <strong>học thử 1 buổi</strong>, đổi gia sư hoàn toàn miễn phí nếu phương pháp dạy chưa phù hợp và kiểm soát tiến độ từng buổi học.
+          <p className="text-sm sm:text-base text-slate-600 max-w-2xl mx-auto leading-relaxed">
+            Giải pháp toàn diện giúp Phụ huynh an tâm gửi gắm con với gia sư đã xác thực bằng cấp và dạy thử miễn phí. 
+            Đồng thời mở ra hàng trăm cơ hội việc làm dạy kèm chất lượng, bảo vệ 100% tiền cọc cho gia sư.
           </p>
 
-          {/* Action Buttons */}
-          <div className="flex flex-col sm:flex-row gap-3.5 w-full justify-center items-center pt-2">
+          {/* Primary Action Buttons */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-2">
             <Link
-              to="/register"
-              className="w-full sm:w-auto px-7 py-3.5 bg-gradient-to-r from-[#696cff] to-[#5f61e6] hover:from-[#5f61e6] hover:to-[#5557cf] text-white font-extrabold rounded-xl shadow-[0_6px_20px_rgba(105,108,255,0.4)] transition-all text-sm flex items-center justify-center gap-2 group active:scale-95"
+              to="/register?role=PARENT"
+              className="w-full sm:w-auto px-7 py-3.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-extrabold rounded-2xl shadow-lg shadow-indigo-600/25 transition-all text-sm flex items-center justify-center gap-2 group"
             >
-              <span>Phụ Huynh: Đăng Ký Tìm Gia Sư</span>
+              <GraduationCap size={18} />
+              <span>Tìm Gia Sư Cho Con Ngay</span>
               <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
             </Link>
 
             <Link
-              to="/register"
-              className="w-full sm:w-auto px-7 py-3.5 bg-white border border-gray-200 hover:border-[#696cff] hover:text-[#696cff] text-[#566a7f] font-extrabold rounded-xl shadow-xs transition-all text-sm flex items-center justify-center gap-2 active:scale-95"
+              to="/register?role=TUTOR"
+              className="w-full sm:w-auto px-7 py-3.5 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-extrabold rounded-2xl shadow-lg shadow-slate-900/20 transition-all text-sm flex items-center justify-center gap-2 group"
             >
-              <GraduationCap size={16} className="text-[#696cff]" />
-              <span>Gia Sư: Đăng Ký Nhận Lớp</span>
+              <Briefcase size={18} className="text-cyan-400" />
+              <span>Đăng Ký Làm Gia Sư (Nhận Lớp)</span>
+              <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform text-cyan-400" />
             </Link>
           </div>
 
-          {/* Trust Highlights */}
-          <div className="pt-4 flex flex-wrap justify-center items-center gap-y-2 gap-x-6 text-xs text-[#697a8d] font-semibold">
-            <span className="flex items-center gap-1.5">
-              <ShieldCheck size={16} className="text-[#71dd37]" />
-              <span>Bảo hành đổi gia sư 30 ngày</span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Flame size={16} className="text-[#ffab00]" />
-              <span>100% Gia sư kiểm định bằng cấp</span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Clock size={16} className="text-[#03c3ec]" />
-              <span>Ghép gia sư nhanh &lt; 15 phút</span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Lock size={15} className="text-[#696cff]" />
-              <span>Học phí thanh toán an toàn</span>
-            </span>
+          <div className="pt-2 text-xs text-slate-500 flex items-center justify-center gap-2">
+            <span>Đã có tài khoản?</span>
+            <Link to="/login" className="font-bold text-indigo-600 hover:underline">
+              Đăng nhập tại đây &rarr;
+            </Link>
           </div>
 
-          {/* 3. Interactive Showcase Preview */}
-          <div id="benefits" className="w-full max-w-5xl mt-6 pt-4 text-left">
-            <div className="bg-white rounded-2xl shadow-[0_12px_40px_rgba(67,89,113,0.1)] border border-gray-100 overflow-hidden">
-              {/* Tab Selector Header */}
-              <div className="bg-[#f8f9fc] border-b border-gray-100 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <div className="flex gap-1.5">
-                    <div className="w-3 h-3 rounded-full bg-[#ff5f56]" />
-                    <div className="w-3 h-3 rounded-full bg-[#ffbd2e]" />
-                    <div className="w-3 h-3 rounded-full bg-[#27c93f]" />
-                  </div>
-                  <span className="text-xs font-black text-[#566a7f] ml-2">TRẢI NGHIỆM GIẢNG DẠY & HỌC TẬP KHÉP KÍN:</span>
-                </div>
+          {/* Social Proof Badges */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-10 border-t border-slate-200/60 max-w-4xl mx-auto text-left">
+            <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
+              <div className="text-2xl font-black text-indigo-600">100%</div>
+              <div className="text-xs font-bold text-slate-800 mt-0.5">Xác Minh KYC</div>
+              <p className="text-[11px] text-slate-400 mt-0.5">CCCD & Bằng cấp được duyệt trước khi nhận lớp</p>
+            </div>
 
-                <div className="flex items-center bg-gray-200/60 p-1 rounded-xl gap-1 text-xs font-bold">
-                  <button
-                    onClick={() => setActiveTab('PARENT')}
-                    className={`px-4 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                      activeTab === 'PARENT'
-                        ? 'bg-white text-[#696cff] shadow-xs'
-                        : 'text-[#697a8d] hover:text-[#566a7f]'
-                    }`}
-                  >
-                    <Users size={14} />
-                    <span>Dành Cho Phụ Huynh</span>
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('TUTOR')}
-                    className={`px-4 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                      activeTab === 'TUTOR'
-                        ? 'bg-white text-[#ffab00] shadow-xs'
-                        : 'text-[#697a8d] hover:text-[#566a7f]'
-                    }`}
-                  >
-                    <GraduationCap size={14} />
-                    <span>Dành Cho Gia Sư</span>
-                  </button>
-                </div>
-              </div>
+            <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
+              <div className="text-2xl font-black text-emerald-600">1 Buổi</div>
+              <div className="text-xs font-bold text-slate-800 mt-0.5">Dạy Thử An Tâm</div>
+              <p className="text-[11px] text-slate-400 mt-0.5">Đánh giá độ phù hợp trước khi kích hoạt chính thức</p>
+            </div>
 
-              {/* Tab Content Display */}
-              <div className="p-6 sm:p-8 bg-gradient-to-b from-white to-[#fafbfe]">
-                {activeTab === 'PARENT' ? (
-                  <div className="space-y-6">
-                    <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
-                      <div>
-                        <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#696cff] bg-[#e7e7ff] px-2.5 py-1 rounded-full">
-                          <CheckCircle2 size={13} />
-                          <span>Học sinh: Lê Bảo Nam (Lớp 9) • Môn: Toán Nâng Cao Ôn Thi Vào 10</span>
-                        </div>
-                        <h3 className="text-lg font-extrabold text-[#32475c] mt-2">
-                          Hồ Sơ Ghép Lớp Học Thử 1 Buổi & Theo Dõi Tiến Độ
-                        </h3>
-                      </div>
-                      <span className="px-3 py-1 bg-[#e8fadf] text-[#71dd37] text-xs font-extrabold rounded-full self-start sm:self-auto">
-                        Đã Khớp Gia Sư Dạy Thử
-                      </span>
-                    </div>
+            <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
+              <div className="text-2xl font-black text-amber-500">100%</div>
+              <div className="text-xs font-bold text-slate-800 mt-0.5">Bảo Vệ Tiền Cọc</div>
+              <p className="text-[11px] text-slate-400 mt-0.5">Hoàn cọc minh bạch nếu phụ huynh hủy hoặc giảm buổi</p>
+            </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div className="p-4 bg-white rounded-xl border border-gray-100 shadow-xs space-y-2">
-                        <div className="text-xs text-[#a1acb8] font-bold uppercase">Gia Sư Được Đề Xuất</div>
-                        <div className="font-extrabold text-sm text-[#566a7f] flex items-center gap-2">
-                          <div className="w-8 h-8 rounded-full bg-[#e7e7ff] text-[#696cff] flex items-center justify-center font-bold text-xs">
-                            MV
-                          </div>
-                          <div>
-                            <div>Mai Khánh Vy</div>
-                            <div className="text-[11px] text-[#a1acb8] font-medium">ĐH Sư Phạm Hà Nội</div>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 text-xs pt-1">
-                          <span className="px-2 py-0.5 rounded bg-[#fff2d6] text-[#ffab00] font-bold">⭐ 5.0 (42 buổi)</span>
-                          <span className="px-2 py-0.5 rounded bg-[#e7e7ff] text-[#696cff] font-bold">💎 98 Karma</span>
-                        </div>
-                      </div>
-
-                      <div className="p-4 bg-white rounded-xl border border-gray-100 shadow-xs space-y-2">
-                        <div className="text-xs text-[#a1acb8] font-bold uppercase">Lịch Học & Mức Phí</div>
-                        <div className="text-xs text-[#566a7f] space-y-1 font-semibold">
-                          <div>📅 Ca rảnh: <strong>Tối Thứ 3 & Tối Thứ 6</strong></div>
-                          <div>⏰ Thời gian: <strong>19:30 - 21:00 (1.5h/buổi)</strong></div>
-                          <div>💰 Học phí: <strong className="text-[#696cff]">250,000 đ/buổi</strong></div>
-                        </div>
-                      </div>
-
-                      <div className="p-4 bg-[#f8f9ff] rounded-xl border border-indigo-100/70 shadow-xs space-y-2 flex flex-col justify-between">
-                        <div>
-                          <div className="text-xs font-bold text-[#696cff] uppercase flex items-center gap-1">
-                            <ShieldCheck size={14} /> Chính sách bảo vệ 30 ngày
-                          </div>
-                          <p className="text-[11px] text-[#697a8d] mt-1">
-                            Sau buổi dạy thử, phụ huynh quyết định chốt lịch học. Trong 30 ngày đầu được <strong>đổi gia sư miễn phí</strong> và bảo lưu số buổi.
-                          </p>
-                        </div>
-                        <Link to="/register" className="text-xs font-bold text-[#696cff] hover:underline flex items-center gap-1">
-                          Đăng ký tìm gia sư ngay →
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-6">
-                    <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
-                      <div>
-                        <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#ffab00] bg-[#fff2d6] px-2.5 py-1 rounded-full">
-                          <Award size={13} />
-                          <span>Hồ sơ: Nguyễn Hoàng Nam • Điểm Karma: 98/100 (Hạng Kim Cương)</span>
-                        </div>
-                        <h3 className="text-lg font-extrabold text-[#32475c] mt-2">
-                          Sàn Lớp Học Trực Tuyến & Thu Nhập Minh Bạch
-                        </h3>
-                      </div>
-                      <span className="px-3 py-1 bg-[#e7e7ff] text-[#696cff] text-xs font-extrabold rounded-full self-start sm:self-auto">
-                        Thù Lao Tự Động Minh Bạch
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div className="p-4 bg-white rounded-xl border border-gray-100 shadow-xs space-y-2">
-                        <div className="text-xs text-[#a1acb8] font-bold uppercase">Lớp Mới Phù Hợp Lịch Rảnh</div>
-                        <div className="font-extrabold text-sm text-[#566a7f]">Lớp 12 - Ôn Thi THPTQG Toán</div>
-                        <p className="text-xs text-[#697a8d]">Quận Cầu Giấy, Hà Nội • 2 buổi/tuần</p>
-                        <div className="text-xs font-bold text-[#71dd37]">Thù lao: 350,000 đ/buổi</div>
-                      </div>
-
-                      <div className="p-4 bg-white rounded-xl border border-gray-100 shadow-xs space-y-2">
-                        <div className="text-xs text-[#a1acb8] font-bold uppercase">Bảo Hiểm Nhận Lớp Escrow</div>
-                        <div className="text-xs text-[#566a7f] space-y-1 font-semibold">
-                          <div>🔒 Tiền cọc nhận lớp: <strong>500,000 đ</strong></div>
-                          <div>🛡️ Cam kết: <strong>Hoàn cọc 100%</strong> nếu phụ huynh hủy lịch</div>
-                          <div>⚡ Rút thù lao về tài khoản ngân hàng nhanh chóng</div>
-                        </div>
-                      </div>
-
-                      <div className="p-4 bg-[#fffbf2] rounded-xl border border-amber-100 shadow-xs space-y-2 flex flex-col justify-between">
-                        <div>
-                          <div className="text-xs font-bold text-[#ffab00] uppercase flex items-center gap-1">
-                            <Flame size={14} /> Điểm Uy Tín Karma
-                          </div>
-                          <p className="text-[11px] text-[#697a8d] mt-1">
-                            Dạy đúng giờ và nhận đánh giá 5 sao từ phụ huynh để tích lũy điểm Karma, ưu tiên nhận các lớp có mức thù lao cao nhất.
-                          </p>
-                        </div>
-                        <Link to="/register" className="text-xs font-bold text-[#ffab00] hover:underline flex items-center gap-1">
-                          Đăng ký làm gia sư ngay →
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+            <div className="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
+              <div className="text-2xl font-black text-purple-600">24/7</div>
+              <div className="text-xs font-bold text-slate-800 mt-0.5">Theo Dõi Điểm Danh</div>
+              <p className="text-[11px] text-slate-400 mt-0.5">Duyệt giờ dạy & xem nhật ký học tập mỗi buổi</p>
             </div>
           </div>
+
         </div>
       </section>
 
-      {/* 4. Numbers & Metrics */}
-      <section className="bg-white border-y border-gray-100 py-12 px-4 sm:px-8">
-        <div className="max-w-7xl mx-auto grid grid-cols-2 lg:grid-cols-4 gap-6 text-center">
-          <div className="p-4 space-y-1">
-            <div className="text-3xl sm:text-4xl font-black text-[#696cff]">98.5%</div>
-            <div className="text-xs text-[#566a7f] font-extrabold uppercase tracking-wider">Khớp Lớp Thành Công</div>
-            <div className="text-[11px] text-[#a1acb8]">Tỷ lệ phụ huynh hài lòng sau buổi dạy thử</div>
-          </div>
-          <div className="p-4 space-y-1">
-            <div className="text-3xl sm:text-4xl font-black text-[#03c3ec]">5,200+</div>
-            <div className="text-xs text-[#566a7f] font-extrabold uppercase tracking-wider">Gia Sư Kiểm Định</div>
-            <div className="text-[11px] text-[#a1acb8]">Xác minh CCCD & bằng cấp sư phạm</div>
-          </div>
-          <div className="p-4 space-y-1">
-            <div className="text-3xl sm:text-4xl font-black text-[#71dd37]">20,000+</div>
-            <div className="text-xs text-[#566a7f] font-extrabold uppercase tracking-wider">Buổi Học Hoàn Thành</div>
-            <div className="text-[11px] text-[#a1acb8]">Được phụ huynh phê duyệt & chấm sao</div>
-          </div>
-          <div className="p-4 space-y-1">
-            <div className="text-3xl sm:text-4xl font-black text-[#ffab00]">&lt; 15 Phút</div>
-            <div className="text-xs text-[#566a7f] font-extrabold uppercase tracking-wider">Thời Gian Ghép Lớp</div>
-            <div className="text-[11px] text-[#a1acb8]">Tốc độ phản hồi và điều phối trung bình</div>
-          </div>
-        </div>
-      </section>
-
-      {/* 5. Core Features Section */}
-      <section id="core-features" className="py-20 px-4 sm:px-8 max-w-7xl mx-auto space-y-12">
-        <div className="text-center max-w-2xl mx-auto space-y-2">
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#696cff] bg-[#e7e7ff] px-3 py-1 rounded-full">
-            TÍNH NĂNG VƯỢT TRỘI
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-black text-[#32475c]">
-            Tại Sao Hàng Ngàn Phụ Huynh Lựa Chọn Sneat Tutor?
+      {/* 3. Phân Hệ Hai Chiều: Tiện Ích Phụ Huynh & Việc Làm Gia Sư */}
+      <section id="benefits" className="py-16 sm:py-24 px-4 sm:px-8 max-w-7xl mx-auto w-full space-y-12">
+        
+        <div className="text-center space-y-3 max-w-2xl mx-auto">
+          <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+            Giá Trị Khác Biệt Dành Cho Từng Phân Hệ
           </h2>
-          <p className="text-xs sm:text-sm text-[#697a8d]">
-            Khắc phục triệt để tình trạng bùng lớp, giữ cọc trái phép, thông tin mập mờ và gia sư thiếu năng lực sư phạm.
+          <p className="text-xs sm:text-sm text-slate-500">
+            Hệ thống phân quyền chuẩn mực, tối ưu hóa quy trình kết nối và mang lại lợi ích thiết thực nhất.
           </p>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {/* Card 1 */}
-          <div className="p-6 bg-white rounded-2xl shadow-xs border border-gray-100 hover:shadow-md hover:border-[#696cff]/40 transition-all space-y-3 group">
-            <div className="w-12 h-12 rounded-xl bg-[#e7e7ff] text-[#696cff] flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
-              <ShieldCheck size={24} />
-            </div>
-            <h3 className="font-extrabold text-base text-[#32475c]">Bảo Hành 30 Ngày Đổi Gia Sư</h3>
-            <p className="text-xs text-[#697a8d] leading-relaxed">
-              Nếu trong 30 ngày đầu học sinh không tiến bộ hoặc chưa hòa hợp phương pháp dạy, phụ huynh được <strong>đổi gia sư miễn phí</strong> và bảo lưu 100% số buổi còn lại.
-            </p>
-          </div>
-
-          {/* Card 2 */}
-          <div className="p-6 bg-white rounded-2xl shadow-xs border border-gray-100 hover:shadow-md hover:border-[#03c3ec]/40 transition-all space-y-3 group">
-            <div className="w-12 h-12 rounded-xl bg-[#d7f5fc] text-[#03c3ec] flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
-              <Zap size={24} />
-            </div>
-            <h3 className="font-extrabold text-base text-[#32475c]">Ghép Lớp Chuẩn Xác</h3>
-            <p className="text-xs text-[#697a8d] leading-relaxed">
-              Thuật toán tự động tìm kiếm gia sư có khung giờ rảnh trùng khớp, gần khu vực sinh sống và có chuyên môn phù hợp với mục tiêu điểm số của con.
-            </p>
-          </div>
-
-          {/* Card 3 */}
-          <div className="p-6 bg-white rounded-2xl shadow-xs border border-gray-100 hover:shadow-md hover:border-[#ffab00]/40 transition-all space-y-3 group">
-            <div className="w-12 h-12 rounded-xl bg-[#fff2d6] text-[#ffab00] flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
-              <Flame size={24} />
-            </div>
-            <h3 className="font-extrabold text-base text-[#32475c]">Điểm Tín Nhiệm Karma</h3>
-            <p className="text-xs text-[#697a8d] leading-relaxed">
-              Hệ thống xếp hạng uy tín minh bạch. Điểm danh đúng giờ, có trách nhiệm và nhận đánh giá 5 sao sẽ giúp gia sư khẳng định thương hiệu cá nhân.
-            </p>
-          </div>
-
-          {/* Card 4 */}
-          <div className="p-6 bg-white rounded-2xl shadow-xs border border-gray-100 hover:shadow-md hover:border-[#71dd37]/40 transition-all space-y-3 group">
-            <div className="w-12 h-12 rounded-xl bg-[#e8fadf] text-[#71dd37] flex items-center justify-center font-bold group-hover:scale-110 transition-transform">
-              <HeartHandshake size={24} />
-            </div>
-            <h3 className="font-extrabold text-base text-[#32475c]">Học Phí An Toàn Hai Chiều</h3>
-            <p className="text-xs text-[#697a8d] leading-relaxed">
-              Học phí được giữ an toàn. Chỉ giải ngân cho gia sư khi buổi học hoàn thành và phụ huynh trực tiếp xác nhận, đảm bảo công bằng cho cả hai bên.
-            </p>
+          {/* Toggle Tab */}
+          <div className="inline-flex bg-slate-200/70 p-1 rounded-2xl border border-slate-300/60 mt-4">
+            <button
+              onClick={() => setActiveTab('PARENT')}
+              className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                activeTab === 'PARENT'
+                  ? 'bg-white text-indigo-600 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <GraduationCap size={16} />
+              <span>Tiện Ích Cho Phụ Huynh</span>
+            </button>
+            <button
+              onClick={() => setActiveTab('TUTOR')}
+              className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                activeTab === 'TUTOR'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Briefcase size={16} />
+              <span>Cơ Hội Việc Làm Cho Gia Sư</span>
+            </button>
           </div>
         </div>
+
+        {/* Tab Content: PHỤ HUYNH */}
+        {activeTab === 'PARENT' && (
+          <div id="parent-benefits" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 animate-in fade-in duration-200">
+            
+            <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                <ShieldCheck size={24} />
+              </div>
+              <h3 className="text-base font-bold text-slate-900">Gia Sư Kiểm Duyệt KYC</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                100% gia sư được thẩm định căn cước công dân, thẻ sinh viên/bằng cử nhân sư phạm và lý lịch tư pháp trước khi giới thiệu.
+              </p>
+            </div>
+
+            <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+                <CheckCircle2 size={24} />
+              </div>
+              <h3 className="text-base font-bold text-slate-900">Học Thử 1 Buổi Yên Tâm</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Được kiểm tra năng lực và phương pháp dạy thực tế. Phụ huynh chỉ xác nhận chốt lớp khi thực sự hài lòng với buổi dạy thử.
+              </p>
+            </div>
+
+            <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+                <Clock size={24} />
+              </div>
+              <h3 className="text-base font-bold text-slate-900">Theo Dõi Lớp Học Minh Bạch</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Duyệt điểm danh từng buổi, nhận xét bài tập về nhà và xin phép dời lịch học có phép kèm lịch dạy bù linh hoạt.
+              </p>
+            </div>
+
+            <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
+                <Sparkles size={24} />
+              </div>
+              <h3 className="text-base font-bold text-slate-900">Đổi Gia Sư Miễn Phí</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Trung tâm hỗ trợ điều phối đổi gia sư mới hoàn toàn miễn phí nếu trong quá trình học con không tiến bộ hoặc có bất cập.
+              </p>
+            </div>
+
+          </div>
+        )}
+
+        {/* Tab Content: GIA SƯ */}
+        {activeTab === 'TUTOR' && (
+          <div id="tutor-benefits" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 animate-in fade-in duration-200">
+            
+            <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-cyan-50 text-cyan-600 flex items-center justify-center font-bold">
+                <Briefcase size={24} />
+              </div>
+              <h3 className="text-base font-bold text-slate-900">Nguồn Lớp Đa Dạng, Việc Làm Tốt</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Hàng trăm lớp học mới mỗi tuần theo mọi môn học, cấp học và khu vực. Tự do lựa chọn lớp phù hợp lịch rảnh cá nhân.
+              </p>
+            </div>
+
+            <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+                <DollarSign size={24} />
+              </div>
+              <h3 className="text-base font-bold text-slate-900">Bảo Vệ Tiền Cọc Tuyệt Đối</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Cơ chế ký quỹ tự động và hoàn tiền 100% nếu dạy thử không đi đến lớp chính thức vì lý do khách quan từ phía phụ huynh.
+              </p>
+            </div>
+
+            <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+                <Award size={24} />
+              </div>
+              <h3 className="text-base font-bold text-slate-900">Tích Lũy Điểm Uy Tín Karma</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Mỗi buổi dạy tốt và đánh giá 5 sao từ phụ huynh giúp gia sư gia tăng thứ hạng uy tín, được ưu tiên ghép các lớp thù lao cao.
+              </p>
+            </div>
+
+            <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                <Zap size={24} />
+              </div>
+              <h3 className="text-base font-bold text-slate-900">Ví Thù Lao & Rút Tiền Dễ Dàng</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Theo dõi thu nhập rõ ràng, đối soát phiếu hoàn cọc và thực hiện rút tiền về tài khoản ngân hàng liên kết nhanh chóng.
+              </p>
+            </div>
+
+          </div>
+        )}
+
       </section>
 
-      {/* 6. Workflow Steps */}
-      <section id="workflow" className="bg-[#f0f2f8] py-20 px-4 sm:px-8 border-y border-gray-200/60">
-        <div className="max-w-7xl mx-auto space-y-12">
-          <div className="text-center max-w-2xl mx-auto space-y-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#696cff] bg-white px-3 py-1 rounded-full shadow-xs">
-              QUY TRÌNH TINH GỌN
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-[#32475c]">
-              4 Bước Từ Đăng Tin Đến Buổi Học Chính Thức
+      {/* 4. Quy Trình 4 Bước Kết Nối Chuẩn Hóa */}
+      <section id="workflow" className="py-16 sm:py-24 bg-white border-y border-slate-200/70">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 space-y-12">
+          
+          <div className="text-center space-y-3 max-w-2xl mx-auto">
+            <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+              Quy Trình 4 Bước Minh Bạch & Chuyên Nghiệp
             </h2>
-            <p className="text-xs sm:text-sm text-[#697a8d]">
-              Rút ngắn tối đa thời gian tìm kiếm gia sư chất lượng cao mà không tốn phí đăng ký ban đầu.
+            <p className="text-xs sm:text-sm text-slate-500">
+              Quy trình khép kín bảo vệ quyền lợi đồng thời cho cả Phụ huynh, Gia sư và Trung tâm điều phối.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 relative">
-            {/* Step 1 */}
-            <div className="p-6 bg-white rounded-2xl border border-gray-100 shadow-xs space-y-3 relative">
-              <div className="w-8 h-8 rounded-full bg-[#696cff] text-white flex items-center justify-center font-black text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            
+            {/* Bước 1 */}
+            <div className="p-6 bg-slate-50 rounded-3xl border border-slate-200/80 space-y-3 relative">
+              <span className="w-8 h-8 rounded-xl bg-indigo-600 text-white font-extrabold text-xs flex items-center justify-center">
                 1
-              </div>
-              <h4 className="font-extrabold text-sm text-[#32475c]">Đăng Tin & Chọn Ca Rảnh</h4>
-              <p className="text-xs text-[#697a8d] leading-relaxed">
-                Phụ huynh tạo hồ sơ con, chọn các ca rảnh trong tuần theo ma trận [Thứ 2 - CN x Sáng/Chiều/Tối] và đề xuất mức học phí mong muốn.
+              </span>
+              <h3 className="text-sm font-bold text-slate-900">Đăng Lớp & Ghép Lớp</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Phụ huynh tạo yêu cầu tìm gia sư. Hệ thống gợi ý và Admin điều phối gia sư phù hợp nhất theo môn học & khu vực.
               </p>
             </div>
 
-            {/* Step 2 */}
-            <div className="p-6 bg-white rounded-2xl border border-gray-100 shadow-xs space-y-3 relative">
-              <div className="w-8 h-8 rounded-full bg-[#03c3ec] text-white flex items-center justify-center font-black text-sm">
+            {/* Bước 2 */}
+            <div className="p-6 bg-slate-50 rounded-3xl border border-slate-200/80 space-y-3 relative">
+              <span className="w-8 h-8 rounded-xl bg-indigo-600 text-white font-extrabold text-xs flex items-center justify-center">
                 2
-              </div>
-              <h4 className="font-extrabold text-sm text-[#32475c]">Hệ Thống Đề Xuất Gia Sư</h4>
-              <p className="text-xs text-[#697a8d] leading-relaxed">
-                Hệ thống thẩm định các gia sư ứng tuyển, gửi hồ sơ chi tiết (bằng cấp, điểm đánh giá, số buổi đã dạy) để phụ huynh lựa chọn.
+              </span>
+              <h3 className="text-sm font-bold text-slate-900">Nộp Cọc & Mở Khóa SĐT</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Gia sư nộp cọc giữ lớp qua VietQR (250k/buổi). Sau khi xác thực, hệ thống tự động mở khóa số điện thoại và địa chỉ nhà phụ huynh.
               </p>
             </div>
 
-            {/* Step 3 */}
-            <div className="p-6 bg-white rounded-2xl border border-gray-100 shadow-xs space-y-3 relative">
-              <div className="w-8 h-8 rounded-full bg-[#ffab00] text-white flex items-center justify-center font-black text-sm">
+            {/* Bước 3 */}
+            <div className="p-6 bg-slate-50 rounded-3xl border border-slate-200/80 space-y-3 relative">
+              <span className="w-8 h-8 rounded-xl bg-indigo-600 text-white font-extrabold text-xs flex items-center justify-center">
                 3
-              </div>
-              <h4 className="font-extrabold text-sm text-[#32475c]">Học Thử 1 Buổi & Đánh Giá</h4>
-              <p className="text-xs text-[#697a8d] leading-relaxed">
-                Gia sư dạy thử 1 buổi theo lịch đã hẹn. Phụ huynh trực tiếp kiểm tra phương pháp dạy và quyết định có chốt nhận gia sư hay không.
+              </span>
+              <h3 className="text-sm font-bold text-slate-900">Dạy Thử Thực Tế</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Hai bên hẹn lịch dạy thử 1 buổi. Gia sư đánh giá năng lực học sinh, phụ huynh quan sát tác phong và phương pháp giảng dạy.
               </p>
             </div>
 
-            {/* Step 4 */}
-            <div className="p-6 bg-white rounded-2xl border border-gray-100 shadow-xs space-y-3 relative">
-              <div className="w-8 h-8 rounded-full bg-[#71dd37] text-white flex items-center justify-center font-black text-sm">
+            {/* Bước 4 */}
+            <div className="p-6 bg-slate-50 rounded-3xl border border-slate-200/80 space-y-3 relative">
+              <span className="w-8 h-8 rounded-xl bg-indigo-600 text-white font-extrabold text-xs flex items-center justify-center">
                 4
-              </div>
-              <h4 className="font-extrabold text-sm text-[#32475c]">Vào Lớp & Bảo Hành 30 Ngày</h4>
-              <p className="text-xs text-[#697a8d] leading-relaxed">
-                Kích hoạt lịch học chính thức. Phụ huynh được bảo hành đổi gia sư miễn phí trong 30 ngày và theo dõi nhật ký giảng dạy từng buổi.
+              </span>
+              <h3 className="text-sm font-bold text-slate-900">Chốt Lớp & Đối Soát Cọc</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Nếu ĐẠT &rarr; Kích hoạt lớp chính thức. Nếu KHÔNG ĐẠT &rarr; Admin đối soát hoàn trả cọc cho gia sư và tìm gia sư mới cho phụ huynh.
               </p>
             </div>
+
           </div>
+
         </div>
       </section>
 
-      {/* 7. Featured Tutors Showcase */}
-      <section id="tutors" className="py-20 px-4 sm:px-8 max-w-7xl mx-auto space-y-10">
-        <div className="flex flex-col sm:flex-row justify-between sm:items-end gap-3">
-          <div>
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#696cff] bg-[#e7e7ff] px-3 py-1 rounded-full">
-              ĐỘI NGŨ TIÊU BIỂU
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-[#32475c] mt-2">
-              Gia Sư & Giáo Viên Được Kiểm Định Nổi Bật
-            </h2>
-          </div>
-          <Link to="/register" className="text-xs font-bold text-[#696cff] hover:text-[#5f61e6] transition-colors flex items-center gap-1">
-            <span>Đăng ký tìm gia sư ngay</span>
-            <ArrowRight size={14} />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Tutor 1 */}
-          <div className="p-6 bg-white rounded-2xl border border-gray-100 shadow-xs hover:shadow-md transition-shadow space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#696cff] to-[#8592a3] text-white flex items-center justify-center font-bold text-base">
-                HN
-              </div>
-              <div>
-                <h4 className="font-extrabold text-sm text-[#32475c]">Nguyễn Hoàng Nam</h4>
-                <p className="text-[11px] text-[#a1acb8] font-semibold">Đại học Bách Khoa Hà Nội</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="px-2 py-0.5 rounded bg-[#fff2d6] text-[#ffab00] font-bold">⭐ 5.0 (52 buổi)</span>
-              <span className="px-2 py-0.5 rounded bg-[#e7e7ff] text-[#696cff] font-bold">💎 98 Karma</span>
-            </div>
-            <p className="text-xs text-[#697a8d] leading-relaxed">
-              Kinh nghiệm 3 năm luyện thi vào lớp 10 và THPT Quốc gia môn Toán, Lý. Hơn 40 học sinh đạt 8.5+ trong kỳ thi vừa qua.
-            </p>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              <span className="px-2 py-0.5 bg-[#f5f5f9] text-[#696cff] rounded text-[11px] font-bold">Toán Cấp 2</span>
-              <span className="px-2 py-0.5 bg-[#f5f5f9] text-[#696cff] rounded text-[11px] font-bold">Toán 12</span>
-              <span className="px-2 py-0.5 bg-[#f5f5f9] text-[#696cff] rounded text-[11px] font-bold">Vật Lý</span>
-            </div>
-          </div>
-
-          {/* Tutor 2 */}
-          <div className="p-6 bg-white rounded-2xl border border-gray-100 shadow-xs hover:shadow-md transition-shadow space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#03c3ec] to-[#696cff] text-white flex items-center justify-center font-bold text-base">
-                KV
-              </div>
-              <div>
-                <h4 className="font-extrabold text-sm text-[#32475c]">Mai Khánh Vy</h4>
-                <p className="text-[11px] text-[#a1acb8] font-semibold">ĐH Sư Phạm Hà Nội (Khoa Tiếng Anh)</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="px-2 py-0.5 rounded bg-[#fff2d6] text-[#ffab00] font-bold">⭐ 4.9 (68 buổi)</span>
-              <span className="px-2 py-0.5 rounded bg-[#e7e7ff] text-[#696cff] font-bold">💎 99 Karma</span>
-            </div>
-            <p className="text-xs text-[#697a8d] leading-relaxed">
-              Chứng chỉ IELTS 8.0, nghiệp vụ sư phạm chuẩn mực. Chuyên kèm mất gốc, ngữ pháp chuyên sâu và ôn thi chứng chỉ quốc tế.
-            </p>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              <span className="px-2 py-0.5 bg-[#f5f5f9] text-[#03c3ec] rounded text-[11px] font-bold">Tiếng Anh Cấp 2</span>
-              <span className="px-2 py-0.5 bg-[#f5f5f9] text-[#03c3ec] rounded text-[11px] font-bold">IELTS Nền Tảng</span>
-            </div>
-          </div>
-
-          {/* Tutor 3 */}
-          <div className="p-6 bg-white rounded-2xl border border-gray-100 shadow-xs hover:shadow-md transition-shadow space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#71dd37] to-[#03c3ec] text-white flex items-center justify-center font-bold text-base">
-                VT
-              </div>
-              <div>
-                <h4 className="font-extrabold text-sm text-[#32475c]">Lê Văn Thầy</h4>
-                <p className="text-[11px] text-[#a1acb8] font-semibold">Giáo Viên Trường Chuyên (Thạc Sĩ Hóa)</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="px-2 py-0.5 rounded bg-[#fff2d6] text-[#ffab00] font-bold">⭐ 5.0 (85 buổi)</span>
-              <span className="px-2 py-0.5 rounded bg-[#e7e7ff] text-[#696cff] font-bold">💎 100 Karma</span>
-            </div>
-            <p className="text-xs text-[#697a8d] leading-relaxed">
-              Kinh nghiệm 8 năm giảng dạy, bồi dưỡng học sinh giỏi tỉnh môn Hóa Học và ôn thi Chuyên Hóa vào lớp 10 đạt tỷ lệ đỗ trên 90%.
-            </p>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              <span className="px-2 py-0.5 bg-[#f5f5f9] text-[#71dd37] rounded text-[11px] font-bold">Hóa Học 9</span>
-              <span className="px-2 py-0.5 bg-[#f5f5f9] text-[#71dd37] rounded text-[11px] font-bold">Chuyên Hóa 10</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 8. Interactive FAQ Accordion */}
-      <section id="faq" className="bg-white border-t border-gray-100 py-20 px-4 sm:px-8">
-        <div className="max-w-4xl mx-auto space-y-8">
-          <div className="text-center space-y-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#696cff] bg-[#e7e7ff] px-3 py-1 rounded-full">
-              HỎI ĐÁP PHỔ BIẾN
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-[#32475c]">
-              Giải Đáp Thắc Mắc Thường Gặp
-            </h2>
-          </div>
-
-          <div className="space-y-3">
-            {[
-              {
-                q: 'Chính sách "Bảo hành đổi gia sư 30 ngày" hoạt động như thế nào?',
-                a: 'Trong vòng 30 ngày kể từ buổi học chính thức đầu tiên, nếu phụ huynh cảm thấy phương pháp giảng dạy chưa thực sự phù hợp với học lực của con, phụ huynh chỉ cần gửi yêu cầu đổi gia sư trong hệ thống. Trung tâm sẽ bảo lưu 100% số buổi học chưa học và gửi 3 hồ sơ gia sư mới thay thế hoàn toàn miễn phí.'
-              },
-              {
-                q: 'Gia sư đóng cọc 500,000 đ có an toàn không và khi nào được hoàn?',
-                a: 'Khoản cọc 500k được bảo lưu an toàn trong hệ thống của trung tâm nhằm đảm bảo tính cam kết nhận lớp của gia sư. Khi phụ huynh duyệt nhận dạy chính thức, cọc được tính vào phí môi giới theo quy chế. Nếu lớp bị hủy vì lý do khách quan từ phía phụ huynh, gia sư được hoàn trả 100% cọc về ví.'
-              },
-              {
-                q: 'Điểm tín nhiệm Karma của Gia sư được tính ra sao?',
-                a: 'Mỗi gia sư khởi đầu với 100 điểm Karma. Hoàn thành buổi dạy đúng giờ (+1đ), nhận đánh giá 5 sao (+2đ). Nếu xin nghỉ báo trước dưới 24h (-5đ), phụ huynh khiếu nại được xác nhận (-10đ đến -20đ). Điểm Karma càng cao, gia sư càng được ưu tiên ghép các lớp có mức học phí cao.'
-              },
-              {
-                q: 'Phụ huynh thanh toán học phí qua phương thức nào?',
-                a: 'Phụ huynh có thể thanh toán trực tiếp qua chuyển khoản ngân hàng theo chu kỳ 8 buổi hoặc 12 buổi. Tiền học phí được trung tâm giữ an toàn và chỉ thanh toán cho gia sư sau khi từng buổi dạy được phụ huynh xác nhận thành công.'
-              }
-            ].map((faq, idx) => {
-              const isOpen = openFaq === idx;
-              return (
-                <div key={idx} className="border border-gray-200 rounded-xl overflow-hidden transition-all">
-                  <button
-                    onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="w-full p-4.5 text-left flex justify-between items-center bg-[#fafbfe] hover:bg-[#f0f2fa] transition-colors cursor-pointer"
-                  >
-                    <span className="font-extrabold text-sm text-[#32475c]">{faq.q}</span>
-                    {isOpen ? <ChevronUp size={18} className="text-[#696cff] shrink-0" /> : <ChevronDown size={18} className="text-[#a1acb8] shrink-0" />}
-                  </button>
-                  {isOpen && (
-                    <div className="p-4.5 bg-white text-xs text-[#697a8d] leading-relaxed border-t border-gray-100">
-                      {faq.a}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* 9. Call to Action Banner */}
-      <section className="bg-gradient-to-r from-[#696cff] to-[#4f46e5] text-white py-16 px-4 sm:px-8 text-center space-y-6">
-        <div className="max-w-3xl mx-auto space-y-4">
-          <h2 className="text-2xl sm:text-4xl font-black tracking-tight">
-            Sẵn Sàng Tìm Gia Sư Phù Hợp Nhất Cho Con Bạn?
+      {/* 5. Câu Hỏi Thường Gặp (FAQ) */}
+      <section id="faq" className="py-16 sm:py-24 max-w-4xl mx-auto px-4 sm:px-8 space-y-8 w-full">
+        
+        <div className="text-center space-y-2">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            Câu Hỏi Thường Gặp
           </h2>
-          <p className="text-xs sm:text-sm text-indigo-100 max-w-xl mx-auto leading-relaxed">
-            Khởi tạo yêu cầu tìm gia sư ngay hôm nay để nhận tư vấn và xếp lịch học thử 1 buổi hoàn toàn miễn phí.
+          <p className="text-xs sm:text-sm text-slate-500">
+            Giải đáp những thắc mắc phổ biến của Phụ huynh và Gia sư khi tham gia hệ thống.
           </p>
-          <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
-            <Link
-              to="/register"
-              className="px-8 py-3.5 bg-white text-[#696cff] hover:bg-gray-50 font-extrabold rounded-xl shadow-lg transition-all text-sm active:scale-95"
+        </div>
+
+        <div className="space-y-3">
+          {[
+            {
+              q: 'Phụ huynh có mất phí khi đăng ký tìm gia sư không?',
+              a: 'Hoàn toàn KHÔNG. Phụ huynh đăng ký tài khoản và tạo yêu cầu tìm gia sư hoàn toàn miễn phí. Phụ huynh còn được học thử 1 buổi để kiểm tra sự phù hợp trước khi quyết định học chính thức.'
+            },
+            {
+              q: 'Tiền cọc của gia sư được bảo vệ như thế nào?',
+              a: 'Hệ thống áp dụng cơ chế Escrow ký quỹ minh bạch. Nếu buổi dạy thử không đi đến lớp chính thức do phụ huynh bận hoặc đổi ý, trung tâm sẽ lập phiếu hoàn cọc 100% về số tài khoản của gia sư.'
+            },
+            {
+              q: 'Tôi đăng nhập như thế nào nếu là Phụ huynh hoặc Gia sư?',
+              a: 'Bạn chỉ cần truy cập trang Đăng nhập (/login), điền số điện thoại và mật khẩu. Hệ thống sẽ tự động phân quyền và đưa bạn vào đúng Cổng Phụ Huynh hoặc Cổng Gia Sư tương ứng mà không cần phải chọn thủ công.'
+            },
+            {
+              q: 'Admin quản trị đăng nhập ở đâu?',
+              a: 'Cán bộ quản trị và nhân viên trung tâm có lối đăng nhập riêng tại đường dẫn /admin, được bảo vệ bằng lớp kiểm soát quyền hạn nghiêm ngặt.'
+            }
+          ].map((item, index) => (
+            <div
+              key={index}
+              className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-2xs"
             >
-              Đăng Ký Tìm Gia Sư Miễn Phí
+              <button
+                onClick={() => setOpenFaq(openFaq === index ? null : index)}
+                className="w-full p-5 text-left font-bold text-xs sm:text-sm text-slate-800 flex justify-between items-center cursor-pointer hover:bg-slate-50/50"
+              >
+                <span>{item.q}</span>
+                <ChevronDown
+                  size={16}
+                  className={`text-slate-400 transition-transform ${openFaq === index ? 'rotate-180 text-indigo-600' : ''}`}
+                />
+              </button>
+              {openFaq === index && (
+                <div className="px-5 pb-5 text-xs text-slate-500 leading-relaxed border-t border-slate-100 pt-3">
+                  {item.a}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+      </section>
+
+      {/* 6. Call To Action Banner */}
+      <section className="bg-gradient-to-r from-indigo-900 via-indigo-950 to-slate-950 text-white py-16 px-4 sm:px-8 text-center space-y-6">
+        <div className="max-w-3xl mx-auto space-y-4">
+          <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
+            Bắt Đầu Kết Nối & Giảng Dạy Ngay Hôm Nay
+          </h2>
+          <p className="text-xs sm:text-sm text-indigo-200/80 max-w-xl mx-auto leading-relaxed">
+            Chọn tư cách tham gia của bạn để trải nghiệm hệ thống kết nối gia sư chuyên nghiệp bậc nhất.
+          </p>
+          <div className="flex flex-col sm:flex-row justify-center gap-3.5 pt-2">
+            <Link
+              to="/register?role=PARENT"
+              className="px-7 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-2xl shadow-lg shadow-indigo-600/30 transition-all text-sm"
+            >
+              👩 Đăng Ký Phụ Huynh (Tìm Gia Sư)
             </Link>
             <Link
-              to="/login"
-              className="px-8 py-3.5 bg-white/15 hover:bg-white/25 border border-white/30 text-white font-extrabold rounded-xl transition-all text-sm active:scale-95"
+              to="/register?role=TUTOR"
+              className="px-7 py-3.5 bg-cyan-600 hover:bg-cyan-700 text-white font-extrabold rounded-2xl shadow-lg shadow-cyan-600/30 transition-all text-sm"
             >
-              Đăng Nhập Tài Khoản
+              👨‍🏫 Đăng Ký Gia Sư (Tạo Việc Làm)
             </Link>
           </div>
         </div>
       </section>
 
-      {/* 10. Footer */}
-      <footer className="bg-white border-t border-gray-100 py-10 px-4 sm:px-8 text-xs text-[#a1acb8]">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+      {/* 7. Footer */}
+      <footer className="bg-white border-t border-slate-200/80 py-10 px-4 sm:px-8 text-xs text-slate-400">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
+          
           <div className="space-y-1 text-center md:text-left">
-            <div className="font-extrabold text-[#566a7f] text-sm">
-              Sneat Tutor • Nền Tảng Kết Nối Gia Sư Chất Lượng Cao
+            <div className="font-extrabold text-slate-800 text-sm">
+              Sneat Tutor CRM • Nền Tảng Gia Sư Thế Hệ Mới
             </div>
             <div>
-              Giải pháp tìm kiếm gia sư chuyên nghiệp, dạy kèm tại nhà & trực tuyến uy tín toàn quốc.
+              Đồ án Tốt nghiệp 2026 — Hệ thống CRM kết nối gia sư & quản trị học tập gia đình.
             </div>
           </div>
 
-          <div className="flex flex-wrap justify-center gap-6 font-bold text-[#697a8d]">
-            <a href="#benefits" className="hover:text-[#696cff] transition-colors">Lợi ích</a>
-            <a href="#core-features" className="hover:text-[#696cff] transition-colors">Tính năng</a>
-            <a href="#workflow" className="hover:text-[#696cff] transition-colors">Quy trình</a>
-            <Link to="/login" className="hover:text-[#696cff] transition-colors">Đăng nhập</Link>
+          <div className="flex flex-wrap items-center justify-center gap-6 font-bold text-slate-600 text-xs">
+            <Link to="/login" className="hover:text-indigo-600 transition-colors">
+              Đăng Nhập
+            </Link>
+            <Link to="/register?role=PARENT" className="hover:text-indigo-600 transition-colors">
+              Phụ Huynh
+            </Link>
+            <Link to="/register?role=TUTOR" className="hover:text-indigo-600 transition-colors">
+              Gia Sư
+            </Link>
+            <Link 
+              to="/admin" 
+              className="hover:text-indigo-600 transition-colors flex items-center gap-1 text-slate-400 hover:text-slate-700"
+            >
+              <Shield size={12} />
+              <span>Cổng Quản Trị Admin</span>
+            </Link>
           </div>
+
         </div>
       </footer>
+
     </div>
   );
 }

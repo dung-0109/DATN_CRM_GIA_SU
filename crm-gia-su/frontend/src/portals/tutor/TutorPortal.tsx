@@ -1,6 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { RefreshCw, Award, Edit3, Sparkles, Wallet, ArrowDownRight, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { 
+  RefreshCw, Award, Sparkles, Wallet, ArrowDownRight, CheckCircle2, 
+  AlertCircle, X, BookOpen, Clock, Calendar, ShieldCheck, ChevronRight,
+  ExternalLink, UserCheck, AlertTriangle, ArrowUpRight, DollarSign, Plus, Trash2
+} from 'lucide-react';
 import api from '../../services/api';
 import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
@@ -8,28 +12,13 @@ import toast from 'react-hot-toast';
 export default function TutorPortal() {
   const [classes, setClasses] = useState<any[]>([]);
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
-  const [schedules, setSchedules] = useState<any[]>([]);
+  const [profileInfo, setProfileInfo] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   // Bank Form State
   const [newBank, setNewBank] = useState({ bankName: '', accountNumber: '', accountHolder: '' });
   const [bankError, setBankError] = useState('');
-
-  // Schedule Form State
-  const [newSched, setNewSched] = useState({ dayOfWeek: 2, slotStart: '08:00', slotEnd: '10:00' });
-
-  // Tutor Profile state
-  const [profileInfo, setProfileInfo] = useState<any>(null);
-  const [editingProfile, setEditingProfile] = useState(false);
-  const [profForm, setProfForm] = useState({
-    fullName: '',
-    gender: 'Nam',
-    dateOfBirth: '2000-01-01',
-    identityNumber: '',
-    occupation: '',
-    qualification: '',
-  });
-  const [profileLoading, setProfileLoading] = useState(false);
+  const [showAddBank, setShowAddBank] = useState(false);
 
   // Tutor Withdrawal Modal State
   const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
@@ -40,35 +29,30 @@ export default function TutorPortal() {
   const fetchTutorData = async () => {
     setLoading(true);
     try {
-      const clsRes = await api.get('/api/v1/crm/tutor/classes');
-      setClasses(clsRes.data);
+      const [clsRes, bankRes, profRes] = await Promise.all([
+        api.get('/api/v1/crm/tutor/classes'),
+        api.get('/api/v1/crm/tutor/bank-accounts'),
+        api.get('/api/v1/crm/tutor/profile'),
+      ]);
 
-      const bankRes = await api.get('/api/v1/crm/tutor/bank-accounts');
-      setBankAccounts(bankRes.data);
+      setClasses(clsRes.data || []);
+      setBankAccounts(bankRes.data || []);
       if (bankRes.data?.length > 0 && !selectedBankId) {
         const defaultBank = bankRes.data.find((b: any) => b.isDefault) || bankRes.data[0];
         setSelectedBankId(defaultBank.id);
       }
-
-      const schedRes = await api.get('/api/v1/crm/tutor/schedules');
-      setSchedules(schedRes.data);
-
-      const profRes = await api.get('/api/v1/crm/tutor/profile');
       setProfileInfo(profRes.data);
-      setProfForm({
-        fullName: profRes.data?.fullName || '',
-        gender: profRes.data?.gender || 'Nam',
-        dateOfBirth: profRes.data?.dateOfBirth ? new Date(profRes.data.dateOfBirth).toISOString().split('T')[0] : '2000-01-01',
-        identityNumber: profRes.data?.identityNumber || '',
-        occupation: profRes.data?.occupation || '',
-        qualification: profRes.data?.qualification || '',
-      });
     } catch (err) {
-      console.error('Không thể tải thông tin ví/lớp học gia sư/hồ sơ', err);
+      console.error('Không thể tải thông tin dashboard gia sư', err);
+      toast.error('Lỗi khi tải dữ liệu tổng quan');
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchTutorData();
+  }, []);
 
   const handleWithdrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,26 +87,6 @@ export default function TutorPortal() {
     }
   };
 
-
-  const handleUpdateProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setProfileLoading(true);
-    try {
-      await api.post('/api/v1/crm/tutor/profile', profForm);
-      toast.success('Đã cập nhật hồ sơ gia sư thành công!');
-      setEditingProfile(false);
-      fetchTutorData();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Cập nhật thất bại');
-    } finally {
-      setProfileLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchTutorData();
-  }, []);
-
   const handleAddBank = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newBank.bankName || !newBank.accountNumber || !newBank.accountHolder) {
@@ -133,6 +97,7 @@ export default function TutorPortal() {
       setBankError('');
       await api.post('/api/v1/crm/tutor/bank-accounts', newBank);
       setNewBank({ bankName: '', accountNumber: '', accountHolder: '' });
+      setShowAddBank(false);
       const bankRes = await api.get('/api/v1/crm/tutor/bank-accounts');
       setBankAccounts(bankRes.data);
       toast.success('Đã liên kết tài khoản ngân hàng thành công!');
@@ -153,590 +118,495 @@ export default function TutorPortal() {
     }
   };
 
-  const handleAddSchedSlot = () => {
-    const exists = schedules.some(
-      (s) =>
-        s.dayOfWeek === Number(newSched.dayOfWeek) &&
-        s.slotStart === newSched.slotStart &&
-        s.slotEnd === newSched.slotEnd
-    );
-    if (exists) {
-      toast.success('Khung giờ này đã tồn tại trong lịch đề xuất!');
-      return;
-    }
-    setSchedules((prev) =>
-      [
-        ...prev,
-        {
-          dayOfWeek: Number(newSched.dayOfWeek),
-          slotStart: newSched.slotStart,
-          slotEnd: newSched.slotEnd,
-        },
-      ].sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.slotStart.localeCompare(b.slotStart))
-    );
-  };
-
-  const handleRemoveSchedSlot = (index: number) => {
-    setSchedules((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const handleSaveSchedules = async () => {
-    try {
-      const res = await api.post('/api/v1/crm/tutor/schedules', { schedules });
-      setSchedules(res.data);
-      toast.success('Đã lưu cấu hình lịch rảnh giảng dạy thành công!');
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Lưu lịch rảnh thất bại');
-    }
-  };
-
-  const getDayName = (day: number) => {
-    if (day === 8) return 'Chủ Nhật';
-    return `Thứ ${day}`;
-  };
+  // Metrics
+  const activeTeachingCount = classes.filter((c) => c.status === 'TEACHING').length;
+  const pendingDepositCount = classes.filter((c) => c.status === 'DEPOSIT').length;
+  const trialClassesCount = classes.filter((c) => c.status === 'TRIAL').length;
+  const walletBalance = Number(profileInfo?.walletBalance || 0);
+  const karmaScore = profileInfo?.karmaScore || 100;
+  const isApproved = profileInfo?.approvalStatus === 'APPROVED' || profileInfo?.status === 'ACTIVE';
 
   return (
     <PageTemplate
-      title="Cổng Gia Sư & Giáo Viên"
-      subtitle="Quản lý lịch rảnh, hồ sơ chuyên môn và đối soát thu nhập giảng dạy"
-      badge="Tutor Portal"
+      title="Tổng Quan Giảng Dạy"
+      subtitle="Bảng điều hành trung tâm dành cho Gia sư & Giáo viên"
+      badge="Executive Dashboard"
     >
-      <div className="flex flex-col lg:flex-row gap-6 w-full text-left items-start font-sans text-[#566a7f]">
-        {/* Left Column: Profile, Classes, Schedules */}
-        <div className="flex-1 w-full space-y-6">
-          {/* Profile Card */}
-          {profileInfo && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
-              <div className="flex justify-between items-center">
-                <div>
-                  <h3 className="text-lg font-bold text-[#566a7f]">Hồ sơ cá nhân Gia sư</h3>
-                  <p className="text-xs text-[#a1acb8] mt-0.5">
-                    Cấu hình thông tin giảng dạy, học vị và CCCD xác minh với trung tâm.
-                  </p>
-                </div>
-                <button
-                  onClick={() => setEditingProfile(!editingProfile)}
-                  className="px-3.5 py-1.5 bg-[#f5f5f9] hover:bg-gray-200 rounded-lg text-xs font-semibold text-[#697a8d] hover:text-[#566a7f] transition-all cursor-pointer flex items-center gap-1.5"
-                >
-                  <Edit3 size={13} />
-                  <span>{editingProfile ? 'Đóng' : 'Chỉnh sửa'}</span>
-                </button>
-              </div>
-
-              {!editingProfile ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-1">
-                  <div className="p-4 bg-[#f9f9fa] border border-gray-100 rounded-xl space-y-2">
-                    <div>
-                      <span className="text-[#a1acb8] uppercase font-bold text-[10px]">Họ và tên Gia sư</span>
-                      <div className="font-bold text-[#566a7f] text-sm mt-0.5">{profileInfo.fullName}</div>
-                    </div>
-                    <div>
-                      <span className="text-[#a1acb8] uppercase font-bold text-[10px]">Số CCCD / CMND</span>
-                      <div className="text-[#566a7f] mt-0.5 font-mono">{profileInfo.identityNumber || 'Chưa cập nhật'}</div>
-                    </div>
-                    <div>
-                      <span className="text-[#a1acb8] uppercase font-bold text-[10px]">Giới tính / Ngày sinh</span>
-                      <div className="text-[#697a8d] mt-0.5">
-                        {profileInfo.gender} | {profileInfo.dateOfBirth ? new Date(profileInfo.dateOfBirth).toLocaleDateString('vi-VN') : 'Chưa cập nhật'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="p-4 bg-[#f9f9fa] border border-gray-100 rounded-xl space-y-2">
-                    <div>
-                      <span className="text-[#a1acb8] uppercase font-bold text-[10px]">Học vị / Trình độ</span>
-                      <div className="text-[#566a7f] mt-0.5 font-semibold">{profileInfo.qualification || 'Chưa cập nhật'}</div>
-                    </div>
-                    <div>
-                      <span className="text-[#a1acb8] uppercase font-bold text-[10px]">Nghề nghiệp hiện tại</span>
-                      <div className="text-[#566a7f] mt-0.5">{profileInfo.occupation || 'Chưa cập nhật'}</div>
-                    </div>
-                    <div>
-                      <span className="text-[#a1acb8] uppercase font-bold text-[10px]">Trạng thái kiểm duyệt</span>
-                      <div className="mt-1">
-                        <span
-                          className={`px-2 py-0.5 text-xs font-bold rounded-md ${
-                            profileInfo.status === 'ACTIVE'
-                              ? 'bg-[#e8fadf] text-[#71dd37]'
-                              : 'bg-[#fff8e1] text-[#ffab00]'
-                          }`}
-                        >
-                          {profileInfo.status === 'ACTIVE' ? 'Đã kích hoạt' : 'Chờ kiểm duyệt'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <form onSubmit={handleUpdateProfile} className="space-y-4 pt-2">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#566a7f] mb-1.5">Họ và Tên</label>
-                      <input
-                        type="text"
-                        required
-                        value={profForm.fullName}
-                        onChange={(e) => setProfForm((prev) => ({ ...prev, fullName: e.target.value }))}
-                        className="w-full px-3.5 py-2.5 bg-[#f5f5f9] border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] transition-all"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#566a7f] mb-1.5">Số CCCD / CMND</label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Số CCCD..."
-                        value={profForm.identityNumber}
-                        onChange={(e) => setProfForm((prev) => ({ ...prev, identityNumber: e.target.value }))}
-                        className="w-full px-3.5 py-2.5 bg-[#f5f5f9] border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] transition-all font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#566a7f] mb-1.5">Giới tính</label>
-                      <select
-                        value={profForm.gender}
-                        onChange={(e) => setProfForm((prev) => ({ ...prev, gender: e.target.value }))}
-                        className="w-full px-3.5 py-2.5 bg-[#f5f5f9] border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] transition-all"
-                      >
-                        <option value="Nam">Nam</option>
-                        <option value="Nữ">Nữ</option>
-                        <option value="Khác">Khác</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#566a7f] mb-1.5">Ngày sinh</label>
-                      <input
-                        type="date"
-                        required
-                        value={profForm.dateOfBirth}
-                        onChange={(e) => setProfForm((prev) => ({ ...prev, dateOfBirth: e.target.value }))}
-                        className="w-full px-3.5 py-2.5 bg-[#f5f5f9] border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] transition-all"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#566a7f] mb-1.5">Nghề nghiệp hiện tại</label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Sinh viên ĐH Sư Phạm, Giáo viên..."
-                        value={profForm.occupation}
-                        onChange={(e) => setProfForm((prev) => ({ ...prev, occupation: e.target.value }))}
-                        className="w-full px-3.5 py-2.5 bg-[#f5f5f9] border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] transition-all"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#566a7f] mb-1.5">Trình độ / Học vị</label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Cử nhân Sư Phạm, Thạc sĩ..."
-                        value={profForm.qualification}
-                        onChange={(e) => setProfForm((prev) => ({ ...prev, qualification: e.target.value }))}
-                        className="w-full px-3.5 py-2.5 bg-[#f5f5f9] border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] transition-all"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2 justify-end pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setEditingProfile(false)}
-                      className="px-4 py-2 bg-[#f5f5f9] hover:bg-gray-200 text-[#697a8d] rounded-lg text-xs font-semibold cursor-pointer transition-colors"
-                    >
-                      Huỷ
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={profileLoading}
-                      className="px-4 py-2 bg-[#696cff] hover:bg-[#5f61e6] disabled:opacity-50 text-white font-bold text-xs rounded-lg shadow-sm cursor-pointer transition-colors"
-                    >
-                      {profileLoading ? 'Đang lưu...' : 'Lưu thay đổi'}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          )}
-
-          {/* Classes List */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-2 border-b border-gray-100">
-              <div>
-                <h3 className="text-lg font-bold text-[#566a7f]">Danh sách lớp học đang dạy</h3>
-                <p className="text-xs text-[#a1acb8] mt-0.5">Tiến độ và hợp đồng các lớp đang đảm nhiệm</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Link
-                  to="/tutor/leaves"
-                  className="px-3 py-1.5 bg-[#f5f5f9] hover:bg-[#696cff]/10 text-[#697a8d] hover:text-[#696cff] rounded-lg text-xs font-semibold transition-colors"
-                >
-                  Báo Nghỉ & Dời Lịch
-                </Link>
-                <Link
-                  to="/tutor/attendance"
-                  className="px-3 py-1.5 bg-[#f5f5f9] hover:bg-[#696cff]/10 text-[#697a8d] hover:text-[#696cff] rounded-lg text-xs font-semibold transition-colors"
-                >
-                  Ghi Điểm Danh
-                </Link>
-                <Link
-                  to="/tutor/jobs"
-                  className="px-3 py-1.5 bg-[#696cff] hover:bg-[#5f61e6] text-white rounded-lg text-xs font-semibold shadow-sm transition-all"
-                >
-                  Xem Lớp Tuyển Dụng
-                </Link>
-              </div>
-            </div>
-
-            {loading ? (
-              <div className="text-center py-8 text-[#a1acb8] text-sm">Đang tải danh sách lớp học...</div>
-            ) : classes.length === 0 ? (
-              <div className="text-center py-8 text-[#a1acb8] text-sm">
-                Bạn chưa nhận lớp nào. Hãy xem bảng tin Tuyển dụng để ứng tuyển!
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {classes.map((cls) => (
-                  <div
-                    key={cls.id}
-                    className="p-4 bg-[#f9f9fa] border border-gray-100 rounded-xl flex flex-col gap-2 hover:border-[#696cff]/40 transition-colors"
-                  >
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <h4 className="font-bold text-[#566a7f] text-sm">
-                          Học sinh: {cls.student?.fullName || 'Chưa rõ'}
-                        </h4>
-                        <p className="text-xs text-[#a1acb8] mt-0.5">
-                          Lương nhận: <strong className="text-[#71dd37]">{parseInt(cls.tutorWageRate || cls.hourlyRate).toLocaleString()}đ/buổi</strong>
-                        </p>
-                      </div>
-                      <div className="flex flex-col items-end gap-1.5">
-                        <span
-                          className={`px-2.5 py-1 text-xs font-bold rounded-md ${
-                            cls.status === 'DEPOSIT'
-                              ? 'bg-[#fff8e1] text-[#ffab00]'
-                              : cls.status === 'TRIAL'
-                              ? 'bg-[#e7e7ff] text-[#696cff]'
-                              : 'bg-[#e8fadf] text-[#71dd37]'
-                          }`}
-                        >
-                          {cls.status === 'DEPOSIT' ? 'Chờ Nộp Cọc' : cls.status === 'TRIAL' ? 'Đang Dạy Thử' : 'Đang Giảng Dạy'}
-                        </span>
-                        <Link to={`/tutor/classes/${cls.id}`} className="text-[11px] text-[#696cff] font-semibold hover:underline">
-                          Xem chi tiết &rarr;
-                        </Link>
-                      </div>
-                    </div>
-
-                    {cls.status === 'DEPOSIT' && (
-                      <div className="mt-2 p-3.5 bg-[#fff8e1] border border-[#ffab00]/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                        <div className="space-y-0.5">
-                          <span className="text-xs text-[#ffab00] font-bold block flex items-center gap-1">
-                            <Sparkles size={13} /> Phụ huynh đã duyệt và chọn bạn dạy thử!
-                          </span>
-                          {cls.cancelReason && (
-                            <span className="text-[11px] text-[#566a7f] block font-semibold">
-                              📅 {cls.cancelReason}
-                            </span>
-                          )}
-                          <span className="text-[11px] text-[#a1acb8] block">
-                            Cần nộp 500,000đ cọc để nhận lớp & mở khóa SĐT phụ huynh.
-                          </span>
-                        </div>
-                        <Link
-                          to={`/tutor/classes/${cls.id}`}
-                          className="px-4 py-2 bg-[#ffab00] hover:bg-[#e69a00] text-white font-bold rounded-lg text-xs cursor-pointer shadow-sm transition-all whitespace-nowrap text-center shrink-0"
-                        >
-                          Nộp cọc nhận lớp
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Schedules Setting */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
-            <div>
-              <h3 className="text-lg font-bold text-[#566a7f]">Đăng ký Lịch rảnh trong tuần</h3>
-              <p className="text-xs text-[#a1acb8] mt-0.5">
-                Cấu hình các khung giờ rảnh để hệ thống tự động ghép lớp phù hợp với bạn.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end p-4 bg-[#f9f9fa] border border-gray-100 rounded-xl">
-              <div>
-                <label className="block text-xs font-semibold text-[#566a7f] mb-1.5">Ngày trong tuần</label>
-                <select
-                  value={newSched.dayOfWeek}
-                  onChange={(e) => setNewSched((prev) => ({ ...prev, dayOfWeek: Number(e.target.value) }))}
-                  className="w-full px-3 py-2 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                >
-                  <option value={2}>Thứ 2</option>
-                  <option value={3}>Thứ 3</option>
-                  <option value={4}>Thứ 4</option>
-                  <option value={5}>Thứ 5</option>
-                  <option value={6}>Thứ 6</option>
-                  <option value={7}>Thứ 7</option>
-                  <option value={8}>Chủ Nhật</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#566a7f] mb-1.5">Giờ bắt đầu (24h)</label>
-                <input
-                  type="time"
-                  step="1800"
-                  value={newSched.slotStart}
-                  onChange={(e) => setNewSched((prev) => ({ ...prev, slotStart: e.target.value }))}
-                  className="w-full px-3 py-2 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#566a7f] mb-1.5">Giờ kết thúc (24h)</label>
-                <input
-                  type="time"
-                  step="1800"
-                  value={newSched.slotEnd}
-                  onChange={(e) => setNewSched((prev) => ({ ...prev, slotEnd: e.target.value }))}
-                  className="w-full px-3 py-2 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] font-mono"
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleAddSchedSlot}
-                className="w-full py-2 bg-[#696cff] hover:bg-[#5f61e6] text-white font-bold text-xs rounded-lg cursor-pointer transition-all shadow-sm"
-              >
-                + Thêm khung giờ
-              </button>
-            </div>
-
-            {schedules.length === 0 ? (
-              <div className="text-center py-6 text-[#a1acb8] text-xs italic border border-dashed border-gray-200 rounded-xl">
-                Chưa có khung giờ rảnh nào. Hãy thêm khung giờ ở trên.
-              </div>
-            ) : (
-              <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
-                {schedules.map((s, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 bg-[#f9f9fa] border border-gray-100 rounded-lg flex justify-between items-center"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="px-2 py-0.5 bg-[#e7e7ff] text-[#696cff] font-bold rounded text-xs">
-                        {getDayName(s.dayOfWeek)}
-                      </span>
-                      <span className="text-xs text-[#566a7f] font-semibold font-mono">
-                        {s.slotStart} - {s.slotEnd}
-                      </span>
-                    </div>
-                    <button
-                      onClick={() => handleRemoveSchedSlot(idx)}
-                      className="text-xs font-semibold text-[#ff3e1d] hover:text-[#d63317] cursor-pointer"
-                    >
-                      Xoá
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {schedules.length > 0 && (
-              <button
-                onClick={handleSaveSchedules}
-                className="px-4 py-2 bg-[#71dd37] hover:bg-[#65c731] text-white font-bold text-xs rounded-lg shadow-sm cursor-pointer transition-all"
-              >
-                Lưu lịch rảnh giảng dạy
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Right Column: Karma & Linked Bank Accounts */}
-        <div className="w-full lg:w-80 shrink-0 space-y-6">
-          {/* Wallet Income & Payout Card */}
-          <div className="bg-gradient-to-br from-white to-[#f8f9ff] rounded-xl shadow-sm border border-[#696cff]/20 p-5 space-y-3.5 relative overflow-hidden">
-            <div className="flex justify-between items-start">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-[#e7e7ff] text-[#696cff] flex items-center justify-center font-bold">
-                  <Wallet size={16} />
-                </div>
-                <div>
-                  <span className="text-[#a1acb8] text-[10px] font-bold uppercase tracking-wider block">Ví Thù Lao Giảng Dạy</span>
-                  <h4 className="text-xs font-bold text-[#566a7f]">Số dư khả dụng</h4>
-                </div>
-              </div>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#e8fadf] text-[#71dd37]">
-                🟢 Sẵn sàng rút
+      <div className="space-y-6 w-full text-left font-sans text-slate-700">
+        
+        {/* TOP HEADER GREETING & STATUS */}
+        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-6 sm:p-7 text-white shadow-xl relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+          <div className="absolute right-0 top-0 bottom-0 w-96 bg-gradient-to-l from-indigo-500/10 to-transparent pointer-events-none" />
+          
+          <div className="relative z-10 space-y-1.5">
+            <div className="flex items-center gap-2.5">
+              <span className="px-3 py-1 rounded-full bg-white/10 text-indigo-300 text-xs font-semibold backdrop-blur-md border border-white/10">
+                Gia sư chuyên nghiệp
+              </span>
+              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                isApproved ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+              }`}>
+                {isApproved ? '● Hồ sơ đã duyệt' : '● Chờ thẩm định KYC'}
               </span>
             </div>
-
-            <div className="pt-1">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-3xl font-extrabold text-[#696cff] font-mono">
-                  {Number(profileInfo?.walletBalance || 0).toLocaleString('vi-VN')}
-                </span>
-                <span className="text-xs font-bold text-[#697a8d]">VNĐ</span>
-              </div>
-              <p className="text-[11px] text-[#a1acb8] mt-1">
-                Thu nhập từ các buổi dạy đã được phụ huynh nghiệm thu phê duyệt.
-              </p>
-            </div>
-
-            <button
-              onClick={() => {
-                setWithdrawAmount(Number(profileInfo?.walletBalance || 0) > 0 ? Number(profileInfo?.walletBalance || 0) : '');
-                setWithdrawModalOpen(true);
-              }}
-              className="w-full py-2.5 bg-gradient-to-r from-[#696cff] to-[#5f61e6] hover:opacity-95 text-white font-bold text-xs rounded-lg shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2"
-            >
-              <ArrowDownRight size={15} /> 💸 Rút Tiền Về Ngân Hàng
-            </button>
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+              Xin chào, {profileInfo?.fullName || 'Gia sư'} 👋
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
+              Chào mừng bạn quay lại hệ thống. Bạn đang đảm nhiệm <strong className="text-white font-bold">{activeTeachingCount} lớp học</strong> và có <strong className="text-white font-bold">{pendingDepositCount + trialClassesCount} việc cần xử lý</strong>.
+            </p>
           </div>
 
-          {/* Karma Score Card */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 flex justify-between items-center relative overflow-hidden">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[#a1acb8] text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5">
-                  <Award size={14} className="text-[#71dd37]" /> Điểm Uy Tín (Karma)
-                </span>
-                <Link to="/tutor/reviews" className="px-2 py-0.5 bg-[#e8fadf] text-[#71dd37] hover:bg-[#71dd37] hover:text-white rounded text-[10px] font-bold uppercase transition-colors shrink-0">
-                  Xem Đánh Giá
-                </Link>
-              </div>
-              <div className="flex items-end gap-2 mt-2">
-                <h2 className="text-4xl font-extrabold text-[#71dd37]">{profileInfo?.karmaScore || 0}</h2>
-                <span className="text-[#a1acb8] font-bold mb-1 text-sm">/ 100</span>
-              </div>
-            </div>
+          <div className="flex items-center gap-2.5 relative z-10 shrink-0">
+            <Link
+              to="/tutor/profile"
+              className="px-4 py-2.5 bg-white/10 hover:bg-white/15 text-white rounded-xl text-xs font-bold border border-white/15 backdrop-blur-sm transition-all flex items-center gap-2"
+            >
+              <UserCheck size={15} />
+              <span>Hồ sơ & KYC</span>
+            </Link>
             <button
               onClick={fetchTutorData}
-              className="p-2.5 bg-[#f5f5f9] hover:bg-gray-200 text-[#697a8d] rounded-lg transition-colors cursor-pointer"
-              title="Làm mới"
+              className="p-2.5 bg-white/10 hover:bg-white/15 text-white rounded-xl text-xs border border-white/15 transition-all cursor-pointer"
+              title="Làm mới dữ liệu"
             >
               <RefreshCw size={16} />
             </button>
           </div>
+        </div>
 
-          {/* Linked Bank Accounts */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
+        {/* 4 STATS KPI CARDS */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Card 1: Lớp đang dạy */}
+          <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Lớp Đang Dạy</span>
+              <div className="text-2xl font-black text-slate-800 mt-1">{activeTeachingCount}</div>
+              <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1 mt-0.5">
+                <CheckCircle2 size={12} /> Hợp đồng chính thức
+              </span>
+            </div>
+            <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+              <BookOpen size={22} />
+            </div>
+          </div>
+
+          {/* Card 2: Chờ cọc & Dạy thử */}
+          <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Chờ Cọc / Dạy Thử</span>
+              <div className="text-2xl font-black text-amber-500 mt-1">{pendingDepositCount + trialClassesCount}</div>
+              <span className="text-[11px] text-amber-600 font-semibold flex items-center gap-1 mt-0.5">
+                <Sparkles size={12} /> Cần theo dõi tiến độ
+              </span>
+            </div>
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+              <Clock size={22} />
+            </div>
+          </div>
+
+          {/* Card 3: Điểm Karma Uy Tín */}
+          <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Điểm Uy Tín (Karma)</span>
+              <div className="text-2xl font-black text-emerald-600 mt-1 flex items-baseline gap-1">
+                {karmaScore} <span className="text-xs text-slate-400 font-normal">/ 100</span>
+              </div>
+              <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1 mt-0.5">
+                <Award size={12} /> Hạng tiêu chuẩn cao
+              </span>
+            </div>
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+              <Award size={22} />
+            </div>
+          </div>
+
+          {/* Card 4: Ví Thù Lao & Rút tiền */}
+          <div className="p-5 bg-gradient-to-br from-indigo-50 via-white to-purple-50 rounded-2xl border border-indigo-100 shadow-xs flex flex-col justify-between">
             <div className="flex justify-between items-start">
               <div>
-                <h3 className="text-base font-bold text-[#566a7f]">Tài khoản Ngân hàng (Ví)</h3>
-                <p className="text-xs text-[#a1acb8] mt-0.5">
-                  Nhận tiền lương giảng dạy và hoàn tiền cọc sau quá trình dạy.
-                </p>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700/70 block">Ví Thù Lao Khả Dụng</span>
+                <div className="text-xl font-black text-indigo-700 font-mono mt-1">
+                  {walletBalance.toLocaleString('vi-VN')} đ
+                </div>
               </div>
-              <Link to="/tutor/transactions" className="px-2.5 py-1 bg-[#e7e7ff] text-[#696cff] hover:bg-[#696cff] hover:text-white rounded text-[10px] font-bold uppercase transition-colors shrink-0">
-                Lịch sử GD
+              <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold shadow-xs">
+                <Wallet size={18} />
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                setWithdrawAmount(walletBalance > 0 ? walletBalance : '');
+                setWithdrawModalOpen(true);
+              }}
+              className="mt-3 w-full py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <ArrowDownRight size={14} /> Rút tiền nhanh
+            </button>
+          </div>
+        </div>
+
+        {/* SECTION 1: VIỆC CẦN XỬ LÝ NGAY (ACTION CENTER) */}
+        {(pendingDepositCount > 0 || trialClassesCount > 0 || !isApproved) && (
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <AlertCircle size={14} className="text-amber-500" /> Việc cần xử lý ngay ({pendingDepositCount + trialClassesCount + (!isApproved ? 1 : 0)})
+            </h3>
+
+            {/* Thông báo nộp cọc */}
+            {classes.filter((c) => c.status === 'DEPOSIT').map((c) => (
+              <div
+                key={c.id}
+                className="p-4 bg-gradient-to-r from-amber-50 via-white to-amber-50/30 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                    <Sparkles size={18} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-amber-900">
+                      Lớp {c.tutorRequest?.subject || 'Môn học'} (Lớp {c.tutorRequest?.grade}) - Phụ huynh đã duyệt và chọn bạn dạy thử!
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Học sinh: <strong className="text-slate-700">{c.student?.fullName || 'Chưa rõ'}</strong> | Cần nộp cọc cam kết để mở khóa SĐT & Địa chỉ phụ huynh.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to={`/tutor/classes/${c.id}`}
+                  className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs transition-colors shrink-0 text-center"
+                >
+                  Nộp cọc nhận lớp &rarr;
+                </Link>
+              </div>
+            ))}
+
+            {/* Thông báo chưa duyệt hồ sơ */}
+            {!isApproved && (
+              <div className="p-4 bg-gradient-to-r from-rose-50 via-white to-rose-50/30 border border-rose-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-rose-500 text-white flex items-center justify-center shrink-0">
+                    <AlertTriangle size={18} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-rose-900">
+                      Hồ sơ của bạn chưa hoàn tất thẩm định KYC
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Vui lòng tải đủ ảnh 2 mặt CCCD và đăng ký môn dạy để Admin duyệt hồ sơ trước khi nhận lớp.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/tutor/profile"
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors shrink-0 text-center"
+                >
+                  Hoàn thiện hồ sơ &rarr;
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SECTION 2: LỚP HỌC ĐANG ĐẢM NHIỆM */}
+        <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-4">
+          <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="text-base font-bold text-slate-800">Lớp học đang phụ trách</h3>
+              <p className="text-xs text-slate-400">Danh sách các lớp đang trong tiến trình nộp cọc, dạy thử và giảng dạy chính thức</p>
+            </div>
+            <Link
+              to="/tutor/jobs"
+              className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
+            >
+              Tìm thêm lớp trên Sàn &rarr;
+            </Link>
+          </div>
+
+          {loading ? (
+            <div className="text-center py-10 text-slate-400 text-xs">Đang tải danh sách lớp học...</div>
+          ) : classes.length === 0 ? (
+            <div className="text-center py-12 text-slate-400 text-xs italic border border-dashed border-slate-200 rounded-2xl space-y-2">
+              <BookOpen size={32} className="mx-auto text-slate-300 opacity-60" />
+              <p>Hiện bạn chưa nhận lớp nào. Hãy vào Sàn nhận lớp để khám phá các yêu cầu mới!</p>
+              <Link
+                to="/tutor/jobs"
+                className="inline-block mt-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors"
+              >
+                Vào Sàn Nhận Lớp
               </Link>
             </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {classes.map((cls) => {
+                const isDeposit = cls.status === 'DEPOSIT';
+                const isTrial = cls.status === 'TRIAL';
+                const isTeaching = cls.status === 'TEACHING';
 
-            <div className="space-y-2.5">
-              {bankAccounts.length === 0 ? (
-                <div className="text-center py-4 text-[#a1acb8] text-xs italic">
-                  Chưa liên kết tài khoản ngân hàng nào.
+                return (
+                  <div
+                    key={cls.id}
+                    className="p-5 bg-slate-50/80 hover:bg-slate-50 border border-slate-200/80 rounded-2xl flex flex-col justify-between space-y-3 transition-all hover:border-indigo-200"
+                  >
+                    <div className="flex justify-between items-start gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-sm font-bold text-slate-800">
+                            {cls.tutorRequest?.subject || 'Môn học'} - Lớp {cls.tutorRequest?.grade || cls.student?.grade}
+                          </h4>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            isDeposit 
+                              ? 'bg-amber-100 text-amber-800' 
+                              : isTrial 
+                              ? 'bg-indigo-100 text-indigo-800' 
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}>
+                            {isDeposit ? 'Chờ nộp cọc' : isTrial ? 'Đang dạy thử' : 'Đang giảng dạy'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Học sinh: <strong className="text-slate-700">{cls.student?.fullName || 'Chưa rõ'}</strong>
+                        </p>
+                      </div>
+
+                      <div className="text-right">
+                        <span className="text-[10px] font-semibold text-slate-400 uppercase block">Thù lao</span>
+                        <div className="text-xs font-bold text-emerald-600 font-mono">
+                          {parseInt(cls.tutorWageRate || cls.hourlyRate || 0).toLocaleString()} đ/b
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-xs">
+                      <span className="text-slate-400 text-[11px]">
+                        Đã dạy: <strong className="text-slate-700">{cls._count?.sessions || 0} buổi</strong>
+                      </span>
+                      <Link
+                        to={`/tutor/classes/${cls.id}`}
+                        className="font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 hover:underline"
+                      >
+                        Chi tiết lớp <ChevronRight size={13} />
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* SECTION 3: LỐI TẮT 4 MODULE NGHIỆP VỤ LỚN */}
+        <div className="space-y-3">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            Truy Cập Nhanh 4 Phân Khu Nghiệp Vụ
+          </h3>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Module 1 */}
+            <Link
+              to="/tutor/profile"
+              className="p-5 bg-white hover:bg-indigo-50/40 border border-slate-200/80 hover:border-indigo-200 rounded-2xl shadow-xs transition-all group flex flex-col justify-between space-y-3"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition-colors flex items-center justify-center font-bold">
+                  <UserCheck size={20} />
                 </div>
-              ) : (
-                bankAccounts.map((acc) => (
-                  <div key={acc.id} className="p-3 bg-[#f9f9fa] border border-gray-100 rounded-lg space-y-1 relative">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-800">1. Hồ sơ năng lực & KYC</h4>
+                  <span className="text-[11px] text-slate-400 block mt-0.5">CCCD, môn dạy, lịch rảnh</span>
+                </div>
+              </div>
+              <span className="text-[11px] font-bold text-indigo-600 group-hover:translate-x-1 transition-transform flex items-center gap-1">
+                Xem hồ sơ &rarr;
+              </span>
+            </Link>
+
+            {/* Module 2 */}
+            <Link
+              to="/tutor/jobs"
+              className="p-5 bg-white hover:bg-indigo-50/40 border border-slate-200/80 hover:border-indigo-200 rounded-2xl shadow-xs transition-all group flex flex-col justify-between space-y-3"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 group-hover:bg-amber-600 group-hover:text-white transition-colors flex items-center justify-center font-bold">
+                  <BookOpen size={20} />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-800">2. Nhận lớp & Dạy thử</h4>
+                  <span className="text-[11px] text-slate-400 block mt-0.5">Sàn việc, cọc VietQR</span>
+                </div>
+              </div>
+              <span className="text-[11px] font-bold text-amber-600 group-hover:translate-x-1 transition-transform flex items-center gap-1">
+                Vào sàn việc &rarr;
+              </span>
+            </Link>
+
+            {/* Module 3 */}
+            <Link
+              to="/tutor/attendance"
+              className="p-5 bg-white hover:bg-indigo-50/40 border border-slate-200/80 hover:border-indigo-200 rounded-2xl shadow-xs transition-all group flex flex-col justify-between space-y-3"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 group-hover:bg-teal-600 group-hover:text-white transition-colors flex items-center justify-center font-bold">
+                  <Calendar size={20} />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-800">3. Lịch dạy & Điểm danh</h4>
+                  <span className="text-[11px] text-slate-400 block mt-0.5">Nhật ký dạy, báo nghỉ</span>
+                </div>
+              </div>
+              <span className="text-[11px] font-bold text-teal-600 group-hover:translate-x-1 transition-transform flex items-center gap-1">
+                Ghi điểm danh &rarr;
+              </span>
+            </Link>
+
+            {/* Module 4 */}
+            <Link
+              to="/tutor/transactions"
+              className="p-5 bg-white hover:bg-indigo-50/40 border border-slate-200/80 hover:border-indigo-200 rounded-2xl shadow-xs transition-all group flex flex-col justify-between space-y-3"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 group-hover:bg-purple-600 group-hover:text-white transition-colors flex items-center justify-center font-bold">
+                  <Wallet size={20} />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-800">4. Ví cọc & Thu nhập</h4>
+                  <span className="text-[11px] text-slate-400 block mt-0.5">Đối soát hoàn cọc, rút tiền</span>
+                </div>
+              </div>
+              <span className="text-[11px] font-bold text-purple-600 group-hover:translate-x-1 transition-transform flex items-center gap-1">
+                Xem tài chính &rarr;
+              </span>
+            </Link>
+          </div>
+        </div>
+
+        {/* SECTION 4: QUẢN LÝ TÀI KHOẢN NGÂN HÀNG NHẬN LƯƠNG & HOÀN CỌC */}
+        <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-4">
+          <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="text-base font-bold text-slate-800">Tài khoản ngân hàng nhận tiền</h3>
+              <p className="text-xs text-slate-400">Dùng để giải ngân thù lao giảng dạy và nhận tiền hoàn cọc từ trung tâm</p>
+            </div>
+            {bankAccounts.length < 3 && (
+              <button
+                onClick={() => setShowAddBank(!showAddBank)}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-semibold text-slate-700 transition-colors cursor-pointer flex items-center gap-1.5"
+              >
+                <Plus size={14} />
+                <span>{showAddBank ? 'Đóng' : 'Thêm tài khoản'}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Form thêm tài khoản */}
+          {showAddBank && (
+            <form onSubmit={handleAddBank} className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-3">
+              <span className="text-xs font-bold text-slate-800 block">Liên kết tài khoản ngân hàng mới</span>
+              {bankError && <div className="text-xs text-rose-600 font-semibold">{bankError}</div>}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input
+                  type="text"
+                  placeholder="Tên ngân hàng (Vietcombank, MB...)"
+                  value={newBank.bankName}
+                  onChange={(e) => setNewBank((prev) => ({ ...prev, bankName: e.target.value }))}
+                  className="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
+                />
+                <input
+                  type="text"
+                  placeholder="Số tài khoản"
+                  value={newBank.accountNumber}
+                  onChange={(e) => setNewBank((prev) => ({ ...prev, accountNumber: e.target.value }))}
+                  className="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
+                />
+                <input
+                  type="text"
+                  placeholder="Tên chủ tài khoản"
+                  value={newBank.accountHolder}
+                  onChange={(e) => setNewBank((prev) => ({ ...prev, accountHolder: e.target.value }))}
+                  className="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs uppercase font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowAddBank(false)}
+                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold rounded-xl cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer"
+                >
+                  Lưu Tài Khoản
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Danh sách thẻ ngân hàng */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {bankAccounts.length === 0 ? (
+              <div className="col-span-3 text-center py-6 text-slate-400 text-xs italic border border-dashed border-slate-200 rounded-2xl">
+                Chưa liên kết tài khoản ngân hàng nào. Hãy bấm "Thêm tài khoản" ở trên.
+              </div>
+            ) : (
+              bankAccounts.map((acc) => (
+                <div
+                  key={acc.id}
+                  className="p-4 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl shadow-xs relative overflow-hidden flex flex-col justify-between h-36"
+                >
+                  <div className="flex justify-between items-start">
+                    <span className="text-xs font-bold text-indigo-200 tracking-wider uppercase">{acc.bankName}</span>
                     <button
                       onClick={() => handleDeleteBank(acc.id)}
-                      className="absolute top-3 right-3 text-xs text-[#ff3e1d] hover:text-[#d63317] font-semibold cursor-pointer"
+                      className="text-white/40 hover:text-rose-400 text-xs cursor-pointer transition-colors"
+                      title="Xóa tài khoản"
                     >
-                      Xoá
+                      <Trash2 size={14} />
                     </button>
-                    <div className="text-xs font-bold text-[#566a7f]">{acc.bankName}</div>
-                    <div className="text-xs font-mono text-[#696cff]">{acc.accountNumber}</div>
-                    <div className="text-[10px] uppercase font-semibold text-[#a1acb8]">{acc.accountHolder}</div>
+                  </div>
+
+                  <div className="font-mono text-base font-bold tracking-widest text-white">
+                    {acc.accountNumber}
+                  </div>
+
+                  <div className="flex justify-between items-end text-[10px] uppercase font-semibold text-slate-300">
+                    <span>{acc.accountHolder}</span>
                     {acc.isDefault && (
-                      <span className="inline-block mt-1 px-1.5 py-0.5 bg-[#e8fadf] text-[#71dd37] font-bold text-[10px] rounded">
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
                         Mặc định
                       </span>
                     )}
                   </div>
-                ))
-              )}
-            </div>
-
-            {bankAccounts.length < 3 && (
-              <form onSubmit={handleAddBank} className="pt-3 border-t border-gray-100 space-y-2.5">
-                <span className="text-xs font-bold text-[#566a7f] block">Liên kết tài khoản mới</span>
-
-                {bankError && (
-                  <div className="text-xs text-[#ff3e1d] bg-[#ffe0db] p-2 rounded-lg">{bankError}</div>
-                )}
-
-                <div>
-                  <input
-                    type="text"
-                    placeholder="Tên Ngân hàng (Vietcombank...)"
-                    value={newBank.bankName}
-                    onChange={(e) => setNewBank((prev) => ({ ...prev, bankName: e.target.value }))}
-                    className="w-full px-3 py-2 bg-[#f5f5f9] border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                  />
                 </div>
-
-                <div>
-                  <input
-                    type="text"
-                    placeholder="Số tài khoản"
-                    value={newBank.accountNumber}
-                    onChange={(e) => setNewBank((prev) => ({ ...prev, accountNumber: e.target.value }))}
-                    className="w-full px-3 py-2 bg-[#f5f5f9] border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] font-mono"
-                  />
-                </div>
-
-                <div>
-                  <input
-                    type="text"
-                    placeholder="Tên chủ tài khoản"
-                    value={newBank.accountHolder}
-                    onChange={(e) => setNewBank((prev) => ({ ...prev, accountHolder: e.target.value }))}
-                    className="w-full px-3 py-2 bg-[#f5f5f9] border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] uppercase"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full py-2 bg-[#696cff] hover:bg-[#5f61e6] text-white font-bold text-xs rounded-lg cursor-pointer transition-all shadow-sm"
-                >
-                  Liên kết tài khoản
-                </button>
-              </form>
+              ))
             )}
           </div>
         </div>
+
       </div>
 
       {/* MODAL: YÊU CẦU RÚT TIỀN THÙ LAO */}
       {withdrawModalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#233446]/50 flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm font-sans animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-md w-full text-left shadow-2xl relative overflow-hidden border border-gray-100">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl relative overflow-hidden border border-slate-100">
             {/* Modal Header */}
-            <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-[#f8f9ff] to-white">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#e7e7ff] text-[#696cff] flex items-center justify-center">
-                  <Wallet size={18} />
+            <div className="p-6 border-b border-slate-100 bg-gradient-to-r from-indigo-50/50 via-white to-purple-50/30 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+                  <Wallet size={20} />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-[#566a7f]">Yêu Cầu Rút Tiền Thù Lao</h3>
-                  <p className="text-xs text-[#a1acb8]">Chuyển tiền từ ví gia sư về tài khoản ngân hàng</p>
+                  <h3 className="text-base font-bold text-slate-800">Yêu Cầu Rút Tiền Thù Lao</h3>
+                  <p className="text-xs text-slate-400">Rút số dư về tài khoản ngân hàng liên kết</p>
                 </div>
               </div>
               <button
                 onClick={() => setWithdrawModalOpen(false)}
-                className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -745,17 +615,17 @@ export default function TutorPortal() {
             {/* Modal Body */}
             <form onSubmit={handleWithdrawSubmit} className="p-6 space-y-4">
               {/* Thẻ số dư ví */}
-              <div className="p-4 bg-[#f9f9fa] border border-gray-200/80 rounded-xl flex items-center justify-between">
+              <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] font-bold uppercase text-[#a1acb8] block">Số dư khả dụng trong ví</span>
-                  <div className="text-xl font-extrabold text-[#696cff] font-mono mt-0.5">
-                    {Number(profileInfo?.walletBalance || 0).toLocaleString('vi-VN')} đ
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Số dư khả dụng</span>
+                  <div className="text-xl font-black text-indigo-700 font-mono mt-0.5">
+                    {walletBalance.toLocaleString('vi-VN')} đ
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setWithdrawAmount(Number(profileInfo?.walletBalance || 0))}
-                  className="px-2.5 py-1 text-xs font-bold text-[#696cff] bg-[#e7e7ff] hover:bg-[#696cff] hover:text-white rounded-lg transition-colors cursor-pointer"
+                  onClick={() => setWithdrawAmount(walletBalance)}
+                  className="px-3 py-1.5 text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-600 hover:text-white rounded-xl transition-colors cursor-pointer"
                 >
                   Rút tất cả
                 </button>
@@ -763,28 +633,28 @@ export default function TutorPortal() {
 
               {/* Nhập số tiền rút */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-[#566a7f]">
-                  Số tiền muốn rút (VNĐ) <span className="text-[#ff3e1d]">*</span>
+                <label className="block text-xs font-bold text-slate-700">
+                  Số tiền muốn rút (VNĐ) <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="number"
                   required
                   min={50000}
-                  max={Number(profileInfo?.walletBalance || 0)}
+                  max={walletBalance}
                   step={10000}
                   placeholder="Ví dụ: 300000"
                   value={withdrawAmount}
                   onChange={(e) => setWithdrawAmount(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#d9dee3] rounded-xl text-sm font-bold font-mono text-[#566a7f] focus:outline-none focus:border-[#696cff]"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
                 />
                 <div className="flex gap-2 pt-1">
                   {[100000, 200000, 500000, 1000000].map((quickAmt) => (
                     <button
                       key={quickAmt}
                       type="button"
-                      disabled={quickAmt > Number(profileInfo?.walletBalance || 0)}
+                      disabled={quickAmt > walletBalance}
                       onClick={() => setWithdrawAmount(quickAmt)}
-                      className="px-2 py-1 text-[11px] font-bold rounded-lg bg-gray-100 hover:bg-gray-200 text-[#566a7f] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                      className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                     >
                       {(quickAmt / 1000).toLocaleString()}k
                     </button>
@@ -794,19 +664,19 @@ export default function TutorPortal() {
 
               {/* Chọn tài khoản ngân hàng */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-[#566a7f]">
-                  Tài khoản ngân hàng nhận tiền <span className="text-[#ff3e1d]">*</span>
+                <label className="block text-xs font-bold text-slate-700">
+                  Tài khoản nhận tiền <span className="text-rose-500">*</span>
                 </label>
                 {bankAccounts.length === 0 ? (
-                  <div className="p-3 bg-[#ffe0db] text-[#ff3e1d] text-xs rounded-xl flex items-center gap-2">
+                  <div className="p-3 bg-rose-50 text-rose-700 text-xs rounded-xl flex items-center gap-2">
                     <AlertCircle size={15} />
-                    <span>Bạn chưa liên kết tài khoản ngân hàng nào. Vui lòng thêm tài khoản trước khi rút.</span>
+                    <span>Bạn chưa liên kết tài khoản ngân hàng. Hãy thêm thẻ trước khi rút.</span>
                   </div>
                 ) : (
                   <select
                     value={selectedBankId}
                     onChange={(e) => setSelectedBankId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-[#d9dee3] rounded-xl text-xs font-semibold text-[#566a7f] focus:outline-none focus:border-[#696cff]"
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
                   >
                     {bankAccounts.map((b) => (
                       <option key={b.id} value={b.id}>
@@ -817,11 +687,11 @@ export default function TutorPortal() {
                 )}
               </div>
 
-              <div className="p-3 bg-[#e8fadf]/60 border border-[#71dd37]/30 rounded-xl text-[11px] text-[#566a7f] space-y-1">
-                <div className="font-bold text-[#71dd37] flex items-center gap-1.5">
-                  <CheckCircle2 size={13} /> Cam kết tự động chuyển khoản
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl text-[11px] text-emerald-800 space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <CheckCircle2 size={13} /> Chuyển khoản ngân hàng 24/7
                 </div>
-                <p>Thù lao được trừ trực tiếp từ số dư ví và trung tâm giải ngân tới tài khoản chỉ trong 5-15 phút.</p>
+                <p>Thù lao được trừ ngay vào số dư ví và trung tâm giải ngân tự động trong vòng 5-15 phút.</p>
               </div>
 
               {/* Submit Buttons */}
@@ -829,14 +699,14 @@ export default function TutorPortal() {
                 <button
                   type="button"
                   onClick={() => setWithdrawModalOpen(false)}
-                  className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-[#566a7f] text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  disabled={withdrawLoading || bankAccounts.length === 0 || Number(profileInfo?.walletBalance || 0) < 50000}
-                  className="px-5 py-2.5 bg-gradient-to-r from-[#696cff] to-[#5f61e6] hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                  disabled={withdrawLoading || bankAccounts.length === 0 || walletBalance < 50000}
+                  className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
                 >
                   {withdrawLoading ? 'Đang xử lý...' : 'Xác Nhận Rút Tiền'}
                 </button>

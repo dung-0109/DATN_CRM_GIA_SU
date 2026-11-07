@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import Login from './portals/auth/Login';
 import Register from './portals/auth/Register';
@@ -8,6 +8,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import PortalSelector from './portals/shared/PortalSelector';
 import ClientPortal from './portals/client/ClientPortal';
 import TutorPortal from './portals/tutor/TutorPortal';
+import TutorProfile from './portals/tutor/TutorProfile';
 import LandingPage from './pages/LandingPage';
 import RequestTutor from './portals/client/RequestTutor';
 import MyChildren from './portals/client/MyChildren';
@@ -18,6 +19,7 @@ import ParentAttendance from './portals/client/ParentAttendance';
 import AcademicDisputes from './portals/admin-crm/AcademicDisputes';
 import LeavesManager from './portals/shared/LeavesManager';
 import AdminCRM from './portals/admin-crm/AdminCRM';
+import AdminPortalWrapper from './portals/admin-crm/AdminPortalWrapper';
 import MyRequests from './portals/client/MyRequests';
 import TutorTransactions from './portals/tutor/TutorTransactions';
 import TutorReviews from './portals/tutor/TutorReviews';
@@ -28,11 +30,18 @@ function App() {
     <Router>
       <Toaster position="top-right" />
       <Routes>
-        {/* Public routes */}
+        {/* 1. Trang giới thiệu Landing Page tại Root (/) */}
         <Route path="/" element={<LandingPage />} />
+        <Route path="/landing" element={<LandingPage />} />
+
+        {/* 2. Đăng nhập & Đăng ký chung cho Phụ Huynh & Gia Sư */}
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
+
+        {/* 3. Cổng Đăng nhập & Quản trị riêng biệt của Admin tại /admin */}
+        <Route path="/admin" element={<AdminPortalWrapper />} />
+        <Route path="/admin-crm" element={<AdminPortalWrapper />} />
 
         {/* Protected routes requiring login but no active profile (Profile selector itself) */}
         <Route path="/profile-select" element={
@@ -47,22 +56,6 @@ function App() {
             <PortalSelector />
           </ProtectedRoute>
         } />
-        <Route path="/admin-crm" element={
-          <ProtectedRoute allowedRoles={['ADMIN', 'SALES', 'ACADEMIC', 'ACCOUNTANT']}>
-            <AdminCRM />
-          </ProtectedRoute>
-        }>
-          <Route path="matching" element={
-            <ProtectedRoute allowedRoles={['ADMIN', 'SALES']}>
-              <SalesMatching />
-            </ProtectedRoute>
-          } />
-          <Route path="disputes" element={
-            <ProtectedRoute allowedRoles={['ADMIN', 'ACADEMIC']}>
-              <AcademicDisputes />
-            </ProtectedRoute>
-          } />
-        </Route>
         <Route path="/client" element={
           <ProtectedRoute allowedRoles={['PARENT', 'STUDENT']}>
             <ClientPortal />
@@ -96,6 +89,11 @@ function App() {
         <Route path="/tutor" element={
           <ProtectedRoute allowedRoles={['TUTOR']}>
             <TutorPortal />
+          </ProtectedRoute>
+        } />
+        <Route path="/tutor/profile" element={
+          <ProtectedRoute allowedRoles={['TUTOR']}>
+            <TutorProfile />
           </ProtectedRoute>
         } />
         <Route path="/tutor/jobs" element={

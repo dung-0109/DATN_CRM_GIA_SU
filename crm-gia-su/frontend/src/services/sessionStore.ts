@@ -34,7 +34,7 @@ export const roleToPortal = (role?: string): PortalContext => {
 export const resolvePortal = (pathname: string): PortalContext => {
   if (pathname.startsWith('/client')) return 'PARENT';
   if (pathname.startsWith('/tutor')) return 'TUTOR';
-  if (pathname.startsWith('/admin-crm')) return 'STAFF';
+  if (pathname.startsWith('/admin-crm') || pathname.startsWith('/admin')) return 'STAFF';
   // Trang trung tính (/ , /login, /profile-select, /portals...): dùng phiên đăng nhập gần nhất
   const hint = localStorage.getItem(HINT_KEY) as PortalContext | null;
   if (hint && getSession(hint)) return hint;
@@ -114,5 +114,11 @@ export const migrateLegacySession = () => {
   } catch {
     /* dữ liệu lỗi -> bỏ qua */
   }
+  LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
+};
+
+export const clearAllSessions = () => {
+  localStorage.removeItem(STORE_KEY);
+  localStorage.removeItem(HINT_KEY);
   LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
 };
