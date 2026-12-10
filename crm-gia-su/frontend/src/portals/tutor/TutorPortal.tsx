@@ -13,6 +13,9 @@ export default function TutorPortal() {
   const [classes, setClasses] = useState<any[]>([]);
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [profileInfo, setProfileInfo] = useState<any>(null);
+  const [pendingStudentLeaves, setPendingStudentLeaves] = useState<any[]>([]);
+  const [pendingRefundConfirm, setPendingRefundConfirm] = useState<any[]>([]);
+  const [heldDepositTotal, setHeldDepositTotal] = useState<number>(0);
   const [loading, setLoading] = useState(true);
 
   // Bank Form State
@@ -20,28 +23,36 @@ export default function TutorPortal() {
   const [bankError, setBankError] = useState('');
   const [showAddBank, setShowAddBank] = useState(false);
 
-  // Tutor Withdrawal Modal State
-  const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
-  const [withdrawAmount, setWithdrawAmount] = useState<number | string>('');
-  const [selectedBankId, setSelectedBankId] = useState<string>('');
-  const [withdrawLoading, setWithdrawLoading] = useState(false);
-
   const fetchTutorData = async () => {
     setLoading(true);
     try {
-      const [clsRes, bankRes, profRes] = await Promise.all([
+      const [clsRes, bankRes, profRes, leavesRes, depRes, slipRes] = await Promise.allSettled([
         api.get('/api/v1/crm/tutor/classes'),
         api.get('/api/v1/crm/tutor/bank-accounts'),
         api.get('/api/v1/crm/tutor/profile'),
+        api.get('/api/v1/leaves'),
+        api.get('/api/v1/finance/tutor-deposits'),
+        api.get('/api/v1/finance/refund-slips/my'),
       ]);
 
-      setClasses(clsRes.data || []);
-      setBankAccounts(bankRes.data || []);
-      if (bankRes.data?.length > 0 && !selectedBankId) {
-        const defaultBank = bankRes.data.find((b: any) => b.isDefault) || bankRes.data[0];
-        setSelectedBankId(defaultBank.id);
+      setClasses(clsRes.status === 'fulfilled' ? clsRes.value.data || [] : []);
+      const banks = bankRes.status === 'fulfilled' ? bankRes.value.data || [] : [];
+      setBankAccounts(banks);
+      setProfileInfo(profRes.status === 'fulfilled' ? profRes.value.data : null);
+
+      if (leavesRes.status === 'fulfilled' && leavesRes.value.data) {
+        const sLeaves = leavesRes.value.data.studentLeaves || [];
+        setPendingStudentLeaves(sLeaves.filter((l: any) => l.status === 'PENDING'));
       }
-      setProfileInfo(profRes.data);
+      if (depRes.status === 'fulfilled' && Array.isArray(depRes.value.data)) {
+        const held = depRes.value.data
+          .filter((d: any) => d.status === 'HELD')
+          .reduce((sum: number, d: any) => sum + Number(d.amount || 0), 0);
+        setHeldDepositTotal(held);
+      }
+      if (slipRes.status === 'fulfilled' && Array.isArray(slipRes.value.data)) {
+        setPendingRefundConfirm(slipRes.value.data.filter((s: any) => s.status === 'TRANSFERRED'));
+      }
     } catch (err) {
       console.error('Không thể tải thông tin dashboard gia sư', err);
       toast.error('Lỗi khi tải dữ liệu tổng quan');
@@ -53,39 +64,6 @@ export default function TutorPortal() {
   useEffect(() => {
     fetchTutorData();
   }, []);
-
-  const handleWithdrawSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const amount = Number(withdrawAmount);
-    if (!amount || amount < 50000) {
-      toast.error('Số tiền rút tối thiểu là 50,000 đ');
-      return;
-    }
-    const currentBalance = Number(profileInfo?.walletBalance || 0);
-    if (amount > currentBalance) {
-      toast.error(`Số dư ví (${currentBalance.toLocaleString()} đ) không đủ để rút ${amount.toLocaleString()} đ`);
-      return;
-    }
-    if (bankAccounts.length === 0) {
-      toast.error('Bạn cần liên kết ít nhất 1 tài khoản ngân hàng để nhận tiền');
-      return;
-    }
-    setWithdrawLoading(true);
-    try {
-      const res = await api.post('/api/v1/finance/tutor/withdraw', {
-        amount,
-        bankAccountId: selectedBankId || undefined,
-      });
-      toast.success(res.data.message || 'Yêu cầu rút tiền đã được thực hiện thành công!');
-      setWithdrawModalOpen(false);
-      setWithdrawAmount('');
-      await fetchTutorData();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Rút tiền thất bại');
-    } finally {
-      setWithdrawLoading(false);
-    }
-  };
 
   const handleAddBank = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,15 +100,20 @@ export default function TutorPortal() {
   const activeTeachingCount = classes.filter((c) => c.status === 'TEACHING').length;
   const pendingDepositCount = classes.filter((c) => c.status === 'DEPOSIT').length;
   const trialClassesCount = classes.filter((c) => c.status === 'TRIAL').length;
-  const walletBalance = Number(profileInfo?.walletBalance || 0);
   const karmaScore = profileInfo?.karmaScore || 100;
   const isApproved = profileInfo?.approvalStatus === 'APPROVED' || profileInfo?.status === 'ACTIVE';
+  const actionCount =
+    pendingDepositCount +
+    trialClassesCount +
+    pendingStudentLeaves.length +
+    pendingRefundConfirm.length +
+    (!isApproved ? 1 : 0);
 
   return (
     <PageTemplate
       title="Tổng Quan Giảng Dạy"
       subtitle="Bảng điều hành trung tâm dành cho Gia sư & Giáo viên"
-      badge="Executive Dashboard"
+      badge="Gia Sư"
     >
       <div className="space-y-6 w-full text-left font-sans text-slate-700">
         
@@ -153,7 +136,7 @@ export default function TutorPortal() {
               Xin chào, {profileInfo?.fullName || 'Gia sư'} 👋
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
-              Chào mừng bạn quay lại hệ thống. Bạn đang đảm nhiệm <strong className="text-white font-bold">{activeTeachingCount} lớp học</strong> và có <strong className="text-white font-bold">{pendingDepositCount + trialClassesCount} việc cần xử lý</strong>.
+              Chào mừng bạn quay lại hệ thống. Bạn đang đảm nhiệm <strong className="text-white font-bold">{activeTeachingCount} lớp học</strong> và có <strong className="text-white font-bold">{actionCount} việc cần xử lý</strong>.
             </p>
           </div>
 
@@ -183,7 +166,7 @@ export default function TutorPortal() {
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Lớp Đang Dạy</span>
               <div className="text-2xl font-black text-slate-800 mt-1">{activeTeachingCount}</div>
               <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1 mt-0.5">
-                <CheckCircle2 size={12} /> Hợp đồng chính thức
+                <CheckCircle2 size={12} /> Thanh toán trực tiếp cuối tháng
               </span>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
@@ -221,37 +204,90 @@ export default function TutorPortal() {
             </div>
           </div>
 
-          {/* Card 4: Ví Thù Lao & Rút tiền */}
+          {/* Card 4: Tiền Cọc Đang Giữ Tại Trung Tâm */}
           <div className="p-5 bg-gradient-to-br from-indigo-50 via-white to-purple-50 rounded-2xl border border-indigo-100 shadow-xs flex flex-col justify-between">
             <div className="flex justify-between items-start">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700/70 block">Ví Thù Lao Khả Dụng</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700/70 block">Cọc Đang Giữ Tại TT</span>
                 <div className="text-xl font-black text-indigo-700 font-mono mt-1">
-                  {walletBalance.toLocaleString('vi-VN')} đ
+                  {heldDepositTotal.toLocaleString('vi-VN')} đ
                 </div>
               </div>
               <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold shadow-xs">
-                <Wallet size={18} />
+                <ShieldCheck size={18} />
               </div>
             </div>
-            <button
-              onClick={() => {
-                setWithdrawAmount(walletBalance > 0 ? walletBalance : '');
-                setWithdrawModalOpen(true);
-              }}
-              className="mt-3 w-full py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+            <Link
+              to="/tutor/transactions"
+              className="mt-3 w-full py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5"
             >
-              <ArrowDownRight size={14} /> Rút tiền nhanh
-            </button>
+              <ArrowUpRight size={14} /> Quản lý Cọc & Hoàn cọc
+            </Link>
           </div>
         </div>
 
         {/* SECTION 1: VIỆC CẦN XỬ LÝ NGAY (ACTION CENTER) */}
-        {(pendingDepositCount > 0 || trialClassesCount > 0 || !isApproved) && (
+        {actionCount > 0 && (
           <div className="space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <AlertCircle size={14} className="text-amber-500" /> Việc cần xử lý ngay ({pendingDepositCount + trialClassesCount + (!isApproved ? 1 : 0)})
+              <AlertCircle size={14} className="text-amber-500" /> Việc cần xử lý ngay ({actionCount})
             </h3>
+
+            {/* Thông báo đơn học sinh xin nghỉ chờ gia sư duyệt lịch bù */}
+            {pendingStudentLeaves.map((leave: any) => (
+              <div
+                key={leave.id}
+                className="p-4 bg-gradient-to-r from-sky-50 via-white to-sky-50/30 border border-sky-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
+                    <Calendar size={18} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-sky-900">
+                      Học sinh {leave.student?.fullName || ''} xin báo nghỉ & đề xuất học bù
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Lý do: <em>"{leave.reason}"</em> • Vui lòng kiểm tra và xác nhận lịch dạy bù với phụ huynh.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/tutor/leaves"
+                  className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors shrink-0 text-center"
+                >
+                  Duyệt lịch bù &rarr;
+                </Link>
+              </div>
+            ))}
+
+            {/* Thông báo phiếu hoàn cọc đã chuyển khoản chờ gia sư xác nhận */}
+            {pendingRefundConfirm.map((slip: any) => (
+              <div
+                key={slip.id}
+                className="p-4 bg-gradient-to-r from-emerald-50 via-white to-emerald-50/30 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <CheckCircle2 size={18} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-emerald-900">
+                      Trung tâm đã chuyển khoản hoàn cọc {Number(slip.amount || 0).toLocaleString('vi-VN')} đ
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Mã GD: <strong>{slip.transferRefCode || 'Đã chuyển'}</strong> • Hãy kiểm tra tài khoản ngân hàng và bấm xác nhận đã nhận tiền.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/tutor/transactions"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors shrink-0 text-center"
+                >
+                  Xác nhận nhận tiền &rarr;
+                </Link>
+              </div>
+            ))}
 
             {/* Thông báo nộp cọc */}
             {classes.filter((c) => c.status === 'DEPOSIT').map((c) => (
@@ -588,133 +624,6 @@ export default function TutorPortal() {
         </div>
 
       </div>
-
-      {/* MODAL: YÊU CẦU RÚT TIỀN THÙ LAO */}
-      {withdrawModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl relative overflow-hidden border border-slate-100">
-            {/* Modal Header */}
-            <div className="p-6 border-b border-slate-100 bg-gradient-to-r from-indigo-50/50 via-white to-purple-50/30 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
-                  <Wallet size={20} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-800">Yêu Cầu Rút Tiền Thù Lao</h3>
-                  <p className="text-xs text-slate-400">Rút số dư về tài khoản ngân hàng liên kết</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setWithdrawModalOpen(false)}
-                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <form onSubmit={handleWithdrawSubmit} className="p-6 space-y-4">
-              {/* Thẻ số dư ví */}
-              <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Số dư khả dụng</span>
-                  <div className="text-xl font-black text-indigo-700 font-mono mt-0.5">
-                    {walletBalance.toLocaleString('vi-VN')} đ
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setWithdrawAmount(walletBalance)}
-                  className="px-3 py-1.5 text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-600 hover:text-white rounded-xl transition-colors cursor-pointer"
-                >
-                  Rút tất cả
-                </button>
-              </div>
-
-              {/* Nhập số tiền rút */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Số tiền muốn rút (VNĐ) <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={50000}
-                  max={walletBalance}
-                  step={10000}
-                  placeholder="Ví dụ: 300000"
-                  value={withdrawAmount}
-                  onChange={(e) => setWithdrawAmount(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
-                />
-                <div className="flex gap-2 pt-1">
-                  {[100000, 200000, 500000, 1000000].map((quickAmt) => (
-                    <button
-                      key={quickAmt}
-                      type="button"
-                      disabled={quickAmt > walletBalance}
-                      onClick={() => setWithdrawAmount(quickAmt)}
-                      className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                    >
-                      {(quickAmt / 1000).toLocaleString()}k
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Chọn tài khoản ngân hàng */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Tài khoản nhận tiền <span className="text-rose-500">*</span>
-                </label>
-                {bankAccounts.length === 0 ? (
-                  <div className="p-3 bg-rose-50 text-rose-700 text-xs rounded-xl flex items-center gap-2">
-                    <AlertCircle size={15} />
-                    <span>Bạn chưa liên kết tài khoản ngân hàng. Hãy thêm thẻ trước khi rút.</span>
-                  </div>
-                ) : (
-                  <select
-                    value={selectedBankId}
-                    onChange={(e) => setSelectedBankId(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
-                  >
-                    {bankAccounts.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.bankName} - {b.accountNumber} ({b.accountHolder}) {b.isDefault ? '[Mặc định]' : ''}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl text-[11px] text-emerald-800 space-y-1">
-                <div className="font-bold flex items-center gap-1.5">
-                  <CheckCircle2 size={13} /> Chuyển khoản ngân hàng 24/7
-                </div>
-                <p>Thù lao được trừ ngay vào số dư ví và trung tâm giải ngân tự động trong vòng 5-15 phút.</p>
-              </div>
-
-              {/* Submit Buttons */}
-              <div className="flex items-center justify-end gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setWithdrawModalOpen(false)}
-                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={withdrawLoading || bankAccounts.length === 0 || walletBalance < 50000}
-                  className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
-                >
-                  {withdrawLoading ? 'Đang xử lý...' : 'Xác Nhận Rút Tiền'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </PageTemplate>
   );
 }

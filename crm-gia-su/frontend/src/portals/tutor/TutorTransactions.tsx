@@ -6,6 +6,7 @@ import {
 import api from '../../services/api';
 import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
+import { formatDate, formatDateTime } from '../../utils/date';
 
 export default function TutorTransactions() {
   const [activeTab, setActiveTab] = useState<'deposits' | 'slips' | 'history' | 'reviews'>('deposits');
@@ -49,7 +50,7 @@ export default function TutorTransactions() {
 
   const handleConfirmReceived = async (slipId: string) => {
     try {
-      const res = await api.post(`/api/v1/finance/refund-slips/${slipId}/tutor-confirm`);
+      const res = await api.post(`/api/v1/finance/refund-slips/${slipId}/confirm-received`);
       toast.success(res.data?.message || 'Đã xác nhận nhận tiền hoàn cọc thành công!');
       fetchData();
     } catch (err: any) {
@@ -65,8 +66,8 @@ export default function TutorTransactions() {
     }
     setSubmittingDispute(true);
     try {
-      const res = await api.post(`/api/v1/finance/refund-slips/${disputeModal.slipId}/tutor-dispute`, {
-        disputeReason: disputeReason.trim(),
+      const res = await api.post(`/api/v1/finance/refund-slips/${disputeModal.slipId}/report-dispute`, {
+        reason: disputeReason.trim(),
       });
       toast.success(res.data?.message || 'Đã gửi báo cáo chưa nhận tiền tới Ban quản trị!');
       setDisputeModal({ isOpen: false, slipId: null });
@@ -151,7 +152,7 @@ export default function TutorTransactions() {
     <PageTemplate
       title="Quản lý Tiền cọc & Hoàn cọc"
       subtitle="Theo dõi ký quỹ cọc nhận lớp, kiểm tra phiếu hoàn cọc và xác nhận nhận tiền hoàn tất"
-      badge="Ví & Tiền cọc"
+      badge="Gia Sư"
     >
       <div className="space-y-6">
         {/* Navigation Tabs */}
@@ -311,7 +312,7 @@ export default function TutorTransactions() {
                       <tr key={slip.id} className="hover:bg-gray-50/50 transition-colors">
                         <td className="px-6 py-4">
                           <div className="font-mono font-bold text-[#696cff]">#{slip.id.substring(0, 8).toUpperCase()}</div>
-                          <div className="text-[#a1acb8] mt-1">{new Date(slip.createdAt).toLocaleDateString('vi-VN')}</div>
+                          <div className="text-[#a1acb8] mt-1">{formatDate(slip.createdAt)}</div>
                         </td>
                         <td className="px-6 py-4">
                           <div className="font-semibold text-[#566a7f]">{slip.tutorRequest?.subject || 'Lớp gia sư'}</div>
@@ -334,7 +335,7 @@ export default function TutorTransactions() {
                               <div className="text-[#566a7f] font-mono">Mã GD: <strong>{slip.transferRefCode}</strong></div>
                               {slip.transferredAt && (
                                 <div className="text-[10px] text-[#a1acb8] mt-0.5">
-                                  {new Date(slip.transferredAt).toLocaleString('vi-VN')}
+                                  {formatDateTime(slip.transferredAt)}
                                 </div>
                               )}
                               {slip.receiptUrl && (
@@ -433,7 +434,7 @@ export default function TutorTransactions() {
                       return (
                         <tr key={txn.id} className="hover:bg-gray-50/50 transition-colors">
                           <td className="px-6 py-4">
-                            <div className="font-semibold text-[#566a7f]">{new Date(txn.createdAt).toLocaleDateString('vi-VN')}</div>
+                            <div className="font-semibold text-[#566a7f]">{formatDate(txn.createdAt)}</div>
                             <div className="text-[11px] text-[#a1acb8]">{new Date(txn.createdAt).toLocaleTimeString('vi-VN')}</div>
                           </td>
                           <td className="px-6 py-4">
@@ -522,7 +523,7 @@ export default function TutorTransactions() {
                     </div>
 
                     <div className="text-[10px] text-slate-400 text-right">
-                      {rev.createdAt ? new Date(rev.createdAt).toLocaleDateString('vi-VN') : 'Gần đây'}
+                      {rev.createdAt ? formatDate(rev.createdAt) : 'Gần đây'}
                     </div>
                   </div>
                 ))}

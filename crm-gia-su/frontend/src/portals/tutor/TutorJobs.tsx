@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
+import { formatDate } from '../../utils/date';
 
 export default function TutorJobs() {
   const [activeTab, setActiveTab] = useState<'assigned' | 'public'>('assigned');
@@ -312,7 +313,7 @@ export default function TutorJobs() {
                         </div>
                       ) : (
                         <span className="px-3 py-1 text-xs font-bold text-[#71dd37] bg-[#e8fadf] rounded-lg">
-                          Đã thanh toán cọc ngày {req.depositPaidAt ? new Date(req.depositPaidAt).toLocaleDateString('vi-VN') : 'vừa xong'}
+                          Đã thanh toán cọc ngày {req.depositPaidAt ? formatDate(req.depositPaidAt) : 'vừa xong'}
                         </span>
                       )}
                     </div>

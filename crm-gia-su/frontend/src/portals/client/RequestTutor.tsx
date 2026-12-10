@@ -1,12 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
-import { 
-  BookOpen, User, Clock, Send, ArrowLeft, Loader, 
-  MapPin, Check, X, Home, Laptop, Info, CalendarCheck, Handshake,
-  Sparkles, ShieldCheck, Award, PhoneCall, Calendar
+import {
+  BookOpen,
+  User,
+  Clock,
+  Send,
+  ArrowLeft,
+  Loader,
+  MapPin,
+  Check,
+  X,
+  Home,
+  Laptop,
+  Info,
+  CalendarCheck,
+  Handshake,
+  Sparkles,
+  ShieldCheck,
+  PhoneCall,
 } from 'lucide-react';
 import PageTemplate from '../../components/PageTemplate';
+import toast from 'react-hot-toast';
 
 interface Student {
   id: string;
@@ -15,6 +30,7 @@ interface Student {
   grade?: string;
   school?: string;
   subjectsNeeded?: string;
+  targetGoal?: string;
   learningStyle?: string;
   personalityTraits?: string;
   notes?: string;
@@ -31,12 +47,16 @@ const DAYS = [
 ];
 
 const SHIFTS = [
-  { key: 'SANG', label: 'Sáng', time: '08:00 - 11:30', icon: '🌅' },
-  { key: 'CHIEU', label: 'Chiều', time: '14:00 - 17:30', icon: '☀️' },
-  { key: 'TOI', label: 'Tối', time: '18:30 - 21:30', icon: '🌙' },
+  { key: 'SANG', label: 'Sáng', time: '07:00 - 11:30', icon: '🌅' },
+  { key: 'TRUA', label: 'Trưa', time: '11:30 - 14:00', icon: '☀️' },
+  { key: 'CHIEU', label: 'Chiều', time: '14:00 - 17:00', icon: '🌤️' },
+  { key: 'CHIEU_TOI', label: 'Chiều tối', time: '17:00 - 19:00', icon: '🌆' },
+  { key: 'TOI', label: 'Tối', time: '19:00 - 22:00', icon: '🌙' },
 ];
 
+const SUBJECT_PRESETS = ['Toán', 'Tiếng Việt / Ngữ Văn', 'Tiếng Anh', 'Vật Lý', 'Hóa Học', 'Sinh Học', 'Tin Học'];
 const BUDGET_PRESETS = [150000, 200000, 250000, 300000, 350000];
+const DEPOSIT_PER_WEEKLY_SESSION = 250000;
 
 export default function RequestTutor() {
   const [searchParams] = useSearchParams();
@@ -47,17 +67,22 @@ export default function RequestTutor() {
   const [subject, setSubject] = useState('');
   const [grade, setGrade] = useState('');
 
-  // Lịch học
+  // Lịch học & Thời lượng ca học
   const [flexibleSchedule, setFlexibleSchedule] = useState(false);
   const [selectedSlots, setSelectedSlots] = useState<string[]>([]);
   const [customScheduleNote, setCustomScheduleNote] = useState('');
   const [sessionsPerWeek, setSessionsPerWeek] = useState(2);
+  const [sessionDurationMinutes, setSessionDurationMinutes] = useState(90);
+
+  // Bộ chọn khung giờ cụ thể (VD: 11:00 - 13:00, 17:00 - 19:00...)
+  const [customDays, setCustomDays] = useState<string[]>([]);
+  const [customStartTime, setCustomStartTime] = useState('17:00');
 
   // Mức phí & Tiêu chí gia sư
   const [budgetPerSession, setBudgetPerSession] = useState(200000);
-  const [tutorTypePref, setTutorTypePref] = useState('ANY'); // ANY, STUDENT, TEACHER
-  const [tutorGenderPref, setTutorGenderPref] = useState('ANY'); // ANY, MALE, FEMALE
-  const [learningMode, setLearningMode] = useState('OFFLINE'); // OFFLINE, ONLINE
+  const [tutorTypePref, setTutorTypePref] = useState('ANY');
+  const [tutorGenderPref, setTutorGenderPref] = useState('ANY');
+  const [learningMode, setLearningMode] = useState('OFFLINE');
   const [address, setAddress] = useState('');
   const [requirements, setRequirements] = useState('');
 
@@ -66,7 +91,20 @@ export default function RequestTutor() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // 1. Fetch Danh sách con & Hồ sơ phụ huynh (để lấy địa chỉ mặc định)
+  const applyStudentDefaults = (chosen: Student) => {
+    setStudentId(chosen.id);
+    if (chosen.grade) setGrade(chosen.grade);
+    if (chosen.subjectsNeeded) {
+      setSubject(chosen.subjectsNeeded.split(',')[0].trim());
+    }
+    const parts: string[] = [];
+    if (chosen.targetGoal) parts.push(`Mục tiêu: ${chosen.targetGoal}`);
+    if (chosen.learningStyle) parts.push(`Bộ sách đang học: ${chosen.learningStyle}`);
+    if (chosen.personalityTraits) parts.push(`Tính cách của con: ${chosen.personalityTraits}`);
+    if (chosen.notes) parts.push(`Lưu ý riêng: ${chosen.notes}`);
+    if (parts.length > 0) setRequirements(parts.join('\n'));
+  };
+
   useEffect(() => {
     const initData = async () => {
       setFetchLoading(true);
@@ -82,35 +120,18 @@ export default function RequestTutor() {
           setStudents(studentList);
         }
 
-        // Lấy địa chỉ phụ huynh mặc định
         if (parentRes.status === 'fulfilled' && parentRes.value.data) {
           const p = parentRes.value.data;
           const fullAddr = [p.address, p.district, p.province].filter(Boolean).join(', ');
           if (fullAddr) setAddress(fullAddr);
         }
 
-        // Helper dựng yêu cầu từ hồ sơ con
-        const buildStudentRequirements = (s: Student) => {
-          const parts: string[] = [];
-          if (s.learningStyle) parts.push(`Bộ sách đang học: ${s.learningStyle}`);
-          if (s.personalityTraits) parts.push(`Tính cách của con: ${s.personalityTraits}`);
-          if (s.notes) parts.push(`Lưu ý riêng: ${s.notes}`);
-          return parts.join('\n');
-        };
-
-        // Tự động bind học sinh từ URL (?studentId=...)
         const paramStudentId = searchParams.get('studentId');
         if (paramStudentId && studentList.length > 0) {
           const matched = studentList.find((s) => s.id === paramStudentId);
-          if (matched) {
-            setStudentId(matched.id);
-            if (matched.grade) setGrade(matched.grade);
-            if (matched.subjectsNeeded) {
-              setSubject(matched.subjectsNeeded.split(',')[0].trim());
-            }
-            const autoReq = buildStudentRequirements(matched);
-            if (autoReq) setRequirements(autoReq);
-          }
+          if (matched) applyStudentDefaults(matched);
+        } else if (studentList.length === 1) {
+          applyStudentDefaults(studentList[0]);
         }
       } catch (err) {
         console.error('Lỗi khi tải dữ liệu khởi tạo', err);
@@ -122,41 +143,31 @@ export default function RequestTutor() {
     initData();
   }, [searchParams]);
 
-  // Khi người dùng đổi chọn con trong dropdown
   const handleStudentChange = (id: string) => {
-    setStudentId(id);
     const chosen = students.find((s) => s.id === id);
     if (chosen) {
-      if (chosen.grade) setGrade(chosen.grade);
-      if (chosen.subjectsNeeded) {
-        setSubject(chosen.subjectsNeeded.split(',')[0].trim());
-      }
-      const parts: string[] = [];
-      if (chosen.learningStyle) parts.push(`Bộ sách đang học: ${chosen.learningStyle}`);
-      if (chosen.personalityTraits) parts.push(`Tính cách của con: ${chosen.personalityTraits}`);
-      if (chosen.notes) parts.push(`Lưu ý riêng: ${chosen.notes}`);
-      if (parts.length > 0) setRequirements(parts.join('\n'));
+      applyStudentDefaults(chosen);
+    } else {
+      setStudentId(id);
     }
   };
 
-  // Toggle ca rảnh trong ma trận
   const toggleSlot = (slotText: string) => {
-    setSelectedSlots((prev) => {
-      if (prev.includes(slotText)) {
-        return prev.filter((s) => s !== slotText);
-      } else {
-        return [...prev, slotText];
-      }
-    });
+    setSelectedSlots((prev) =>
+      prev.includes(slotText) ? prev.filter((s) => s !== slotText) : [...prev, slotText],
+    );
   };
 
-  // Nút chọn nhanh tất cả buổi tối
   const selectAllEvenings = () => {
     const eveningSlots = DAYS.map((d) => `Tối ${d.label}`);
     setSelectedSlots((prev) => Array.from(new Set([...prev, ...eveningSlots])));
   };
 
-  // Nút chọn nhanh cuối tuần
+  const selectAllAfterSchool = () => {
+    const slots = DAYS.map((d) => `Chiều tối ${d.label}`);
+    setSelectedSlots((prev) => Array.from(new Set([...prev, ...slots])));
+  };
+
   const selectWeekends = () => {
     const weekendSlots: string[] = [];
     ['Thứ 7', 'Chủ Nhật'].forEach((dayLabel) => {
@@ -165,10 +176,29 @@ export default function RequestTutor() {
     setSelectedSlots((prev) => Array.from(new Set([...prev, ...weekendSlots])));
   };
 
-  // Format tiền tệ VNĐ
-  const formatVND = (amount: number) => {
-    return new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
+  const computeEndTime = (startHM: string, durationMins: number) => {
+    const [h, m] = (startHM || '17:00').split(':').map(Number);
+    const total = (isNaN(h) ? 17 : h) * 60 + (isNaN(m) ? 0 : m) + durationMins;
+    const endH = Math.floor(total / 60) % 24;
+    const endM = total % 60;
+    return `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
   };
+
+  const toggleCustomDay = (dayLabel: string) => {
+    setCustomDays((prev) =>
+      prev.includes(dayLabel) ? prev.filter((d) => d !== dayLabel) : [...prev, dayLabel]
+    );
+  };
+
+  const addCustomTimeSlots = () => {
+    if (customDays.length === 0 || !customStartTime) return;
+    const endTime = computeEndTime(customStartTime, sessionDurationMinutes);
+    const newSlots = customDays.map((d) => `${d} (${customStartTime} - ${endTime})`);
+    setSelectedSlots((prev) => Array.from(new Set([...prev, ...newSlots])));
+    setCustomDays([]);
+  };
+
+  const formatVND = (amount: number) => new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -191,32 +221,30 @@ export default function RequestTutor() {
         return;
       }
       if (selectedSlots.length < sessionsPerWeek) {
-        setError(`Bạn đã chọn học ${sessionsPerWeek} buổi/tuần ở mục 4, vui lòng chọn ít nhất ${sessionsPerWeek} ca rảnh để gia sư có thể xếp lịch dạy.`);
+        setError(
+          `Bạn đã chọn học ${sessionsPerWeek} buổi/tuần, vui lòng chọn ít nhất ${sessionsPerWeek} ca rảnh để gia sư có thể xếp lịch dạy.`,
+        );
         return;
       }
     }
 
-    // Tổng hợp lịch rảnh
-    let finalScheduleNotes = '';
+    let finalScheduleNotes = `Thời lượng: ${sessionDurationMinutes} phút/buổi`;
     if (flexibleSchedule) {
-      finalScheduleNotes = 'Thỏa thuận linh hoạt với gia sư sau';
-    } else if (selectedSlots.length > 0) {
-      finalScheduleNotes = `Ca rảnh: ${selectedSlots.join('; ')}`;
+      finalScheduleNotes += ' | Thỏa thuận linh hoạt với gia sư sau';
     } else {
-      finalScheduleNotes = 'Linh hoạt theo thỏa thuận';
+      finalScheduleNotes += ` | Ca rảnh: ${selectedSlots.join('; ')}`;
     }
 
     if (customScheduleNote.trim()) {
-      finalScheduleNotes += ` | Ghi chú: ${customScheduleNote.trim()}`;
+      finalScheduleNotes += ` | Giờ cụ thể: ${customScheduleNote.trim()}`;
     }
 
     setLoading(true);
-
     try {
       await api.post('/api/v1/tutor-requests', {
         studentId,
-        subject,
-        grade,
+        subject: subject.trim(),
+        grade: grade.trim(),
         scheduleNotes: finalScheduleNotes,
         sessionsPerWeek: Number(sessionsPerWeek),
         budgetPerSession: Number(budgetPerSession),
@@ -227,12 +255,16 @@ export default function RequestTutor() {
         requirements: requirements.trim() || undefined,
       });
 
-      setSuccess('Gửi yêu cầu tìm Gia sư thành công! Hệ thống sẽ tiến hành so khớp gia sư phù hợp nhất cho bé.');
+      const msg = 'Gửi yêu cầu tìm gia sư thành công! Trung tâm sẽ sàng lọc và đề xuất gia sư phù hợp cho bạn.';
+      setSuccess(msg);
+      toast.success('Đã gửi yêu cầu tìm gia sư!');
       setTimeout(() => {
         navigate('/client/requests');
-      }, 1500);
+      }, 1200);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Có lỗi xảy ra khi tạo yêu cầu');
+      const msg = err.response?.data?.message || 'Có lỗi xảy ra khi tạo yêu cầu';
+      setError(Array.isArray(msg) ? msg.join(', ') : msg);
+      toast.error(Array.isArray(msg) ? msg[0] : msg);
     } finally {
       setLoading(false);
     }
@@ -240,751 +272,765 @@ export default function RequestTutor() {
 
   const selectedStudentObj = students.find((s) => s.id === studentId);
   const estimatedMonthlyCost = (Number(budgetPerSession) || 0) * (Number(sessionsPerWeek) || 0) * 4;
+  const expectedTutorDeposit = (Number(sessionsPerWeek) || 0) * DEPOSIT_PER_WEEKLY_SESSION;
 
   return (
     <PageTemplate
       title="Đăng Ký Tìm Gia Sư"
-      subtitle="Tạo yêu cầu tìm gia sư dạy kèm theo nhu cầu học tập của con"
-      badge="Client Portal"
+      subtitle="Tạo yêu cầu tìm gia sư dạy kèm theo nhu cầu học tập và lịch rảnh của con"
+      badge="Phụ Huynh"
     >
-      <div className="w-full space-y-6 text-left font-sans text-[#566a7f]">
-        {/* Navigation Back & Value Badge */}
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <Link
-            to="/client"
-            className="text-xs font-semibold text-[#697a8d] hover:text-[#696cff] bg-white border border-gray-200 px-3.5 py-2 rounded-xl shadow-sm transition-colors flex items-center gap-1.5"
-          >
-            <ArrowLeft size={14} /> Quay lại Client Portal
-          </Link>
-          <div className="text-xs font-medium hidden sm:flex items-center gap-2 bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-3.5 py-1.5 rounded-full shadow-sm">
-            <Sparkles size={14} className="text-emerald-500" />
-            <span>Đăng tin 0đ • Học thử 1-2 buổi miễn phí • Bảo hành 30 ngày</span>
-          </div>
-        </div>
-
-        {/* 2-Column Responsive Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* CỘT TRÁI (8 / 12): Form Đăng Ký Chính */}
-          <div className="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8 space-y-6">
-          {/* Header */}
-          <div className="flex items-center gap-3 pb-4 border-b border-gray-100">
-            <div className="w-11 h-11 rounded-xl bg-[#e7e7ff] text-[#696cff] flex items-center justify-center font-bold shadow-sm">
-              <BookOpen size={22} />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold text-[#566a7f]">Đăng ký tìm Gia sư dạy kèm</h2>
-              <p className="text-xs text-[#a1acb8]">
-                Trung tâm tiếp nhận yêu cầu và chạy thuật toán Smart Matching để so khớp gia sư lý tưởng
-              </p>
-            </div>
-          </div>
-
-          {error && (
-            <div className="p-3.5 bg-[#ffe0db] border border-[#ff3e1d]/40 rounded-lg text-xs font-semibold text-[#ff3e1d]">
-              {error}
-            </div>
-          )}
-
-          {success && (
-            <div className="p-4 bg-[#e8fadf] border border-[#71dd37]/40 rounded-lg text-xs font-semibold text-[#71dd37] flex items-center gap-2">
-              <Check size={18} />
-              <span>{success}</span>
-            </div>
-          )}
-
-          {fetchLoading ? (
-            <div className="text-center py-16 text-[#a1acb8] text-sm flex flex-col items-center gap-3">
-              <Loader size={26} className="animate-spin text-[#696cff]" />
-              Đang tải danh sách học sinh và biểu mẫu...
-            </div>
-          ) : students.length === 0 ? (
-            <div className="py-12 text-center space-y-3 bg-[#f8f9fa] rounded-xl border border-gray-200 p-6">
-              <User size={48} className="mx-auto text-[#a1acb8]" />
-              <p className="text-base font-bold text-[#566a7f]">Bạn chưa có hồ sơ học sinh nào</p>
-              <p className="text-xs text-[#a1acb8] max-w-sm mx-auto">
-                Trước khi đăng ký tìm gia sư, vui lòng tạo hồ sơ cho bé để trung tâm nắm bắt trình độ và ghép gia sư phù hợp.
-              </p>
-              <div className="pt-2">
-                <button
-                  onClick={() => navigate('/client/children')}
-                  className="px-5 py-2.5 bg-[#696cff] hover:bg-[#5f61e6] text-white rounded-lg text-xs font-bold transition-all shadow-[0_2px_4px_0_rgba(105,108,255,0.4)] cursor-pointer inline-flex items-center gap-2"
-                >
-                  <User size={15} /> Thêm hồ sơ học sinh ngay
-                </button>
+      <div className="w-full space-y-5 text-left font-sans text-slate-700">
+        {/* 2-Column Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* CỘT TRÁI (8/12) */}
+          <div className="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-7 space-y-6">
+            <div className="flex items-center gap-3.5 pb-4 border-b border-slate-100">
+              <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                <BookOpen size={21} />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-slate-800">Thông tin yêu cầu tìm Gia sư</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Trung tâm tiếp nhận yêu cầu, lọc hồ sơ gia sư đã xác thực KYC và gửi bạn duyệt trước khi dạy thử
+                </p>
               </div>
             </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
-              {/* I. CHỌN HỌC SINH */}
-              <div className="bg-[#f8f9fa] p-4 rounded-xl border border-gray-100 space-y-2">
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#566a7f]">
-                  1. Chọn con học bài *
-                </label>
-                <div className="relative">
-                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-[#a1acb8]">
-                    <User size={16} />
-                  </span>
-                  <select
-                    value={studentId}
-                    onChange={(e) => handleStudentChange(e.target.value)}
-                    required
-                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-sm font-medium text-[#566a7f] focus:outline-none focus:border-[#696cff] cursor-pointer shadow-sm"
+
+            {error && (
+              <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-rose-700">
+                {error}
+              </div>
+            )}
+
+            {success && (
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-700 flex items-center gap-2">
+                <Check size={17} />
+                <span>{success}</span>
+              </div>
+            )}
+
+            {fetchLoading ? (
+              <div className="text-center py-16 text-slate-400 text-xs flex flex-col items-center gap-3">
+                <Loader size={24} className="animate-spin text-indigo-600" />
+                <span>Đang tải danh sách hồ sơ con và thông tin gia đình...</span>
+              </div>
+            ) : students.length === 0 ? (
+              <div className="py-12 text-center space-y-3 bg-slate-50 rounded-2xl border border-slate-200/80 p-6">
+                <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+                  <User size={28} />
+                </div>
+                <p className="text-sm font-bold text-slate-800">Bạn chưa có hồ sơ học sinh nào</p>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+                  Theo quy trình hệ thống, hồ sơ con là thông tin nền để trung tâm lọc gia sư phù hợp độ tuổi, học lực và bộ sách đang học.
+                </p>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/client/children')}
+                    className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold transition-all shadow-sm cursor-pointer inline-flex items-center gap-2"
                   >
-                    <option value="" disabled>
-                      -- Chọn con cần tìm gia sư --
-                    </option>
-                    {students.map((std) => (
-                      <option key={std.id} value={std.id}>
-                        {std.gender === 'MALE' ? '👦' : '👧'} {std.fullName} {std.grade ? `- ${std.grade}` : ''} {std.school ? `(${std.school})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    <User size={15} /> Tạo hồ sơ con ngay
+                  </button>
                 </div>
-                {selectedStudentObj && (
-                  <div className="text-[11px] text-[#696cff] bg-[#e7e7ff]/60 px-3 py-1.5 rounded-lg flex items-center justify-between">
-                    <span>
-                      Đã chọn: <strong>{selectedStudentObj.fullName}</strong> 
-                      {selectedStudentObj.grade ? ` • ${selectedStudentObj.grade}` : ''}
-                      {selectedStudentObj.school ? ` • ${selectedStudentObj.school}` : ''}
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-6">
+                {/* 1. CHỌN HỌC SINH */}
+                <div className="bg-slate-50/80 p-4 rounded-xl border border-slate-200/70 space-y-2.5">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                    1. Chọn con cần tìm gia sư *
+                  </label>
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                      <User size={15} />
                     </span>
-                    <span className="text-[10px] text-[#a1acb8]">Tự động điền thông tin</span>
-                  </div>
-                )}
-              </div>
-
-              {/* II. MÔN HỌC & CẤP LỚP */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#566a7f] mb-2">
-                  2. Môn học & Trình độ
-                </label>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#566a7f] mb-1">Môn học cần kèm *</label>
-                    <input
-                      type="text"
+                    <select
+                      value={studentId}
+                      onChange={(e) => handleStudentChange(e.target.value)}
                       required
-                      placeholder="Ví dụ: Toán Hình, Tiếng Anh IELTS, Hóa..."
-                      value={subject}
-                      onChange={(e) => setSubject(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-sm text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#566a7f] mb-1">Cấp lớp / Khối lớp *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ví dụ: Lớp 10, Lớp 9 luyện thi..."
-                      value={grade}
-                      onChange={(e) => setGrade(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-sm text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* III. TIÊU CHÍ GIA SƯ */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#566a7f] mb-2">
-                  3. Tiêu chí chọn Gia sư
-                </label>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Loại gia sư */}
-                  <div>
-                    <label className="block text-xs font-semibold text-[#566a7f] mb-1.5">
-                      Đối tượng Gia sư mong muốn
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {[
-                        { val: 'STUDENT', label: 'Sinh viên', desc: 'Nhiệt tình, giá tốt' },
-                        { val: 'TEACHER', label: 'Giáo viên', desc: 'Chuyên môn cao' },
-                        { val: 'ANY', label: 'Bất kỳ', desc: 'Ưu tiên phù hợp' },
-                      ].map((t) => (
-                        <button
-                          key={t.val}
-                          type="button"
-                          onClick={() => setTutorTypePref(t.val)}
-                          className={`py-2 px-2 rounded-lg border text-center transition-all cursor-pointer ${
-                            tutorTypePref === t.val
-                              ? 'bg-[#696cff]/10 border-[#696cff] text-[#696cff] font-bold shadow-sm'
-                              : 'bg-white border-[#d9dee3] text-[#697a8d] hover:border-gray-300'
-                          }`}
-                        >
-                          <div className="text-xs">{t.label}</div>
-                          <div className="text-[10px] text-[#a1acb8] mt-0.5">{t.desc}</div>
-                        </button>
+                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                    >
+                      <option value="" disabled>
+                        -- Chọn hồ sơ con --
+                      </option>
+                      {students.map((std) => (
+                        <option key={std.id} value={std.id}>
+                          {std.gender === 'MALE' ? '👦' : '👧'} {std.fullName} {std.grade ? `- ${std.grade}` : ''}{' '}
+                          {std.school ? `(${std.school})` : ''}
+                        </option>
                       ))}
-                    </div>
+                    </select>
                   </div>
-
-                  {/* Yêu cầu giới tính */}
-                  <div>
-                    <label className="block text-xs font-semibold text-[#566a7f] mb-1.5">
-                      Yêu cầu giới tính Gia sư
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {[
-                        { val: 'ANY', label: 'Không yêu cầu' },
-                        { val: 'MALE', label: 'Nam' },
-                        { val: 'FEMALE', label: 'Nữ' },
-                      ].map((g) => (
-                        <button
-                          key={g.val}
-                          type="button"
-                          onClick={() => setTutorGenderPref(g.val)}
-                          className={`py-2.5 px-3 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
-                            tutorGenderPref === g.val
-                              ? 'bg-[#696cff]/10 border-[#696cff] text-[#696cff] shadow-sm'
-                              : 'bg-white border-[#d9dee3] text-[#697a8d] hover:border-gray-300'
-                          }`}
-                        >
-                          {g.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* IV. SỐ BUỔI & HỌC PHÍ */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#566a7f] mb-2">
-                  4. Thời lượng & Mức học phí đề xuất
-                </label>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#566a7f] mb-1">
-                      Số buổi học / tuần
-                    </label>
-                    <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
-                      {[1, 2, 3, 4, 5, 6, 7].map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => setSessionsPerWeek(n)}
-                          className={`flex-1 min-w-[42px] py-2 sm:py-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer ${
-                            sessionsPerWeek === n
-                              ? 'bg-[#696cff] border-[#696cff] text-white shadow-sm ring-2 ring-[#696cff]/20'
-                              : 'bg-white border-[#d9dee3] text-[#566a7f] hover:border-gray-300'
-                          }`}
-                        >
-                          {n} buổi
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-semibold text-[#566a7f]">
-                        Học phí đề xuất / buổi
-                      </label>
-                      <span className="text-xs font-bold text-[#696cff]">
-                        {formatVND(budgetPerSession)}
+                  {selectedStudentObj && (
+                    <div className="text-[11px] text-indigo-700 bg-indigo-50 border border-indigo-100 px-3 py-1.5 rounded-lg flex items-center justify-between flex-wrap gap-1">
+                      <span>
+                        Đã chọn: <strong>{selectedStudentObj.fullName}</strong>
+                        {selectedStudentObj.grade ? ` • ${selectedStudentObj.grade}` : ''}
+                        {selectedStudentObj.school ? ` • ${selectedStudentObj.school}` : ''}
                       </span>
+                      <span className="text-[10px] text-indigo-500">Đã tự động điền thông tin nền</span>
                     </div>
-                    <div className="relative">
+                  )}
+                </div>
+
+                {/* 2. MÔN HỌC & CẤP LỚP */}
+                <div className="space-y-3">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                    2. Môn học & Trình độ *
+                  </label>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Môn học cần kèm *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ví dụ: Toán, Tiếng Anh, Vật Lý..."
+                        value={subject}
+                        onChange={(e) => setSubject(e.target.value)}
+                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-indigo-500"
+                      />
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {SUBJECT_PRESETS.map((subj) => (
+                          <button
+                            key={subj}
+                            type="button"
+                            onClick={() => setSubject(subj)}
+                            className={`text-[11px] px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                              subject === subj
+                                ? 'bg-indigo-50 border-indigo-300 text-indigo-700 font-semibold'
+                                : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {subj}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Cấp lớp / Khối lớp *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ví dụ: Lớp 9, Lớp 10, Ôn thi ĐH..."
+                        value={grade}
+                        onChange={(e) => setGrade(e.target.value)}
+                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-indigo-500"
+                      />
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {['Lớp 5', 'Lớp 8', 'Lớp 9', 'Lớp 10', 'Lớp 12'].map((gr) => (
+                          <button
+                            key={gr}
+                            type="button"
+                            onClick={() => setGrade(gr)}
+                            className={`text-[11px] px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                              grade === gr
+                                ? 'bg-indigo-50 border-indigo-300 text-indigo-700 font-semibold'
+                                : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {gr}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. TIÊU CHÍ GIA SƯ */}
+                <div className="space-y-3">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                    3. Tiêu chí chọn Gia sư
+                  </label>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Đối tượng Gia sư mong muốn
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { val: 'STUDENT', label: 'Sinh viên', desc: 'Nhiệt tình, gần gũi' },
+                          { val: 'TEACHER', label: 'Giáo viên', desc: 'Chuyên môn cao' },
+                          { val: 'ANY', label: 'Linh hoạt', desc: 'Ưu tiên phù hợp' },
+                        ].map((t) => (
+                          <button
+                            key={t.val}
+                            type="button"
+                            onClick={() => setTutorTypePref(t.val)}
+                            className={`py-2 px-2 rounded-xl border text-center transition-all cursor-pointer ${
+                              tutorTypePref === t.val
+                                ? 'bg-indigo-50 border-indigo-400 text-indigo-700 font-semibold shadow-sm'
+                                : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                            }`}
+                          >
+                            <div className="text-xs">{t.label}</div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">{t.desc}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Yêu cầu giới tính Gia sư
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { val: 'ANY', label: 'Không yêu cầu' },
+                          { val: 'MALE', label: 'Nam' },
+                          { val: 'FEMALE', label: 'Nữ' },
+                        ].map((g) => (
+                          <button
+                            key={g.val}
+                            type="button"
+                            onClick={() => setTutorGenderPref(g.val)}
+                            className={`py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                              tutorGenderPref === g.val
+                                ? 'bg-indigo-50 border-indigo-400 text-indigo-700 shadow-sm'
+                                : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                            }`}
+                          >
+                            {g.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. SỐ BUỔI, THỜI LƯỢNG & HỌC PHÍ */}
+                <div className="space-y-4">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                    4. Số buổi, Thời lượng ca & Học phí dự kiến
+                  </label>
+
+                  {/* Hàng 1: Số buổi/tuần + Thời lượng mỗi buổi */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-semibold text-slate-700">Số buổi học / tuần *</label>
+                        <span className="text-xs font-bold text-indigo-600">{sessionsPerWeek} buổi/tuần</span>
+                      </div>
+                      <div className="grid grid-cols-7 gap-1.5">
+                        {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => setSessionsPerWeek(n)}
+                            className={`py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                              sessionsPerWeek === n
+                                ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                                : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300'
+                            }`}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1.5">
+                        Cọc cam kết cho gia sư: {formatVND(DEPOSIT_PER_WEEKLY_SESSION)}/buổi/tuần
+                      </p>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-semibold text-slate-700">Thời lượng mỗi buổi học *</label>
+                        <span className="text-xs font-bold text-indigo-600">
+                          {sessionDurationMinutes} phút ({(sessionDurationMinutes / 60).toFixed(1).replace('.0', '')} giờ)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="relative w-28 shrink-0">
+                          <input
+                            type="number"
+                            required
+                            min={30}
+                            max={240}
+                            step={15}
+                            value={sessionDurationMinutes}
+                            onChange={(e) => setSessionDurationMinutes(Math.max(30, parseInt(e.target.value, 10) || 60))}
+                            className="w-full pl-3 pr-11 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                          />
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">
+                            phút
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {[60, 90, 120, 150].map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => setSessionDurationMinutes(m)}
+                              className={`px-2.5 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                                sessionDurationMinutes === m
+                                  ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                                  : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300'
+                              }`}
+                            >
+                              {m}p
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1.5">
+                        Nhập số phút tùy ý hoặc chọn nhanh (chuẩn phổ thông: 90 phút)
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Hàng 2: Học phí dự kiến */}
+                  <div className="pt-1">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-slate-700">Học phí dự kiến / buổi *</label>
+                      <span className="text-xs font-bold text-indigo-600">{formatVND(budgetPerSession)} / buổi</span>
+                    </div>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                       <input
                         type="number"
                         required
                         min={50000}
                         step={10000}
                         value={budgetPerSession}
-                        onChange={(e) => setBudgetPerSession(parseInt(e.target.value) || 0)}
-                        className="w-full px-3.5 py-2 bg-white border border-[#d9dee3] rounded-lg text-sm font-semibold text-[#566a7f] focus:outline-none focus:border-[#696cff]"
+                        onChange={(e) => setBudgetPerSession(parseInt(e.target.value, 10) || 0)}
+                        className="w-full sm:w-48 px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-none focus:border-indigo-500"
                       />
-                    </div>
-                    {/* Gợi ý học phí */}
-                    <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-                      <span className="text-[10px] text-[#a1acb8]">Gợi ý:</span>
-                      {BUDGET_PRESETS.map((p) => (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => setBudgetPerSession(p)}
-                          className={`text-[10px] px-2 py-0.5 rounded border transition-colors cursor-pointer ${
-                            budgetPerSession === p
-                              ? 'bg-[#696cff]/10 border-[#696cff] text-[#696cff] font-bold'
-                              : 'bg-gray-50 border-gray-200 text-[#697a8d] hover:bg-gray-100'
-                          }`}
-                        >
-                          {formatVND(p)}
-                        </button>
-                      ))}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[11px] text-slate-400">Mức phổ biến:</span>
+                        {BUDGET_PRESETS.map((p) => (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => setBudgetPerSession(p)}
+                            className={`text-xs px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
+                              budgetPerSession === p
+                                ? 'bg-indigo-50 border-indigo-400 text-indigo-700 font-bold'
+                                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            {formatVND(p)}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              {/* V. LỊCH RẢNH ĐỀ XUẤT (HYBRID: THỎA THUẬN HOẶC MA TRẬN 7 NGÀY) */}
-              <div className="bg-[#f8f9fa] p-4 sm:p-5 rounded-xl border border-gray-100 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                {/* 5. LỊCH HỌC MONG MUỐN */}
+                <div className="bg-slate-50/80 p-4 sm:p-5 rounded-xl border border-slate-200/70 space-y-4">
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[#566a7f]">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       5. Lịch học mong muốn & Ca rảnh *
                     </label>
-                    <p className="text-[11px] text-[#a1acb8] mt-0.5">
-                      Khung giờ rảnh dự kiến để so khớp gia sư. Hai bên sẽ chốt Thời khóa biểu chính thức sau khi kết nối.
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Khung giờ dự kiến để trung tâm lọc gia sư trùng lịch. Sau khi dạy thử đạt, hai bên sẽ chốt thời khóa biểu chính thức.
                     </p>
                   </div>
-                </div>
 
-                {/* 2 Lựa chọn Xếp lịch: Ma trận tuần hoặc Thỏa thuận sau */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setFlexibleSchedule(false)}
-                    className={`p-3 rounded-xl border flex items-center gap-3 transition-all cursor-pointer text-left ${
-                      !flexibleSchedule
-                        ? 'bg-white border-[#696cff] ring-2 ring-[#696cff]/20 shadow-sm'
-                        : 'bg-white border-[#d9dee3] hover:border-gray-300'
-                    }`}
-                  >
-                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${!flexibleSchedule ? 'bg-[#e7e7ff] text-[#696cff]' : 'bg-gray-100 text-gray-400'}`}>
-                      <CalendarCheck size={18} />
-                    </div>
-                    <div>
-                      <div className={`text-xs font-bold ${!flexibleSchedule ? 'text-[#696cff]' : 'text-[#566a7f]'}`}>
-                        Chọn khung ca rảnh (Ma trận tuần)
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setFlexibleSchedule(false)}
+                      className={`p-3 rounded-xl border flex items-center gap-3 transition-all cursor-pointer text-left bg-white ${
+                        !flexibleSchedule
+                          ? 'border-indigo-500 ring-2 ring-indigo-500/15 shadow-sm'
+                          : 'border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                          !flexibleSchedule ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-400'
+                        }`}
+                      >
+                        <CalendarCheck size={17} />
                       </div>
-                      <div className="text-[10px] text-[#a1acb8]">
-                        Chọn các buổi Sáng/Chiều/Tối bé có thể học
+                      <div>
+                        <div className={`text-xs font-bold ${!flexibleSchedule ? 'text-indigo-700' : 'text-slate-700'}`}>
+                          Chọn ca rảnh theo tuần
+                        </div>
+                        <div className="text-[11px] text-slate-400">Chọn Sáng/Chiều/Tối bé có thể học</div>
                       </div>
-                    </div>
-                  </button>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setFlexibleSchedule(true)}
-                    className={`p-3 rounded-xl border flex items-center gap-3 transition-all cursor-pointer text-left ${
-                      flexibleSchedule
-                        ? 'bg-white border-[#696cff] ring-2 ring-[#696cff]/20 shadow-sm'
-                        : 'bg-white border-[#d9dee3] hover:border-gray-300'
-                    }`}
-                  >
-                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${flexibleSchedule ? 'bg-[#e7e7ff] text-[#696cff]' : 'bg-gray-100 text-gray-400'}`}>
-                      <Handshake size={18} />
-                    </div>
-                    <div>
-                      <div className={`text-xs font-bold ${flexibleSchedule ? 'text-[#696cff]' : 'text-[#566a7f]'}`}>
-                        Hai bên tự thỏa thuận lịch sau
+                    <button
+                      type="button"
+                      onClick={() => setFlexibleSchedule(true)}
+                      className={`p-3 rounded-xl border flex items-center gap-3 transition-all cursor-pointer text-left bg-white ${
+                        flexibleSchedule
+                          ? 'border-indigo-500 ring-2 ring-indigo-500/15 shadow-sm'
+                          : 'border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                          flexibleSchedule ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-400'
+                        }`}
+                      >
+                        <Handshake size={17} />
                       </div>
-                      <div className="text-[10px] text-[#a1acb8]">
-                        Linh hoạt sắp xếp giờ khi trung tâm gửi gia sư
+                      <div>
+                        <div className={`text-xs font-bold ${flexibleSchedule ? 'text-indigo-700' : 'text-slate-700'}`}>
+                          Hai bên tự thỏa thuận sau
+                        </div>
+                        <div className="text-[11px] text-slate-400">Linh hoạt sắp xếp khi đã ghép gia sư</div>
                       </div>
-                    </div>
-                  </button>
-                </div>
-
-                {/* NẾU CHỌN THỎA THUẬN SAU */}
-                {flexibleSchedule ? (
-                  <div className="p-3.5 bg-[#e7e7ff]/50 border border-[#696cff]/30 rounded-xl text-xs text-[#566a7f] flex items-start gap-2.5">
-                    <Info size={16} className="text-[#696cff] shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-semibold text-[#696cff]">Đã chọn chế độ Xếp lịch linh hoạt</p>
-                      <p className="text-[11px] text-[#566a7f] mt-0.5">
-                        Bạn không cần chọn ca rảnh cố định. Trung tâm sẽ giới thiệu các gia sư có thời gian dạy linh hoạt để bạn và gia sư dễ dàng thống nhất sau khi trao đổi.
-                      </p>
-                    </div>
+                    </button>
                   </div>
-                ) : (
-                  /* NẾU CHỌN MA TRẬN 7 NGÀY X 3 BUỔI */
-                  <div className="space-y-3 pt-1">
-                    {/* Action buttons chọn nhanh */}
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={selectAllEvenings}
-                          className="px-2.5 py-1 bg-white border border-[#d9dee3] hover:border-[#696cff] text-[#566a7f] hover:text-[#696cff] text-[11px] font-semibold rounded-md transition-colors cursor-pointer"
-                        >
-                          🌙 Chọn tất cả buổi Tối
-                        </button>
-                        <button
-                          type="button"
-                          onClick={selectWeekends}
-                          className="px-2.5 py-1 bg-white border border-[#d9dee3] hover:border-[#696cff] text-[#566a7f] hover:text-[#696cff] text-[11px] font-semibold rounded-md transition-colors cursor-pointer"
-                        >
-                          🏖️ Chọn Cuối tuần (T7, CN)
-                        </button>
+
+                  {flexibleSchedule ? (
+                    <div className="p-3.5 bg-indigo-50/60 border border-indigo-200/70 rounded-xl text-xs text-slate-700 flex items-start gap-2.5">
+                      <Info size={16} className="text-indigo-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-semibold text-indigo-700">Đã chọn chế độ Xếp lịch linh hoạt</p>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          Sau khi gia sư nhận lớp và nộp cọc, bạn có thể đề xuất trực tiếp ngày giờ dạy thử phù hợp cho gia đình.
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-4 pt-1">
+                      {/* BỘ CHỌN GIỜ HỌC CỤ THỂ (Giải quyết mọi khung giờ lẻ: 11:00 - 13:00, 17:00 - 19:00...) */}
+                      <div className="bg-white p-3.5 rounded-xl border border-indigo-200/80 space-y-3 shadow-xs">
+                        <div className="flex items-center justify-between flex-wrap gap-1">
+                          <span className="text-xs font-bold text-indigo-700 flex items-center gap-1.5">
+                            <Clock size={14} /> Thêm khung giờ cụ thể (Tự tính giờ kết thúc theo {sessionDurationMinutes} phút)
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            VD: Muốn học 11:00–13:00 hoặc 17:00–19:00
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+                          {/* Chọn Thứ */}
+                          <div className="flex items-center gap-1 flex-wrap">
+                            {DAYS.map((d) => {
+                              const active = customDays.includes(d.label);
+                              return (
+                                <button
+                                  key={d.key}
+                                  type="button"
+                                  onClick={() => toggleCustomDay(d.label)}
+                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                                    active
+                                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-indigo-300'
+                                  }`}
+                                >
+                                  {d.short}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Chọn giờ bắt đầu + Tự tính giờ kết thúc */}
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-semibold text-slate-600">Từ:</span>
+                            <input
+                              type="time"
+                              value={customStartTime}
+                              onChange={(e) => setCustomStartTime(e.target.value)}
+                              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                            />
+                            <span className="text-xs font-semibold text-slate-500">
+                              &rarr; Đến:{' '}
+                              <strong className="text-indigo-700">
+                                {computeEndTime(customStartTime, sessionDurationMinutes)}
+                              </strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={addCustomTimeSlots}
+                              disabled={customDays.length === 0}
+                              className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold rounded-lg transition-all cursor-pointer"
+                            >
+                              + Thêm vào lịch
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Gợi ý giờ bắt đầu nhanh + nút Bỏ chọn */}
+                        <div className="flex items-center justify-between flex-wrap gap-2 pt-1 border-t border-slate-100">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[11px] text-slate-400">Giờ gợi ý:</span>
+                            {['08:30', '11:00', '14:00', '17:00', '19:00', '19:30'].map((t) => (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() => setCustomStartTime(t)}
+                                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                  customStartTime === t
+                                    ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                                }`}
+                              >
+                                {t}
+                              </button>
+                            ))}
+                          </div>
+                          {selectedSlots.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedSlots([])}
+                              className="text-[11px] text-rose-600 font-medium hover:underline cursor-pointer"
+                            >
+                              Xóa hết lịch đã chọn
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       {selectedSlots.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedSlots([])}
-                          className="text-[11px] text-[#ff3e1d] hover:underline cursor-pointer"
-                        >
-                          Bỏ chọn tất cả
-                        </button>
+                        <div className="pt-1 space-y-2">
+                          <div className="flex items-center justify-between flex-wrap gap-1">
+                            <span className="text-[11px] font-semibold text-slate-600">
+                              Đã chọn {selectedSlots.length} ca rảnh (Nhu cầu: {sessionsPerWeek} buổi/tuần):
+                            </span>
+                            {selectedSlots.length < sessionsPerWeek ? (
+                              <span className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">
+                                Cần thêm ít nhất {sessionsPerWeek - selectedSlots.length} ca rảnh
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                                Đủ điều kiện xếp lịch ({selectedSlots.length}/{sessionsPerWeek})
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {selectedSlots.map((s) => (
+                              <span
+                                key={s}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200/70"
+                              >
+                                <Clock size={12} />
+                                {s}
+                                <button
+                                  type="button"
+                                  onClick={() => toggleSlot(s)}
+                                  className="hover:text-rose-600 cursor-pointer ml-0.5"
+                                >
+                                  <X size={12} />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
                       )}
                     </div>
+                  )}
 
-                    {/* Bảng Ma trận Tuần (Weekly Matrix) */}
-                    <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white shadow-sm">
-                      <table className="w-full text-center border-collapse min-w-[500px]">
-                        <thead>
-                          <tr className="bg-[#f5f5f9] border-b border-gray-200 text-[#566a7f] text-xs font-bold">
-                            <th className="py-2.5 px-3 text-left w-28">Ca học</th>
-                            {DAYS.map((d) => (
-                              <th key={d.key} className="py-2.5 px-2">
-                                <div>{d.short}</div>
-                                <div className="text-[10px] font-normal text-[#a1acb8]">{d.label}</div>
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100 text-xs">
-                          {SHIFTS.map((shift) => (
-                            <tr key={shift.key} className="hover:bg-gray-50/50 transition-colors">
-                              <td className="py-2.5 px-3 text-left font-semibold text-[#566a7f] bg-[#fafafa]">
-                                <div className="flex items-center gap-1.5">
-                                  <span>{shift.icon}</span>
-                                  <span>{shift.label}</span>
-                                </div>
-                                <div className="text-[10px] text-[#a1acb8]">{shift.time}</div>
-                              </td>
-                              {DAYS.map((day) => {
-                                const slotText = `${shift.label} ${day.label}`;
-                                const isSelected = selectedSlots.includes(slotText);
-                                return (
-                                  <td key={day.key} className="p-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleSlot(slotText)}
-                                      className={`w-full py-2 px-1 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1 ${
-                                        isSelected
-                                          ? 'bg-[#696cff] text-white shadow-sm'
-                                          : 'bg-gray-50 hover:bg-gray-100 text-[#697a8d] border border-gray-200 hover:border-[#696cff]/40'
-                                      }`}
-                                      title={`${shift.label} ${day.label} (${shift.time})`}
-                                    >
-                                      {isSelected ? (
-                                        <>
-                                          <Check size={12} strokeWidth={3} />
-                                          <span className="text-[11px]">Chọn</span>
-                                        </>
-                                      ) : (
-                                        <span className="text-[11px] text-gray-400">+</span>
-                                      )}
-                                    </button>
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* Danh sách các ca đã chọn */}
-                    {selectedSlots.length > 0 && (
-                      <div className="pt-2">
-                        <div className="flex items-center justify-between mb-1.5 flex-wrap gap-1">
-                          <span className="text-[11px] font-bold text-[#566a7f]">
-                            Đã chọn {selectedSlots.length} ca rảnh (Nhu cầu: {sessionsPerWeek} buổi/tuần):
-                          </span>
-                          {selectedSlots.length < sessionsPerWeek ? (
-                            <span className="text-[11px] font-semibold text-[#ff3e1d] bg-[#ffe0db] px-2 py-0.5 rounded-md">
-                              ⚠️ Cần chọn thêm ít nhất {sessionsPerWeek - selectedSlots.length} ca rảnh
-                            </span>
-                          ) : (
-                            <span className="text-[11px] font-semibold text-[#71dd37] bg-[#e8fadf] px-2 py-0.5 rounded-md">
-                              ✓ Đủ điều kiện xếp lịch ({selectedSlots.length}/{sessionsPerWeek})
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {selectedSlots.map((s) => (
-                            <span
-                              key={s}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#e7e7ff] text-[#696cff]"
-                            >
-                              <Clock size={12} />
-                              {s}
-                              <button
-                                type="button"
-                                onClick={() => toggleSlot(s)}
-                                className="hover:text-red-500 cursor-pointer ml-0.5"
-                              >
-                                <X size={12} />
-                              </button>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                  <div className="pt-2 border-t border-slate-200/70">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Khung giờ cụ thể mong muốn hoặc ghi chú giờ học
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={200}
+                      placeholder="Ví dụ: Bé tan học lúc 16h45, muốn học cố định 17h00 – 19h00 (hoặc 17h30 – 19h00) các ngày Thứ 3, Thứ 5..."
+                      value={customScheduleNote}
+                      onChange={(e) => setCustomScheduleNote(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    />
                   </div>
-                )}
+                </div>
 
-                {/* Ghi chú thêm lịch rảnh */}
-                <div className="pt-2 border-t border-gray-200">
-                  <label className="block text-xs font-semibold text-[#566a7f] mb-1">
-                    Ghi chú thêm về lịch học (nếu có)
+                {/* 6. HÌNH THỨC HỌC & ĐỊA CHỈ */}
+                <div className="space-y-3">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                    6. Hình thức học & Địa điểm
                   </label>
-                  <input
-                    type="text"
-                    maxLength={200}
-                    placeholder="Ví dụ: Có thể đổi sang Tối T7 nếu gia sư bận, bắt đầu học từ tuần sau..."
-                    value={customScheduleNote}
-                    onChange={(e) => setCustomScheduleNote(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setLearningMode('OFFLINE')}
+                      className={`py-3 px-4 rounded-xl border flex items-center justify-center gap-2 text-xs font-semibold transition-all cursor-pointer ${
+                        learningMode === 'OFFLINE'
+                          ? 'bg-indigo-50 border-indigo-400 text-indigo-700 shadow-sm'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      <Home size={16} />
+                      <span>Học tại nhà (Offline)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLearningMode('ONLINE')}
+                      className={`py-3 px-4 rounded-xl border flex items-center justify-center gap-2 text-xs font-semibold transition-all cursor-pointer ${
+                        learningMode === 'ONLINE'
+                          ? 'bg-indigo-50 border-indigo-400 text-indigo-700 shadow-sm'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      <Laptop size={16} />
+                      <span>Học Online (Zoom / Meet)</span>
+                    </button>
+                  </div>
+
+                  {learningMode === 'OFFLINE' && (
+                    <div className="space-y-1">
+                      <label className="block text-xs font-semibold text-slate-700">Địa chỉ nhà dạy kèm *</label>
+                      <div className="relative">
+                        <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                          <MapPin size={15} />
+                        </span>
+                        <input
+                          type="text"
+                          required
+                          maxLength={255}
+                          placeholder="Số nhà, ngõ/đường, Phường/Xã, Quận/Huyện..."
+                          value={address}
+                          onChange={(e) => setAddress(e.target.value)}
+                          className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        Địa chỉ chi tiết được bảo mật, chỉ mở khóa cho gia sư sau khi bạn duyệt hồ sơ và gia sư nộp cọc.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* 7. MỤC TIÊU HỌC TẬP & YÊU CẦU RIÊNG */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                    7. Mục tiêu học tập & Yêu cầu riêng
+                  </label>
+                  <textarea
+                    rows={3}
+                    maxLength={500}
+                    placeholder="Ví dụ: Con đang bị mất gốc Hình học, cần gia sư kiên nhẫn giảng chậm, có kiểm tra bài cũ..."
+                    value={requirements}
+                    onChange={(e) => setRequirements(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-indigo-500 resize-none"
                   />
                 </div>
 
-                {/* Tooltip giải thích nghiệp vụ */}
-                <div className="text-[11px] text-[#8592a3] bg-white p-2.5 rounded-lg border border-gray-200 flex items-start gap-2">
-                  <Info size={14} className="shrink-0 mt-0.5 text-[#696cff]" />
-                  <span>
-                    <strong>Quy trình CRM:</strong> Lịch chọn ở đây là khung giờ rảnh mong muốn để tìm gia sư phù hợp. Sau khi trung tâm ghép lớp và dạy thử thành công, <strong>Phụ huynh và Gia sư sẽ chính thức chốt Thời khóa biểu cố định</strong> vào hệ thống để theo dõi và điểm danh từng buổi dạy.
-                  </span>
-                </div>
-              </div>
-
-              {/* VI. HÌNH THỨC HỌC & ĐỊA CHỈ */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#566a7f] mb-2">
-                  6. Hình thức học & Địa điểm
-                </label>
-                <div className="grid grid-cols-2 gap-3 mb-3">
+                {/* SUBMIT */}
+                <div className="pt-3 border-t border-slate-100">
                   <button
-                    type="button"
-                    onClick={() => setLearningMode('OFFLINE')}
-                    className={`py-3 px-4 rounded-xl border flex items-center justify-center gap-2 text-xs font-bold transition-all cursor-pointer ${
-                      learningMode === 'OFFLINE'
-                        ? 'bg-[#696cff]/10 border-[#696cff] text-[#696cff] shadow-sm'
-                        : 'bg-white border-[#d9dee3] text-[#697a8d] hover:border-gray-300'
-                    }`}
+                    type="submit"
+                    disabled={loading}
+                    className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 text-sm cursor-pointer"
                   >
-                    <Home size={16} />
-                    <span>Học tại nhà (Offline)</span>
+                    {loading ? (
+                      <Loader size={18} className="animate-spin" />
+                    ) : (
+                      <>
+                        <span>Gửi Yêu Cầu Tìm Gia Sư</span>
+                        <Send size={15} />
+                      </>
+                    )}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setLearningMode('ONLINE')}
-                    className={`py-3 px-4 rounded-xl border flex items-center justify-center gap-2 text-xs font-bold transition-all cursor-pointer ${
-                      learningMode === 'ONLINE'
-                        ? 'bg-[#696cff]/10 border-[#696cff] text-[#696cff] shadow-sm'
-                        : 'bg-white border-[#d9dee3] text-[#697a8d] hover:border-gray-300'
-                    }`}
-                  >
-                    <Laptop size={16} />
-                    <span>Học Online qua Zoom/Meet</span>
-                  </button>
+                  <p className="text-center text-[11px] text-slate-400 mt-2">
+                    Sau khi gửi, trung tâm sẽ kiểm duyệt và đề xuất hồ sơ gia sư phù hợp để bạn xem xét duyệt.
+                  </p>
                 </div>
-
-                {learningMode === 'OFFLINE' && (
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-[#566a7f]">
-                      Địa chỉ nhà dạy kèm *
-                    </label>
-                    <div className="relative">
-                      <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-[#a1acb8]">
-                        <MapPin size={16} />
-                      </span>
-                      <input
-                        type="text"
-                        required={learningMode === 'OFFLINE'}
-                        maxLength={255}
-                        placeholder="Số nhà, ngõ/đường, Phường/Xã, Quận/Huyện..."
-                        value={address}
-                        onChange={(e) => setAddress(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                      />
-                    </div>
-                    <p className="text-[11px] text-[#a1acb8]">
-                      Địa chỉ chính xác giúp trung tâm lọc gia sư ở cự ly gần, tránh trường hợp hủy lớp do quá xa.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* VII. YÊU CẦU RIÊNG / MỤC TIÊU HỌC TẬP */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#566a7f] mb-1.5">
-                  7. Mục tiêu học tập & Yêu cầu riêng
-                </label>
-                <textarea
-                  rows={3}
-                  maxLength={500}
-                  placeholder="Ví dụ: Con đang bị mất gốc Hình học, cần gia sư kiên nhẫn giảng chậm, có bài kiểm tra ngắn đầu mỗi buổi..."
-                  value={requirements}
-                  onChange={(e) => setRequirements(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] resize-none"
-                />
-              </div>
-
-              {/* NÚT SUBMIT */}
-              <div className="pt-3 border-t border-gray-100">
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3 bg-[#696cff] hover:bg-[#5f61e6] active:bg-[#595cd9] disabled:opacity-50 text-white font-bold rounded-xl shadow-[0_4px_12px_0_rgba(105,108,255,0.4)] transition-all flex items-center justify-center gap-2 text-sm cursor-pointer"
-                >
-                  {loading ? (
-                    <Loader size={18} className="animate-spin" />
-                  ) : (
-                    <>
-                      <span>GỬI YÊU CẦU TÌM GIA SƯ</span>
-                      <Send size={16} />
-                    </>
-                  )}
-                </button>
-                <p className="text-center text-[11px] text-[#a1acb8] mt-2">
-                  Sau khi gửi, trung tâm sẽ xử lý trong vòng 2-24h và gửi thông báo danh sách gia sư ứng tuyển phù hợp.
-                </p>
-              </div>
-            </form>
-          )}
+              </form>
+            )}
           </div>
 
-          {/* CỘT PHẢI (4 / 12): Sticky Live Summary & Trust Box */}
-          <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-20">
-            {/* Card 1: Live Summary Card */}
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 sm:p-6 space-y-4">
-              <div className="flex items-center gap-2.5 pb-3 border-b border-gray-100">
-                <div className="w-9 h-9 rounded-xl bg-[#e7e7ff] text-[#696cff] flex items-center justify-center font-bold shadow-sm">
-                  <BookOpen size={18} />
+          {/* CỘT PHẢI (4/12): Sticky Summary */}
+          <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-20">
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 space-y-4">
+              <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center">
+                  <BookOpen size={17} />
                 </div>
                 <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#566a7f]">Tóm tắt Yêu cầu Lớp</h3>
-                  <p className="text-[10px] text-[#a1acb8]">Cập nhật theo biểu mẫu của bạn</p>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">Tóm tắt yêu cầu</h3>
+                  <p className="text-[11px] text-slate-400">Cập nhật trực tiếp theo biểu mẫu</p>
                 </div>
               </div>
 
               <div className="space-y-2.5 text-xs">
-                <div className="flex items-center justify-between py-1.5 border-b border-gray-50">
-                  <span className="text-[#a1acb8]">Học sinh:</span>
-                  <span className="font-bold text-[#566a7f]">
-                    {selectedStudentObj ? selectedStudentObj.fullName : <span className="text-[#a1acb8] font-normal italic">Chưa chọn con</span>}
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-50">
+                  <span className="text-slate-500">Học sinh:</span>
+                  <span className="font-semibold text-slate-800">
+                    {selectedStudentObj ? selectedStudentObj.fullName : <span className="text-slate-400 italic">Chưa chọn</span>}
                   </span>
                 </div>
-
-                <div className="flex items-center justify-between py-1.5 border-b border-gray-50">
-                  <span className="text-[#a1acb8]">Môn học & Lớp:</span>
-                  <span className="font-bold text-[#566a7f] text-right">
-                    {subject ? `${subject}${grade ? ` (${grade})` : ''}` : <span className="text-[#a1acb8] font-normal italic">Chưa nhập</span>}
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-50">
+                  <span className="text-slate-500">Môn học & Lớp:</span>
+                  <span className="font-semibold text-slate-800 text-right">
+                    {subject ? `${subject}${grade ? ` (${grade})` : ''}` : <span className="text-slate-400 italic">Chưa nhập</span>}
                   </span>
                 </div>
-
-                <div className="flex items-center justify-between py-1.5 border-b border-gray-50">
-                  <span className="text-[#a1acb8]">Đối tượng gia sư:</span>
-                  <span className="font-semibold text-[#566a7f]">
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-50">
+                  <span className="text-slate-500">Gia sư mong muốn:</span>
+                  <span className="font-semibold text-slate-800">
                     {tutorTypePref === 'STUDENT' ? 'Sinh viên' : tutorTypePref === 'TEACHER' ? 'Giáo viên' : 'Linh hoạt'}
                     {tutorGenderPref === 'MALE' ? ' (Nam)' : tutorGenderPref === 'FEMALE' ? ' (Nữ)' : ''}
                   </span>
                 </div>
-
-                <div className="flex items-center justify-between py-1.5 border-b border-gray-50">
-                  <span className="text-[#a1acb8]">Hình thức học:</span>
-                  <span className="font-semibold text-[#566a7f]">
-                    {learningMode === 'OFFLINE' ? '🏠 Tại nhà (Offline)' : '💻 Học Online'}
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-50">
+                  <span className="text-slate-500">Hình thức học:</span>
+                  <span className="font-semibold text-slate-800">
+                    {learningMode === 'OFFLINE' ? 'Tại nhà (Offline)' : 'Học Online'}
                   </span>
                 </div>
-
-                <div className="flex items-center justify-between py-1.5 border-b border-gray-50">
-                  <span className="text-[#a1acb8]">Tần suất:</span>
-                  <span className="font-bold text-[#696cff]">{sessionsPerWeek} buổi / tuần</span>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-50">
+                  <span className="text-slate-500">Tần suất học:</span>
+                  <span className="font-bold text-indigo-600">{sessionsPerWeek} buổi / tuần</span>
                 </div>
-
-                <div className="flex items-center justify-between py-1.5 border-b border-gray-50">
-                  <span className="text-[#a1acb8]">Học phí đề xuất:</span>
-                  <span className="font-bold text-[#566a7f]">{formatVND(budgetPerSession)} / buổi</span>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-50">
+                  <span className="text-slate-500">Thời lượng mỗi ca:</span>
+                  <span className="font-bold text-slate-800">{sessionDurationMinutes} phút ({(sessionDurationMinutes / 60).toFixed(1).replace('.0', '')}h)</span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-50">
+                  <span className="text-slate-500">Học phí dự kiến:</span>
+                  <span className="font-semibold text-slate-800">{formatVND(budgetPerSession)} / buổi</span>
                 </div>
               </div>
 
-              {/* Ước tính học phí tháng */}
-              <div className="p-3.5 bg-gradient-to-br from-[#f8f9fa] to-[#e7e7ff]/40 rounded-xl border border-[#696cff]/20 space-y-1">
+              <div className="p-3.5 bg-indigo-50/70 rounded-xl border border-indigo-100 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-[#566a7f]">Dự tính học phí / tháng:</span>
-                  <span className="text-base font-extrabold text-[#696cff]">{formatVND(estimatedMonthlyCost)}</span>
+                  <span className="text-[11px] font-semibold text-slate-700">Ước tính học phí / tháng:</span>
+                  <span className="text-base font-bold text-indigo-600">{formatVND(estimatedMonthlyCost)}</span>
                 </div>
-                <p className="text-[10px] text-[#a1acb8] leading-tight">
-                  (4 tuần × {sessionsPerWeek} buổi × {formatVND(budgetPerSession)}. Phụ huynh thanh toán trực tiếp cho gia sư vào cuối tháng).
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Phụ huynh thanh toán trực tiếp cho gia sư vào cuối tháng (tính theo số buổi học thực tế).
                 </p>
               </div>
 
-              {/* Lịch học / Ca rảnh */}
-              <div className="pt-1">
-                <div className="text-[11px] font-bold text-[#566a7f] mb-1.5">Lịch học mong muốn:</div>
-                {flexibleSchedule ? (
-                  <div className="text-[11px] text-[#696cff] bg-[#e7e7ff]/60 px-3 py-2 rounded-xl flex items-center gap-2">
-                    <Handshake size={14} className="shrink-0" />
-                    <span>Hai bên tự thỏa thuận lịch sau</span>
-                  </div>
-                ) : selectedSlots.length > 0 ? (
-                  <div className="flex flex-wrap gap-1">
-                    {selectedSlots.slice(0, 4).map((s) => (
-                      <span key={s} className="text-[10px] px-2 py-0.5 rounded-md bg-[#e7e7ff] text-[#696cff] font-medium">
-                        {s}
-                      </span>
-                    ))}
-                    {selectedSlots.length > 4 && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-gray-100 text-gray-500 font-medium">
-                        +{selectedSlots.length - 4} ca khác
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <div className="text-[11px] text-gray-400 italic">Chưa chọn ca rảnh nào</div>
-                )}
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 space-y-1 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600 font-medium">Cọc cam kết phía gia sư:</span>
+                  <strong className="text-slate-800">{formatVND(expectedTutorDeposit)}</strong>
+                </div>
+                <p className="text-slate-400">
+                  Gia sư nộp khoản cọc này cho trung tâm để cam kết nhận lớp trước khi mở khóa SĐT & địa chỉ của bạn.
+                </p>
               </div>
             </div>
 
-            {/* Card 2: Cam kết & Quyền lợi phụ huynh */}
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 sm:p-6 space-y-3.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#566a7f] flex items-center gap-2">
-                <ShieldCheck size={16} className="text-emerald-500" />
-                <span>Quyền Lợi & Bảo Hành</span>
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 space-y-3">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                <ShieldCheck size={16} className="text-emerald-600" />
+                <span>Cam kết quy trình</span>
               </div>
 
-              <div className="space-y-3">
-                <div className="flex items-start gap-2.5">
-                  <div className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <Check size={12} strokeWidth={3} />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-[#566a7f]">Dạy thử 1 - 2 buổi đánh giá</div>
-                    <p className="text-[11px] text-[#a1acb8] leading-relaxed">
-                      Chỉ chốt lớp khi con hiểu bài và gia đình thực sự hài lòng.
-                    </p>
-                  </div>
+              <div className="space-y-2.5 text-[11px] text-slate-600">
+                <div className="flex items-start gap-2">
+                  <Check size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                  <span><strong>Duyệt hồ sơ trước khi kết nối:</strong> Phụ huynh xem lý lịch, chuyên môn gia sư do Admin đề xuất rồi mới đồng ý.</span>
                 </div>
-
-                <div className="flex items-start gap-2.5">
-                  <div className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <Check size={12} strokeWidth={3} />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-[#566a7f]">Bảo hành đổi gia sư 30 ngày</div>
-                    <p className="text-[11px] text-[#a1acb8] leading-relaxed">
-                      Hỗ trợ đổi gia sư mới miễn phí trong 24h nếu trong tháng đầu phát sinh vấn đề.
-                    </p>
-                  </div>
+                <div className="flex items-start gap-2">
+                  <Check size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                  <span><strong>Dạy thử đánh giá chất lượng:</strong> Được đề xuất lịch thử, đánh giá đạt mới chốt thời khóa biểu chính thức.</span>
                 </div>
-
-                <div className="flex items-start gap-2.5">
-                  <div className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <Check size={12} strokeWidth={3} />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-[#566a7f]">Gia sư đã xác thực KYC</div>
-                    <p className="text-[11px] text-[#a1acb8] leading-relaxed">
-                      Kiểm duyệt 100% bằng cấp, CCCD và điểm uy tín Karma minh bạch.
-                    </p>
-                  </div>
+                <div className="flex items-start gap-2">
+                  <Check size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                  <span><strong>Điều chỉnh linh hoạt số buổi:</strong> Có thể giảm số buổi/tuần sau dạy thử nếu muốn giảm tải cho con.</span>
                 </div>
               </div>
             </div>
 
-            {/* Card 3: Hotline hỗ trợ trực tiếp */}
-            <div className="bg-gradient-to-r from-[#696cff]/10 to-[#e7e7ff]/30 rounded-2xl border border-[#696cff]/20 p-4 text-xs space-y-1.5">
-              <div className="font-bold text-[#696cff] flex items-center gap-1.5">
+            <div className="bg-indigo-50/60 rounded-2xl border border-indigo-100 p-4 text-xs space-y-1">
+              <div className="font-semibold text-indigo-700 flex items-center gap-1.5">
                 <PhoneCall size={14} />
-                <span>Cần tư vấn hỗ trợ xếp lớp?</span>
+                <span>Hỗ trợ điều phối lớp học</span>
               </div>
-              <p className="text-[11px] text-[#697a8d] leading-relaxed">
-                Đội ngũ Học vụ hỗ trợ từ 8h00 - 22h00 qua Hotline: <strong className="text-[#566a7f]">0123 456 789</strong>.
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                Bộ phận Học vụ hỗ trợ 8h00 – 22h00 hàng ngày qua tổng đài trung tâm.
               </p>
             </div>
           </div>

@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsUUID, IsString, IsNumber, Min, Max, IsDecimal } from 'class-validator';
+import { IsNotEmpty, IsUUID, IsString, IsNumber, Min, Max, IsOptional } from 'class-validator';
 
 export class CreateRequestDto {
   @IsNotEmpty({ message: 'Học sinh không được để trống' })
@@ -32,15 +32,19 @@ export class CreateRequestDto {
   @IsString()
   tutorGenderPref: string; // MALE, FEMALE, ANY
 
+  @IsOptional()
   @IsString()
   learningMode?: string; // OFFLINE, ONLINE
 
+  @IsOptional()
   @IsString()
   address?: string;
 
+  @IsOptional()
   @IsString()
   tutorTypePref?: string; // STUDENT, TEACHER, ANY
 
+  @IsOptional()
   @IsString()
   requirements?: string;
 }

@@ -7,8 +7,14 @@ import {
   SessionStatus, 
   NotificationType, 
   RequestStatus, 
-  ApplicationStatus 
+  ApplicationStatus,
+  LeaveStatus 
 } from '@prisma/client';
+import {
+  findScheduleOverlap,
+  normalizeDayOfWeek,
+  parseTimeToMinutes,
+} from '../../utils/schedule-conflict.util';
 
 @Injectable()
 export class SessionService {
@@ -89,14 +95,66 @@ export class SessionService {
 
         // Lưu danh sách ca học cố định (ClassSchedule)
         if (dto.schedules && Array.isArray(dto.schedules) && dto.schedules.length > 0) {
+          const normalizedInputSlots = dto.schedules.map((s: any) => ({
+            dayOfWeek: Number(s.dayOfWeek) || 2,
+            slotStart: s.slotStart || '19:30',
+            slotEnd: s.slotEnd || '21:00',
+          }));
+
+          for (const slot of normalizedInputSlots) {
+            const startMin = parseTimeToMinutes(slot.slotStart);
+            const endMin = parseTimeToMinutes(slot.slotEnd);
+            if (startMin === null || endMin === null || endMin <= startMin) {
+              throw new BadRequestException(`Khung giờ học không hợp lệ (${slot.slotStart} - ${slot.slotEnd})`);
+            }
+          }
+
+          const [studentOtherSchedules, tutorOtherSchedules] = await Promise.all([
+            tx.classSchedule.findMany({
+              where: {
+                isActive: true,
+                deletedAt: null,
+                class: {
+                  studentId: targetClass.studentId,
+                  id: { not: classId },
+                  status: ClassStatus.TEACHING,
+                  deletedAt: null,
+                },
+              },
+            }),
+            targetClass.tutorId
+              ? tx.classSchedule.findMany({
+                  where: {
+                    isActive: true,
+                    deletedAt: null,
+                    class: {
+                      tutorId: targetClass.tutorId,
+                      id: { not: classId },
+                      status: ClassStatus.TEACHING,
+                      deletedAt: null,
+                    },
+                  },
+                })
+              : Promise.resolve([]),
+          ]);
+
+          const studentConflict = findScheduleOverlap(studentOtherSchedules, normalizedInputSlots);
+          if (studentConflict) {
+            throw new BadRequestException(`Lịch học vừa chọn bị trùng với lớp khác của học sinh (${studentConflict})`);
+          }
+          const tutorConflict = findScheduleOverlap(tutorOtherSchedules, normalizedInputSlots);
+          if (tutorConflict) {
+            throw new BadRequestException(`Lịch học vừa chọn bị trùng với lịch dạy khác của gia sư (${tutorConflict})`);
+          }
+
           await tx.classSchedule.deleteMany({ where: { classId } });
-          for (const s of dto.schedules) {
+          for (const s of normalizedInputSlots) {
             await tx.classSchedule.create({
               data: {
                 classId,
-                dayOfWeek: Number(s.dayOfWeek) || 2,
-                slotStart: s.slotStart || '19:30',
-                slotEnd: s.slotEnd || '21:00',
+                dayOfWeek: s.dayOfWeek,
+                slotStart: s.slotStart,
+                slotEnd: s.slotEnd,
                 isActive: true
               }
             });
@@ -106,8 +164,9 @@ export class SessionService {
           const startDate = dto.startDate ? new Date(dto.startDate) : new Date(Date.now() + 24 * 60 * 60 * 1000);
           for (let dayOffset = 0; dayOffset < 28; dayOffset++) {
             const curDate = new Date(startDate.getTime() + dayOffset * 24 * 60 * 60 * 1000);
-            const vnDay = curDate.getDay() === 0 ? 8 : curDate.getDay() + 1; // 2=T2, ..., 8=CN
-            const matchedSlot = dto.schedules.find((s: any) => Number(s.dayOfWeek) === vnDay);
+            const jsDay = curDate.getDay();
+            const vnDay = jsDay === 0 ? 8 : jsDay + 1;
+            const matchedSlot = normalizedInputSlots.find((s) => normalizeDayOfWeek(s.dayOfWeek) === jsDay);
 
             if (matchedSlot) {
               const [h, m] = (matchedSlot.slotStart || '19:30').split(':').map(Number);
@@ -167,7 +226,27 @@ export class SessionService {
         }
       }
 
-      // 4. Nếu REJECT_PARENT: Hủy lớp
+      // 4. Nếu REJECT_PARENT hoặc đóng/hủy lớp: dọn lịch và hủy các buổi SCHEDULED / đơn nghỉ PENDING
+      if (newClassStatus === ClassStatus.CLOSED || newClassStatus === ClassStatus.OPEN) {
+        const now = new Date();
+        await tx.classSchedule.updateMany({
+          where: { classId, deletedAt: null },
+          data: { isActive: false, deletedAt: now },
+        });
+        await tx.session.updateMany({
+          where: { classId, status: SessionStatus.SCHEDULED, deletedAt: null },
+          data: { deletedAt: now },
+        });
+        await tx.tutorLeave.updateMany({
+          where: { session: { classId }, status: LeaveStatus.PENDING },
+          data: { status: LeaveStatus.REJECTED },
+        });
+        await tx.studentLeave.updateMany({
+          where: { session: { classId }, status: LeaveStatus.PENDING },
+          data: { status: LeaveStatus.REJECTED },
+        });
+      }
+
       if (dto.action === 'REJECT_PARENT') {
         if (targetClass.tutorRequestId) {
           await tx.tutorRequest.update({
@@ -310,12 +389,15 @@ export class SessionService {
     return { message: `Đã tự động duyệt ${count} buổi học.` };
   }
 
-  async recordAttendance(tutorId: string, dto: { classId: string; startTime: string; endTime: string; description?: string }) {
+  async recordAttendance(
+    tutorId: string,
+    dto: { sessionId?: string; classId: string; startTime: string; endTime: string; description?: string },
+  ) {
     const targetClass = await this.prisma.class.findUnique({
       where: { id: dto.classId },
     });
 
-    if (!targetClass) {
+    if (!targetClass || targetClass.deletedAt) {
       throw new NotFoundException('Không tìm thấy lớp học');
     }
 
@@ -323,13 +405,86 @@ export class SessionService {
       throw new ForbiddenException('Bạn không phải là gia sư của lớp học này');
     }
 
+    if (targetClass.status !== ClassStatus.TEACHING && targetClass.status !== ClassStatus.TRIAL) {
+      throw new BadRequestException('Chỉ có thể điểm danh cho lớp đang học chính thức hoặc đang dạy thử');
+    }
+
+    const validateWindow = (actualStart: Date, actualEnd: Date) => {
+      if (isNaN(actualStart.getTime()) || isNaN(actualEnd.getTime())) {
+        throw new BadRequestException('Thời gian bắt đầu hoặc kết thúc điểm danh không hợp lệ');
+      }
+      if (actualEnd.getTime() <= actualStart.getTime()) {
+        throw new BadRequestException('Giờ kết thúc phải sau giờ bắt đầu');
+      }
+      const durationMinutes = (actualEnd.getTime() - actualStart.getTime()) / (60 * 1000);
+      if (durationMinutes < 30 || durationMinutes > 360) {
+        throw new BadRequestException('Thời lượng buổi học điểm danh phải từ 30 phút đến 6 giờ');
+      }
+      if (actualStart.getTime() > Date.now() + 30 * 60 * 1000) {
+        throw new BadRequestException('Không thể điểm danh trước thời gian học diễn ra hơn 30 phút');
+      }
+    };
+
+    // Nếu điểm danh từ 1 ca SCHEDULED có sẵn -> cập nhật trực tiếp ca đó (tránh trùng lặp)
+    if (dto.sessionId) {
+      const existing = await this.prisma.session.findUnique({ where: { id: dto.sessionId } });
+      if (!existing || existing.deletedAt || existing.classId !== dto.classId) {
+        throw new NotFoundException('Không tìm thấy buổi học để điểm danh');
+      }
+      if (existing.status !== SessionStatus.SCHEDULED) {
+        throw new BadRequestException('Buổi học này không ở trạng thái chờ học (SCHEDULED) để điểm danh');
+      }
+
+      const actualStart = dto.startTime ? new Date(dto.startTime) : existing.scheduledTime;
+      const actualEnd = dto.endTime
+        ? new Date(dto.endTime)
+        : new Date(actualStart.getTime() + 90 * 60 * 1000);
+      validateWindow(actualStart, actualEnd);
+
+      const updated = await this.prisma.session.update({
+        where: { id: dto.sessionId },
+        data: {
+          actualStart,
+          actualEnd,
+          status: SessionStatus.ATTENDED,
+          tutorNotes: dto.description || existing.tutorNotes || null,
+        },
+      });
+      return {
+        message: 'Đã điểm danh buổi học thành công! Chờ Phụ huynh xác nhận.',
+        session: updated,
+      };
+    }
+
+    if (!dto.startTime || !dto.endTime) {
+      throw new BadRequestException('Vui lòng nhập đầy đủ giờ bắt đầu và kết thúc buổi học');
+    }
+
+    const actualStart = new Date(dto.startTime);
+    const actualEnd = new Date(dto.endTime);
+    validateWindow(actualStart, actualEnd);
+
+    const overlapStart = new Date(actualStart.getTime() - 60 * 60 * 1000);
+    const overlapEnd = new Date(actualEnd.getTime() + 60 * 60 * 1000);
+    const duplicate = await this.prisma.session.findFirst({
+      where: {
+        classId: dto.classId,
+        deletedAt: null,
+        status: { in: [SessionStatus.ATTENDED, SessionStatus.CONFIRMED] },
+        scheduledTime: { gte: overlapStart, lte: overlapEnd },
+      },
+    });
+    if (duplicate) {
+      throw new BadRequestException('Đã tồn tại bản ghi điểm danh trùng khung giờ này cho lớp học');
+    }
+
     const session = await this.prisma.session.create({
       data: {
         classId: dto.classId,
-        scheduledTime: new Date(dto.startTime),
-        actualStart: new Date(dto.startTime),
-        actualEnd: new Date(dto.endTime),
-        status: 'ATTENDED',
+        scheduledTime: actualStart,
+        actualStart,
+        actualEnd,
+        status: SessionStatus.ATTENDED,
         tutorNotes: dto.description || null,
       },
     });
@@ -395,7 +550,7 @@ export class SessionService {
       }
 
       return {
-        message: 'Xác nhận buổi học thành công! Đã thanh toán thù lao vào ví gia sư.',
+        message: 'Đã xác nhận hoàn thành buổi học! Buổi học đã được tính vào bảng đối soát tháng.',
         session: updatedSession,
       };
     });

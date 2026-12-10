@@ -129,6 +129,19 @@ export class StudentsService {
       throw new ForbiddenException('Bạn không có quyền xóa hồ sơ học sinh này');
     }
 
+    const activeClassCount = await this.prisma.class.count({
+      where: {
+        studentId,
+        deletedAt: null,
+        status: { in: ['TEACHING', 'TRIAL', 'DEPOSIT'] },
+      },
+    });
+    if (activeClassCount > 0) {
+      throw new BadRequestException(
+        'Không thể xóa hồ sơ con khi con đang có lớp học hoạt động. Vui lòng liên hệ trung tâm để được hỗ trợ.',
+      );
+    }
+
     await this.prisma.student.update({
       where: { id: studentId },
       data: { deletedAt: new Date(), deletedBy: parentId },

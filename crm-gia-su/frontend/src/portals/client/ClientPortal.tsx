@@ -1,15 +1,46 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { 
-  Calendar, UserCheck, Plus, MapPin, AlertTriangle, GraduationCap, 
-  Search, Star, ArrowRight, ClipboardList, BookOpen, 
-  X, RefreshCw, Phone, ShieldCheck, ChevronLeft, ChevronRight,
-  Settings, Users, User, Briefcase, Clock, FileText, Check
+import { formatDate } from '../../utils/date';
+import {
+  Calendar,
+  UserCheck,
+  Plus,
+  MapPin,
+  AlertTriangle,
+  GraduationCap,
+  Star,
+  ArrowRight,
+  ClipboardList,
+  BookOpen,
+  X,
+  RefreshCw,
+  Phone,
+  ChevronRight,
+  Settings,
+  User,
+  Briefcase,
+  Clock,
+  FileText,
+  Check,
+  CheckCircle2,
+  Sparkles,
+  BellRing,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
+
+const DAY_LABELS: Record<number, string> = {
+  0: 'CN',
+  2: 'T2',
+  3: 'T3',
+  4: 'T4',
+  5: 'T5',
+  6: 'T6',
+  7: 'T7',
+  8: 'CN',
+};
 
 export default function ClientPortal() {
   const { activeProfile, user } = useAuth();
@@ -19,26 +50,20 @@ export default function ClientPortal() {
   const [classes, setClasses] = useState<any[]>([]);
   const [tutorRequests, setTutorRequests] = useState<any[]>([]);
   const [students, setStudents] = useState<any[]>([]);
+  const [tutorLeaves, setTutorLeaves] = useState<any[]>([]);
   const [profileInfo, setProfileInfo] = useState<any>(null);
   const [parentStats, setParentStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  // Bộ lọc dữ liệu tìm kiếm
-  const [searchQuery, setSearchQuery] = useState('');
+  // Bộ lọc nhỏ cho danh sách lớp đang học trên tổng quan
   const [selectedStudentFilter, setSelectedStudentFilter] = useState('ALL');
-  const [classStatusFilter, setClassStatusFilter] = useState<'ALL' | 'TEACHING' | 'TRIAL' | 'CLOSED'>('ALL');
-  const [requestStatusFilter, setRequestStatusFilter] = useState<'ALL' | 'PUBLISHED' | 'CONSULTING' | 'MATCHED' | 'CANCELLED'>('ALL');
-
-  // Phân trang danh sách lớp học
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 6;
 
   // Modal Hồ Sơ Phụ Huynh
   const [profileModalOpen, setProfileModalOpen] = useState(false);
-  const [profForm, setProfForm] = useState({ 
-    fullName: '', 
-    address: '', 
-    district: '', 
+  const [profForm, setProfForm] = useState({
+    fullName: '',
+    address: '',
+    district: '',
     province: '',
     occupation: '',
     contactTimePref: 'ANYTIME',
@@ -47,7 +72,7 @@ export default function ClientPortal() {
   });
   const [profileLoading, setProfileLoading] = useState(false);
 
-  // Modal Sổ Nhật Ký Buổi Học (Session Journal)
+  // Modal Sổ Nhật Ký Buổi Học
   const [selectedClassForJournal, setSelectedClassForJournal] = useState<any | null>(null);
   const [sessions, setSessions] = useState<any[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
@@ -64,29 +89,24 @@ export default function ClientPortal() {
   const [disputeReasonText, setDisputeReasonText] = useState('');
   const [disputeSubmitting, setDisputeSubmitting] = useState(false);
 
-  // Modal Kích hoạt Bảo hành Đổi gia sư 30 ngày
-  const [warrantyModalClass, setWarrantyModalClass] = useState<any | null>(null);
-  const [warrantyReason, setWarrantyReason] = useState('Phương pháp giảng dạy chưa phù hợp với lực học của con');
-  const [warrantyNotes, setWarrantyNotes] = useState('');
-  const [warrantySubmitting, setWarrantySubmitting] = useState(false);
-
-  // Tải dữ liệu từ Backend
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       if (isParent) {
-        const [profRes, statsRes, clsRes, reqsRes, stuRes] = await Promise.allSettled([
+        const [profRes, statsRes, clsRes, reqsRes, stuRes, leavesRes] = await Promise.allSettled([
           api.get('/api/v1/crm/parent/profile'),
           api.get('/api/v1/crm/parent/stats'),
           api.get('/api/v1/crm/parent/classes'),
           api.get('/api/v1/tutor-requests/my'),
           api.get('/api/v1/students'),
+          api.get('/api/v1/leaves'),
         ]);
-        
+
         if (clsRes.status === 'fulfilled') setClasses(clsRes.value.data || []);
         if (reqsRes.status === 'fulfilled') setTutorRequests(reqsRes.value.data || []);
         if (stuRes.status === 'fulfilled') setStudents(stuRes.value.data || []);
         if (statsRes.status === 'fulfilled') setParentStats(statsRes.value.data);
+        if (leavesRes.status === 'fulfilled') setTutorLeaves(leavesRes.value.data?.tutorLeaves || []);
 
         if (profRes.status === 'fulfilled') {
           const pData = profRes.value.data;
@@ -105,23 +125,30 @@ export default function ClientPortal() {
       }
     } catch (err) {
       console.error('Lỗi khi tải dữ liệu phụ huynh:', err);
-      toast.error('Không thể đồng bộ dữ liệu lớp học');
+      toast.error('Không thể đồng bộ dữ liệu tổng quan');
     } finally {
       setLoading(false);
     }
-  };
+  }, [isParent]);
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [fetchData]);
 
-  // Xử lý Cập nhật Hồ Sơ Phụ Huynh
+  useEffect(() => {
+    const handleProfileUpdated = () => {
+      fetchData();
+    };
+    window.addEventListener('parent-profile-updated', handleProfileUpdated);
+    return () => window.removeEventListener('parent-profile-updated', handleProfileUpdated);
+  }, [fetchData]);
+
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setProfileLoading(true);
     try {
       await api.post('/api/v1/crm/parent/profile', profForm);
-      toast.success('Đã cập nhật hồ sơ phụ huynh thành công!');
+      toast.success('Đã cập nhật hồ sơ gia đình!');
       setProfileModalOpen(false);
       fetchData();
     } catch (err: any) {
@@ -131,9 +158,9 @@ export default function ClientPortal() {
     }
   };
 
-  // Mở Sổ Nhật Ký Buổi Học
   const openClassJournal = async (cls: any) => {
     setSelectedClassForJournal(cls);
+    setSessionTab('ALL');
     setSessionsLoading(true);
     try {
       const res = await api.get(`/api/v1/sessions?classId=${cls.id}`);
@@ -145,17 +172,16 @@ export default function ClientPortal() {
     }
   };
 
-  // Xác nhận buổi học & Chấm sao
   const handleConfirmSessionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewingSession) return;
     setReviewSubmitting(true);
     try {
-      const res = await api.post(`/api/v1/sessions/${reviewingSession.id}/confirm`, {
+      await api.post(`/api/v1/sessions/${reviewingSession.id}/confirm`, {
         rating: ratingScore,
-        feedback: feedbackText,
+        feedback: feedbackText || undefined,
       });
-      toast.success(res.data.message || 'Xác nhận buổi học thành công!');
+      toast.success('Đã xác nhận hoàn thành buổi học!');
       setReviewingSession(null);
       setFeedbackText('');
       setRatingScore(5);
@@ -168,7 +194,6 @@ export default function ClientPortal() {
     }
   };
 
-  // Khiếu nại buổi học
   const handleDisputeSessionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!disputingSession || !disputeReasonText.trim()) return;
@@ -177,7 +202,7 @@ export default function ClientPortal() {
       const res = await api.post(`/api/v1/sessions/${disputingSession.id}/dispute`, {
         reason: disputeReasonText,
       });
-      toast.success(res.data.message || 'Đã gửi khiếu nại tới bộ phận học vụ!');
+      toast.success(res.data.message || 'Đã gửi khiếu nại tới trung tâm!');
       setDisputingSession(null);
       setDisputeReasonText('');
       if (selectedClassForJournal) openClassJournal(selectedClassForJournal);
@@ -189,837 +214,738 @@ export default function ClientPortal() {
     }
   };
 
-  // Yêu cầu đổi gia sư (Bảo lưu số buổi)
-  const handleWarrantySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!warrantyModalClass) return;
-    setWarrantySubmitting(true);
-    try {
-      const res = await api.post(`/api/v1/finance/class/${warrantyModalClass.id}/warranty-claim`, {
-        reason: warrantyReason,
-        notes: warrantyNotes,
+  // Lớp đang hoạt động (ưu tiên TEACHING, lọc theo học sinh nếu chọn)
+  const activeTeachingClasses = useMemo(() => {
+    return classes
+      .filter((c) => c.status === 'TEACHING')
+      .filter((c) => selectedStudentFilter === 'ALL' || c.studentId === selectedStudentFilter);
+  }, [classes, selectedStudentFilter]);
+
+  // Thống kê số buổi đã học trong tháng
+  const sessionsThisMonth = useMemo(() => {
+    const now = new Date();
+    let count = 0;
+    classes.forEach((cls) => {
+      if (!Array.isArray(cls.sessions)) return;
+      cls.sessions.forEach((s: any) => {
+        if (s.status === 'CONFIRMED' || s.status === 'ATTENDED') {
+          const d = new Date(s.scheduledTime);
+          if (d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) count++;
+        }
       });
-      toast.success(res.data.message || 'Đã gửi yêu cầu đổi gia sư thành công! Quản lý lớp sẽ sớm liên hệ lại.');
-      setWarrantyModalClass(null);
-      setWarrantyNotes('');
-      fetchData();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Gửi yêu cầu đổi gia sư thất bại');
-    } finally {
-      setWarrantySubmitting(false);
+    });
+    return count;
+  }, [classes]);
+
+  // Danh sách lịch học sắp tới của tất cả các con (5 buổi gần nhất)
+  const upcomingSessions = useMemo(() => {
+    const nowMs = Date.now() - 2 * 60 * 60 * 1000;
+    const list: Array<{
+      id: string;
+      scheduledTime: string;
+      subject: string;
+      studentName: string;
+      tutorName: string;
+      cls: any;
+    }> = [];
+
+    classes.forEach((cls) => {
+      if (cls.status !== 'TEACHING' || !Array.isArray(cls.sessions)) return;
+      cls.sessions.forEach((s: any) => {
+        if (s.status === 'SCHEDULED' && new Date(s.scheduledTime).getTime() >= nowMs) {
+          list.push({
+            id: s.id,
+            scheduledTime: s.scheduledTime,
+            subject: cls.tutorRequest?.subject || 'Lớp học',
+            studentName: cls.student?.fullName || 'Học sinh',
+            tutorName: cls.tutor?.fullName || 'Gia sư',
+            cls,
+          });
+        }
+      });
+    });
+
+    return list
+      .sort((a, b) => new Date(a.scheduledTime).getTime() - new Date(b.scheduledTime).getTime())
+      .slice(0, 5);
+  }, [classes]);
+
+  // Hàng đợi việc cần xử lý ngay (Action Queue)
+  const actionItems = useMemo(() => {
+    const items: Array<{
+      id: string;
+      tag: string;
+      tagClass: string;
+      title: string;
+      desc: string;
+      actionLabel: string;
+      to?: string;
+      onClick?: () => void;
+    }> = [];
+
+    tutorRequests.forEach((req) => {
+      if (req.status === 'CANCELLED' || req.status === 'MATCHED') return;
+      if (req.proposedTutorId && !req.clientApprovedAt && !req.depositPaid) {
+        items.push({
+          id: `approve-${req.id}`,
+          tag: 'Duyệt gia sư',
+          tagClass: 'bg-amber-100 text-amber-800',
+          title: `${req.subject} (${req.grade}) — Bé ${req.student?.fullName}`,
+          desc: `Trung tâm đề xuất gia sư ${req.proposedTutor?.fullName || 'phù hợp'}. Mời bạn xem hồ sơ & phản hồi.`,
+          actionLabel: 'Xem & duyệt',
+          to: '/client/requests',
+        });
+      } else if (req.proposedTutorId && req.depositPaid && !req.trialScheduleClient) {
+        items.push({
+          id: `trial-sched-${req.id}`,
+          tag: 'Chọn lịch thử',
+          tagClass: 'bg-indigo-100 text-indigo-800',
+          title: `${req.subject} (${req.grade}) — GS ${req.proposedTutor?.fullName || ''}`,
+          desc: 'Gia sư đã nộp cọc cam kết. Hãy đề xuất ngày giờ buổi dạy thử đầu tiên.',
+          actionLabel: 'Đề xuất lịch',
+          to: '/client/requests',
+        });
+      } else if (req.proposedTutorId && req.trialCompleted && req.clientTrialPassed === null) {
+        items.push({
+          id: `trial-eval-${req.id}`,
+          tag: 'Chốt lớp thử',
+          tagClass: 'bg-emerald-100 text-emerald-800',
+          title: `${req.subject} (${req.grade}) — GS ${req.proposedTutor?.fullName || ''}`,
+          desc: 'Buổi dạy thử đã xong. Hãy gửi đánh giá để mở lớp chính thức hoặc đổi gia sư.',
+          actionLabel: 'Đánh giá ngay',
+          to: '/client/requests',
+        });
+      }
+    });
+
+    classes.forEach((cls) => {
+      const pending = Array.isArray(cls.sessions)
+        ? cls.sessions.filter((s: any) => s.status === 'ATTENDED')
+        : [];
+      if (pending.length > 0) {
+        items.push({
+          id: `confirm-sess-${cls.id}`,
+          tag: 'Xác nhận buổi',
+          tagClass: 'bg-sky-100 text-sky-800',
+          title: `${cls.tutorRequest?.subject || 'Lớp học'} — Bé ${cls.student?.fullName}`,
+          desc: `Có ${pending.length} buổi gia sư đã điểm danh & ghi nhật ký chờ bạn xác nhận.`,
+          actionLabel: 'Xem nhật ký',
+          onClick: () => openClassJournal(cls),
+        });
+      }
+    });
+
+    const pendingLeaves = tutorLeaves.filter((l) => l.status === 'PENDING');
+    if (pendingLeaves.length > 0) {
+      items.push({
+        id: 'pending-tutor-leaves',
+        tag: 'Dời lịch',
+        tagClass: 'bg-rose-100 text-rose-800',
+        title: `${pendingLeaves.length} đơn xin dời lịch từ gia sư`,
+        desc: `Gia sư ${pendingLeaves[0]?.tutor?.fullName || ''} đề xuất buổi dạy bù mới chờ bạn duyệt.`,
+        actionLabel: 'Duyệt lịch bù',
+        to: '/client/leaves',
+      });
     }
-  };
 
-  // Bộ lọc dữ liệu lớp học nâng cao
-  const filteredClasses = useMemo(() => {
-    return classes.filter((cls) => {
-      if (classStatusFilter !== 'ALL' && cls.status !== classStatusFilter) {
-        return false;
-      }
-      if (selectedStudentFilter !== 'ALL' && cls.studentId !== selectedStudentFilter) {
-        return false;
-      }
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const studentMatch = cls.student?.fullName?.toLowerCase().includes(q);
-        const subjectMatch = cls.tutorRequest?.subject?.toLowerCase().includes(q);
-        const tutorMatch = cls.tutor?.fullName?.toLowerCase().includes(q);
-        return studentMatch || subjectMatch || tutorMatch;
-      }
-      return true;
-    });
-  }, [classes, classStatusFilter, selectedStudentFilter, searchQuery]);
+    return items;
+  }, [tutorRequests, classes, tutorLeaves]);
 
-  // Phân trang lớp học
-  const totalPages = Math.ceil(filteredClasses.length / itemsPerPage) || 1;
-  const paginatedClasses = useMemo(() => {
-    const start = (currentPage - 1) * itemsPerPage;
-    return filteredClasses.slice(start, start + itemsPerPage);
-  }, [filteredClasses, currentPage]);
+  // Tóm tắt trạng thái các yêu cầu đang mở (chỉ hiện tối đa 3 dòng tóm tắt bên cột phải)
+  const activePipelineRequests = useMemo(() => {
+    return tutorRequests.filter((r) => r.status !== 'CANCELLED' && r.status !== 'MATCHED');
+  }, [tutorRequests]);
 
-  // Bộ lọc Yêu cầu tìm gia sư
-  const filteredRequests = useMemo(() => {
-    return tutorRequests.filter((req) => {
-      if (requestStatusFilter !== 'ALL' && req.status !== requestStatusFilter) {
-        return false;
-      }
-      if (selectedStudentFilter !== 'ALL' && req.studentId !== selectedStudentFilter) {
-        return false;
-      }
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const studentMatch = req.student?.fullName?.toLowerCase().includes(q);
-        const subjectMatch = req.subject?.toLowerCase().includes(q);
-        return studentMatch || subjectMatch;
-      }
-      return true;
-    });
-  }, [tutorRequests, requestStatusFilter, selectedStudentFilter, searchQuery]);
-
-  // Kiểm tra thiếu địa chỉ
   const isAddressMissing = profileInfo && (!profileInfo.address || !profileInfo.district || !profileInfo.province);
+
+  const getMiniStageText = (req: any) => {
+    if (req.proposedTutorId && req.trialCompleted && req.clientTrialPassed === false) return 'Chờ đổi gia sư mới';
+    if (req.proposedTutorId && req.trialCompleted) return 'Chờ bạn đánh giá thử';
+    if (req.proposedTutorId && req.depositPaid && req.trialScheduleClient) return 'Đang triển khai dạy thử';
+    if (req.proposedTutorId && req.depositPaid) return 'Chờ bạn chọn lịch thử';
+    if (req.proposedTutorId && req.clientApprovedAt) return 'Chờ gia sư nộp cọc';
+    if (req.proposedTutorId) return 'Chờ bạn duyệt gia sư';
+    return 'Trung tâm đang ghép gia sư';
+  };
 
   return (
     <PageTemplate
-      title="Quản Trị Học Tập Gia Đình"
-      subtitle="Theo dõi tiến độ học tập, quản lý yêu cầu gia sư và bảo lưu quyền lợi học phí"
+      title="Tổng Quan Học Tập Gia Đình"
+      subtitle="Theo dõi việc cần xử lý, lịch học sắp tới và tiến độ các lớp của con"
       badge="Phụ Huynh"
     >
       <div className="w-full space-y-5 text-left font-sans text-slate-700">
-        
-        {/* 1. Header Family Card & Quick Metrics Bar */}
-        <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-xs">
-          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-            
-            {/* Parent Identity & Summary */}
-            <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-base shrink-0">
-                {profileInfo?.fullName ? profileInfo.fullName.slice(0, 2).toUpperCase() : 'PH'}
-              </div>
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-base font-semibold text-slate-800">
-                    {profileInfo?.fullName || 'Tài khoản Phụ huynh'}
-                  </h2>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200/60">
-                    Phụ huynh chính
-                  </span>
-                </div>
-                <div className="flex items-center gap-2.5 text-xs text-slate-500 flex-wrap">
-                  <span className="flex items-center gap-1">
-                    <Phone size={12} className="text-slate-400" />
-                    {profileInfo?.user?.phone || user?.phone || 'Chưa cập nhật SĐT'}
-                  </span>
-                  <span className="hidden sm:inline text-slate-300">•</span>
-                  <span className="flex items-center gap-1">
-                    <MapPin size={12} className={isAddressMissing ? 'text-amber-500' : 'text-slate-400'} />
-                    {profileInfo?.district && profileInfo?.province 
-                      ? `${profileInfo.district}, ${profileInfo.province}`
-                      : 'Chưa cập nhật khu vực'}
-                  </span>
-                </div>
-              </div>
+        {/* 1. HERO WELCOME BANNER */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-violet-600 p-5 sm:p-6 text-white shadow-sm">
+          <div className="absolute -right-10 -top-10 w-44 h-44 rounded-full bg-white/10 pointer-events-none" />
+          <div className="absolute right-20 -bottom-12 w-32 h-32 rounded-full bg-white/5 pointer-events-none" />
+
+          <div className="relative z-10 space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-medium text-indigo-50">
+              <Sparkles size={12} />
+              <span>Không gian quản lý học tập gia đình</span>
             </div>
-
-            {/* Header Action Buttons - Single Clean Profile Setting */}
-            <div className="flex items-center gap-2 w-full lg:w-auto">
-              <button
-                onClick={() => setProfileModalOpen(true)}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
-              >
-                <Settings size={13} />
-                <span>Hồ Sơ Gia Đình</span>
-              </button>
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight">
+              Xin chào, {profileInfo?.fullName || activeProfile?.name || 'Phụ huynh'}
+            </h2>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-indigo-100">
+              <span className="inline-flex items-center gap-1">
+                <Phone size={12} />
+                {profileInfo?.user?.phone || user?.phone || 'Chưa cập nhật SĐT'}
+              </span>
+              <span>•</span>
+              <span className="inline-flex items-center gap-1">
+                <MapPin size={12} />
+                {profileInfo?.district && profileInfo?.province
+                  ? `${profileInfo.district}, ${profileInfo.province}`
+                  : 'Chưa cập nhật địa chỉ khu vực'}
+              </span>
             </div>
-          </div>
-
-          {/* 4 Clean Metric Counters linking to dedicated modules */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100">
-            <Link 
-              to="/client/children"
-              className="p-3 bg-white hover:bg-slate-50/80 rounded-lg border border-slate-200/70 hover:border-indigo-300 transition-all cursor-pointer flex items-center justify-between group"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 group-hover:bg-indigo-50 group-hover:text-indigo-600 flex items-center justify-center font-semibold shrink-0 transition-colors">
-                  <GraduationCap size={18} />
-                </div>
-                <div>
-                  <div className="text-lg font-bold text-slate-800 leading-none">
-                    {parentStats?.studentsCount ?? students.length}
-                  </div>
-                  <div className="text-xs font-medium text-slate-500 mt-1">Con cái quản lý</div>
-                </div>
-              </div>
-              <ChevronRight size={15} className="text-slate-300 group-hover:text-indigo-600 transition-colors" />
-            </Link>
-
-            <Link 
-              to="/client/requests"
-              className="p-3 bg-white hover:bg-slate-50/80 rounded-lg border border-slate-200/70 hover:border-indigo-300 transition-all cursor-pointer flex items-center justify-between group"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 group-hover:bg-indigo-50 group-hover:text-indigo-600 flex items-center justify-center font-semibold shrink-0 transition-colors">
-                  <ClipboardList size={18} />
-                </div>
-                <div>
-                  <div className="text-lg font-bold text-slate-800 leading-none">
-                    {parentStats?.requestsCount ?? tutorRequests.length}
-                  </div>
-                  <div className="text-xs font-medium text-slate-500 mt-1">Yêu cầu tìm kiếm</div>
-                </div>
-              </div>
-              <ChevronRight size={15} className="text-slate-300 group-hover:text-indigo-600 transition-colors" />
-            </Link>
-
-            <button 
-              type="button"
-              onClick={() => setClassStatusFilter(classStatusFilter === 'TEACHING' ? 'ALL' : 'TEACHING')}
-              className={`p-3 rounded-lg border transition-all cursor-pointer flex items-center gap-3 text-left w-full group ${
-                classStatusFilter === 'TEACHING'
-                  ? 'bg-emerald-50/70 border-emerald-300 ring-1 ring-emerald-200'
-                  : 'bg-white hover:bg-slate-50/80 border-slate-200/70 hover:border-emerald-300'
-              }`}
-            >
-              <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 group-hover:bg-emerald-50 group-hover:text-emerald-600 flex items-center justify-center font-semibold shrink-0 transition-colors">
-                <BookOpen size={18} />
-              </div>
-              <div>
-                <div className="text-lg font-bold text-slate-800 leading-none">
-                  {parentStats?.activeClassesCount ?? classes.filter(c => c.status === 'TEACHING').length}
-                </div>
-                <div className="text-xs font-medium text-slate-500 mt-1">Lớp chính thức</div>
-              </div>
-            </button>
-
-            <button 
-              type="button"
-              onClick={() => setClassStatusFilter(classStatusFilter === 'TRIAL' ? 'ALL' : 'TRIAL')}
-              className={`p-3 rounded-lg border transition-all cursor-pointer flex items-center gap-3 text-left w-full group ${
-                classStatusFilter === 'TRIAL'
-                  ? 'bg-amber-50/70 border-amber-300 ring-1 ring-amber-200'
-                  : 'bg-white hover:bg-slate-50/80 border-slate-200/70 hover:border-amber-300'
-              }`}
-            >
-              <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 group-hover:bg-amber-50 group-hover:text-amber-600 flex items-center justify-center font-semibold shrink-0 transition-colors">
-                <UserCheck size={18} />
-              </div>
-              <div>
-                <div className="text-lg font-bold text-slate-800 leading-none">
-                  {parentStats?.trialClassesCount ?? classes.filter(c => c.status === 'TRIAL').length}
-                </div>
-                <div className="text-xs font-medium text-slate-500 mt-1">Lớp dạy thử</div>
-              </div>
-            </button>
           </div>
         </div>
 
-        {/* Missing Address Banner */}
-        {isAddressMissing && (
-          <div className="bg-amber-50/80 border border-amber-200/80 rounded-xl p-3.5 flex items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2.5">
-              <AlertTriangle className="text-amber-600 shrink-0" size={17} />
-              <div className="text-amber-900">
-                <span className="font-semibold">Chưa hoàn thiện địa chỉ nơi ở: </span>
-                <span className="text-amber-800">Cập nhật khu vực để hệ thống ưu tiên gợi ý các gia sư ở gần nhà nhất.</span>
+        {/* 2. 4 KPI CARDS TINH GỌN */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <Link
+            to="/client/children"
+            className="bg-white rounded-xl border border-slate-200/80 p-4 hover:border-indigo-300 transition-all shadow-sm flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <GraduationCap size={20} />
               </div>
+              <div>
+                <div className="text-xl font-bold text-slate-800 leading-none">
+                  {parentStats?.studentsCount ?? students.length}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">Hồ sơ con</div>
+              </div>
+            </div>
+            <ChevronRight size={16} className="text-slate-300 group-hover:text-indigo-600 transition-colors" />
+          </Link>
+
+          <Link
+            to="/client/requests"
+            className="bg-white rounded-xl border border-slate-200/80 p-4 hover:border-amber-300 transition-all shadow-sm flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <ClipboardList size={20} />
+              </div>
+              <div>
+                <div className="text-xl font-bold text-slate-800 leading-none">
+                  {activePipelineRequests.length}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">Yêu cầu đang ghép</div>
+              </div>
+            </div>
+            <ChevronRight size={16} className="text-slate-300 group-hover:text-amber-600 transition-colors" />
+          </Link>
+
+          <Link
+            to="/client/attendance"
+            className="bg-white rounded-xl border border-slate-200/80 p-4 hover:border-emerald-300 transition-all shadow-sm flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <BookOpen size={20} />
+              </div>
+              <div>
+                <div className="text-xl font-bold text-slate-800 leading-none">
+                  {parentStats?.activeClassesCount ?? classes.filter((c) => c.status === 'TEACHING').length}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">Lớp chính thức</div>
+              </div>
+            </div>
+            <ChevronRight size={16} className="text-slate-300 group-hover:text-emerald-600 transition-colors" />
+          </Link>
+
+          <Link
+            to="/client/attendance"
+            className="bg-white rounded-xl border border-slate-200/80 p-4 hover:border-sky-300 transition-all shadow-sm flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                <UserCheck size={20} />
+              </div>
+              <div>
+                <div className="text-xl font-bold text-slate-800 leading-none">{sessionsThisMonth}</div>
+                <div className="text-xs text-slate-500 mt-1">Buổi học tháng này</div>
+              </div>
+            </div>
+            <ChevronRight size={16} className="text-slate-300 group-hover:text-sky-600 transition-colors" />
+          </Link>
+        </div>
+
+        {/* Nhắc thiếu địa chỉ (chỉ hiện khi thiếu) */}
+        {isAddressMissing && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5 text-amber-900">
+              <AlertTriangle className="text-amber-600 shrink-0" size={16} />
+              <span>
+                <strong>Chưa hoàn thiện địa chỉ nơi ở:</strong> Cập nhật quận/huyện để trung tâm gợi ý gia sư gần nhà chính xác hơn.
+              </span>
             </div>
             <button
               onClick={() => setProfileModalOpen(true)}
-              className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-md font-medium shrink-0 transition-colors cursor-pointer"
+              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold shrink-0 cursor-pointer"
             >
-              Cập nhật ngay
+              Cập nhật
             </button>
           </div>
         )}
 
-        {/* SECTION 1: LỚP HỌC ĐANG THEO DÕI & SỔ NHẬT KÝ */}
-        <div className="space-y-3.5">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-800">Lớp Học Đang Theo Dõi</h3>
-              <p className="text-xs text-slate-400">Theo dõi số buổi còn lại, nhật ký buổi học và tiến độ từng môn</p>
-            </div>
-
-            <div className="flex items-center gap-2 text-xs">
-              <Link
-                to="/client/attendance"
-                className="px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 rounded-lg transition-colors flex items-center gap-1 font-medium shadow-2xs"
-              >
-                <UserCheck size={13} />
-                <span>Xem Điểm Danh Chi Tiết</span>
-              </Link>
-              <Link
-                to="/client/leaves"
-                className="px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 rounded-lg transition-colors flex items-center gap-1 font-medium shadow-2xs"
-              >
-                <Calendar size={13} />
-                <span>Báo Nghỉ</span>
-              </Link>
-            </div>
+        {/* 3. BỐ CỤC CHÍNH 2 CỘT (8/12 Trái + 4/12 Phải) */}
+        {loading ? (
+          <div className="bg-white rounded-2xl p-14 text-center text-xs text-slate-400 flex flex-col items-center gap-2 border border-slate-200/80 shadow-sm">
+            <RefreshCw size={22} className="animate-spin text-indigo-600" />
+            <span>Đang tải tổng quan học tập...</span>
           </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* CỘT TRÁI (8/12): VIỆC CẦN LÀM & LỚP ĐANG HỌC */}
+            <div className="lg:col-span-8 space-y-5">
+              {/* Khối A: Việc cần bạn xử lý ngay */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+                  <div className="flex items-center gap-2">
+                    <BellRing size={16} className={actionItems.length > 0 ? 'text-indigo-600' : 'text-slate-400'} />
+                    <h3 className="text-sm font-bold text-slate-800">Việc cần bạn xử lý</h3>
+                    {actionItems.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">
+                        {actionItems.length}
+                      </span>
+                    )}
+                  </div>
+                  <Link to="/client/requests" className="text-xs font-semibold text-indigo-600 hover:underline">
+                    Tới Yêu cầu &rarr;
+                  </Link>
+                </div>
 
-          {/* Search & Filter Bar */}
-          <div className="bg-white rounded-xl border border-slate-200/80 p-3 shadow-2xs">
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-              <div className="sm:col-span-6 relative">
-                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
-                  <Search size={14} />
-                </span>
-                <input
-                  type="text"
-                  placeholder="Tìm kiếm theo tên con, môn học, tên gia sư..."
-                  value={searchQuery}
-                  onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                  className="w-full pl-9 pr-8 py-1.5 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 transition-colors"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600"
-                  >
-                    <X size={13} />
-                  </button>
+                {actionItems.length === 0 ? (
+                  <div className="px-5 py-4 text-xs text-slate-500 flex items-center gap-2">
+                    <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                    <span>Hiện không có mục nào chờ bạn duyệt. Tất cả lịch học và yêu cầu đã được cập nhật.</span>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {actionItems.slice(0, 5).map((item) => (
+                      <div
+                        key={item.id}
+                        className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${item.tagClass}`}>
+                              {item.tag}
+                            </span>
+                            <span className="text-xs font-bold text-slate-800 truncate">{item.title}</span>
+                          </div>
+                          <p className="text-xs text-slate-500">{item.desc}</p>
+                        </div>
+
+                        {item.to ? (
+                          <Link
+                            to={item.to}
+                            className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shrink-0 inline-flex items-center gap-1 self-start sm:self-center"
+                          >
+                            <span>{item.actionLabel}</span>
+                            <ArrowRight size={13} />
+                          </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={item.onClick}
+                            className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shrink-0 inline-flex items-center gap-1 self-start sm:self-center cursor-pointer"
+                          >
+                            <span>{item.actionLabel}</span>
+                            <ArrowRight size={13} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
 
-              <div className="sm:col-span-3">
-                <select
-                  value={selectedStudentFilter}
-                  onChange={(e) => { setSelectedStudentFilter(e.target.value); setCurrentPage(1); }}
-                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="ALL">Tất cả con cái ({students.length})</option>
-                  {students.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      Con: {s.fullName} ({s.grade || 'Khối lớp'})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* Khối B: Lớp học chính thức đang theo dõi (Compact & Tinh gọn) */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-800">Lớp học đang diễn ra</h3>
+                    <p className="text-[11px] text-slate-400">Xem nhanh thời khóa biểu, gia sư và nhật ký buổi học</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {students.length > 1 && (
+                      <select
+                        value={selectedStudentFilter}
+                        onChange={(e) => setSelectedStudentFilter(e.target.value)}
+                        className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:border-indigo-500"
+                      >
+                        <option value="ALL">Tất cả con ({students.length})</option>
+                        {students.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            Bé {s.fullName}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <Link to="/client/attendance" className="text-xs font-semibold text-indigo-600 hover:underline">
+                      Chi tiết lớp &rarr;
+                    </Link>
+                  </div>
+                </div>
 
-              <div className="sm:col-span-3">
-                <select
-                  value={classStatusFilter}
-                  onChange={(e) => { setClassStatusFilter(e.target.value as any); setCurrentPage(1); }}
-                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="ALL">Tất cả trạng thái ({classes.length})</option>
-                  <option value="TEACHING">Đang học chính thức</option>
-                  <option value="TRIAL">Đang dạy thử</option>
-                  <option value="CLOSED">Đã kết thúc / Hủy</option>
-                </select>
+                {activeTeachingClasses.length === 0 ? (
+                  <div className="p-8 text-center space-y-2.5">
+                    <BookOpen size={34} className="mx-auto text-slate-300" />
+                    <p className="text-xs font-semibold text-slate-700">Chưa có lớp học chính thức nào đang diễn ra</p>
+                    <p className="text-[11px] text-slate-400 max-w-sm mx-auto">
+                      Sau khi hoàn tất bước dạy thử và chốt lịch học chính thức, lớp học sẽ hiển thị tại đây.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {activeTeachingClasses.map((cls) => {
+                      const clsSessions = Array.isArray(cls.sessions) ? cls.sessions : [];
+                      const completedCount = clsSessions.filter(
+                        (s: any) => s.status === 'CONFIRMED' || s.status === 'ATTENDED',
+                      ).length;
+                      const pendingCount = clsSessions.filter((s: any) => s.status === 'ATTENDED').length;
+                      const schedulesText =
+                        cls.classSchedules && cls.classSchedules.length > 0
+                          ? cls.classSchedules
+                              .map((sch: any) => `${DAY_LABELS[sch.dayOfWeek] || `T${sch.dayOfWeek}`} (${sch.slotStart})`)
+                              .join(' • ')
+                          : cls.tutorRequest?.scheduleNotes || 'Theo thỏa thuận';
+
+                      return (
+                        <div key={cls.id} className="p-5 hover:bg-slate-50/60 transition-colors space-y-3">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-sm font-bold text-slate-800">
+                                  {cls.tutorRequest?.subject || 'Lớp học'} ({cls.student?.grade || cls.tutorRequest?.grade})
+                                </span>
+                                <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold">
+                                  Bé {cls.student?.fullName}
+                                </span>
+                                {pendingCount > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">
+                                    {pendingCount} buổi chờ duyệt
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <span>
+                                  Gia sư: <strong className="text-slate-700">{cls.tutor?.fullName || 'Chưa rõ'}</strong>
+                                  {cls.tutor?.user?.phone ? ` (${cls.tutor.user.phone})` : ''}
+                                </span>
+                                <span>•</span>
+                                <span className="text-emerald-700 font-semibold">
+                                  {Number(cls.hourlyRate).toLocaleString('vi-VN')} đ/buổi
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openClassJournal(cls)}
+                                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                              >
+                                <BookOpen size={13} />
+                                <span>Sổ nhật ký ({clsSessions.length})</span>
+                              </button>
+                              <Link
+                                to="/client/attendance"
+                                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg"
+                              >
+                                Đánh giá
+                              </Link>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-lg border border-slate-100">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Calendar size={12} className="text-indigo-500" />
+                              <span>TKB: {schedulesText}</span>
+                            </span>
+                            <span>
+                              Đã học: <strong className="text-slate-700">{completedCount} buổi</strong>
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
-          </div>
 
-          {/* Classes Cards List */}
-          {loading ? (
-            <div className="bg-white rounded-xl p-12 text-center text-xs text-slate-400 flex flex-col items-center gap-2 border border-slate-200/80">
-              <RefreshCw size={20} className="animate-spin text-indigo-600" />
-              <span>Đang tải danh sách lớp học...</span>
-            </div>
-          ) : filteredClasses.length === 0 ? (
-            <div className="bg-white rounded-xl p-10 text-center border border-slate-200/80 space-y-2.5">
-              <BookOpen size={36} className="mx-auto text-slate-300" />
-              <h4 className="font-semibold text-sm text-slate-700">Chưa có lớp học nào phù hợp</h4>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
-                {searchQuery || selectedStudentFilter !== 'ALL' || classStatusFilter !== 'ALL'
-                  ? 'Không có kết quả khớp với bộ lọc hiện tại. Thử chọn lại bộ lọc hoặc từ khóa tìm kiếm.'
-                  : 'Gia đình bạn hiện chưa có lớp học nào đang diễn ra. Khi yêu cầu tìm gia sư được kết nối thành công, lớp học sẽ xuất hiện tại đây.'}
-              </p>
-              <div className="pt-2">
+            {/* CỘT PHẢI (4/12): LỊCH HỌC SẮP TỚI & PIPELINE TÌM GIA SƯ MINI */}
+            <div className="lg:col-span-4 space-y-5">
+              {/* Khối C: Lịch học sắp tới */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+                  <div className="flex items-center gap-2">
+                    <Calendar size={16} className="text-indigo-600" />
+                    <h3 className="text-sm font-bold text-slate-800">Lịch học sắp tới</h3>
+                  </div>
+                  <Link to="/client/leaves" className="text-[11px] font-semibold text-indigo-600 hover:underline">
+                    Báo nghỉ &rarr;
+                  </Link>
+                </div>
+
+                {upcomingSessions.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400 space-y-1">
+                    <Clock size={26} className="mx-auto text-slate-300" />
+                    <p>Chưa có buổi học nào được lên lịch sắp tới.</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {upcomingSessions.map((item) => {
+                      const d = new Date(item.scheduledTime);
+                      return (
+                        <div key={item.id} className="px-5 py-3 flex items-center gap-3 hover:bg-slate-50/70 transition-colors">
+                          <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-700 flex flex-col items-center justify-center shrink-0">
+                            <span className="text-[10px] font-semibold uppercase leading-none">
+                              Th{d.getMonth() + 1}
+                            </span>
+                            <span className="text-sm font-bold leading-tight mt-0.5">{d.getDate()}</span>
+                          </div>
+                          <div className="min-w-0 flex-1 text-xs">
+                            <div className="font-bold text-slate-800 truncate">
+                              {item.subject} • {item.studentName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5">
+                              <span>{d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                              <span>•</span>
+                              <span className="truncate">GS {item.tutorName}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Khối D: Tóm tắt tiến trình tìm gia sư (Widget gọn, không show hết card) */}
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+                  <h3 className="text-sm font-bold text-slate-800">Tiến trình tìm gia sư</h3>
+                  <Link to="/client/requests" className="text-[11px] font-semibold text-indigo-600 hover:underline">
+                    Quản lý ({tutorRequests.length}) &rarr;
+                  </Link>
+                </div>
+
+                {activePipelineRequests.length === 0 ? (
+                  <div className="p-5 text-center space-y-2.5">
+                    <p className="text-xs text-slate-500">Không có yêu cầu nào đang chờ ghép.</p>
+                    <Link
+                      to="/client/request-tutor"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg"
+                    >
+                      <Plus size={13} /> Tạo yêu cầu mới
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {activePipelineRequests.slice(0, 3).map((req) => (
+                      <Link
+                        key={req.id}
+                        to="/client/requests"
+                        className="px-5 py-3 flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors"
+                      >
+                        <div className="min-w-0 text-xs">
+                          <div className="font-semibold text-slate-800 truncate">
+                            {req.subject} ({req.grade}) — {req.student?.fullName}
+                          </div>
+                          <div className="text-[11px] text-indigo-600 font-medium mt-0.5 truncate">
+                            {getMiniStageText(req)}
+                          </div>
+                        </div>
+                        <ChevronRight size={15} className="text-slate-300 shrink-0" />
+                      </Link>
+                    ))}
+                    {activePipelineRequests.length > 3 && (
+                      <div className="px-5 py-2.5 bg-slate-50/50 text-center">
+                        <Link to="/client/requests" className="text-[11px] font-semibold text-indigo-600 hover:underline">
+                          Xem thêm {activePipelineRequests.length - 3} yêu cầu khác
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Khối E: Lối tắt Hồ sơ con (Gọn 1 dòng, không lặp card) */}
+              <div className="bg-slate-50 rounded-2xl border border-slate-200/80 p-4 flex items-center justify-between gap-3">
+                <div className="text-xs">
+                  <div className="font-bold text-slate-800">Hồ sơ các con ({students.length})</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[200px]">
+                    {students.length > 0 ? students.map((s) => s.fullName).join(', ') : 'Chưa thêm hồ sơ con'}
+                  </div>
+                </div>
                 <Link
-                  to="/client/requests"
-                  className="px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1.5"
+                  to="/client/children"
+                  className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg shrink-0"
                 >
-                  <span>Xem Tiến Trình Tìm Gia Sư</span>
-                  <ArrowRight size={13} />
+                  Quản lý
                 </Link>
               </div>
             </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {paginatedClasses.map((cls) => {
-                  const isTeaching = cls.status === 'TEACHING';
-                  const isTrial = cls.status === 'TRIAL';
-                  const remaining = cls.remainingSessions ?? 0;
-                  const totalEstimated = 8;
-                  const progressPct = Math.min(100, Math.round(((totalEstimated - remaining) / totalEstimated) * 100));
-
-                  return (
-                    <div
-                      key={cls.id}
-                      className="bg-white rounded-xl p-4 border border-slate-200/80 hover:border-slate-300 transition-all flex flex-col justify-between space-y-3 group shadow-2xs"
-                    >
-                      {/* Card Header: Student & Subject */}
-                      <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md inline-block">
-                              Học sinh: {cls.student?.fullName || 'Học viên'}
-                            </span>
-                            <h3 className="font-semibold text-sm text-slate-800 mt-1">
-                              {cls.tutorRequest?.subject || 'Lớp Kèm Học'}
-                            </h3>
-                            <div className="text-xs text-slate-400">
-                              Khối lớp: {cls.student?.grade || cls.tutorRequest?.grade || 'Chưa cập nhật'}
-                            </div>
-                          </div>
-
-                          <span
-                            className={`px-2 py-0.5 text-[11px] font-medium rounded-full shrink-0 ${
-                              isTeaching
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                                : isTrial
-                                ? 'bg-amber-50 text-amber-700 border border-amber-200/60'
-                                : 'bg-slate-100 text-slate-600 border border-slate-200'
-                            }`}
-                          >
-                            {isTeaching ? 'Chính thức' : isTrial ? 'Dạy thử' : cls.status}
-                          </span>
-                        </div>
-
-                        {/* Tutor Info Preview */}
-                        <div className="p-2 bg-slate-50 rounded-lg border border-slate-100 flex items-center justify-between text-xs">
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center font-semibold text-xs shrink-0">
-                              {cls.tutor?.fullName ? cls.tutor.fullName.slice(0, 2).toUpperCase() : 'GS'}
-                            </div>
-                            <div>
-                              <div className="font-medium text-slate-700 truncate max-w-[130px]">
-                                {cls.tutor?.fullName || 'Chờ điều phối'}
-                              </div>
-                              <div className="text-[10px] text-slate-400">Gia sư phụ trách</div>
-                            </div>
-                          </div>
-
-                          {cls.tutor?.ratingAvg && (
-                            <span className="flex items-center gap-1 font-semibold text-amber-600 bg-white px-1.5 py-0.5 rounded border border-slate-200/60 text-[11px]">
-                              <Star size={11} fill="#d97706" className="text-amber-600" /> {Number(cls.tutor.ratingAvg).toFixed(1)}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Progress & Sessions */}
-                        <div className="space-y-1 pt-0.5">
-                          <div className="flex justify-between items-center text-xs">
-                            <span className="text-slate-500">Số buổi còn lại:</span>
-                            <strong className="text-indigo-600 font-semibold">{remaining} buổi</strong>
-                          </div>
-                          <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                            <div 
-                              className="bg-indigo-600 h-full rounded-full transition-all"
-                              style={{ width: `${Math.max(12, progressPct)}%` }}
-                            />
-                          </div>
-                          <div className="flex justify-between items-center text-[11px] text-slate-400">
-                            <span>{parseInt(cls.hourlyRate).toLocaleString()} đ/buổi</span>
-                            <span>{cls._count?.sessions || 0} buổi đã dạy</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Action Buttons */}
-                      <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                        <button
-                          onClick={() => openClassJournal(cls)}
-                          className="w-full py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <BookOpen size={13} />
-                          <span>Sổ Nhật Ký Buổi Học ({cls._count?.sessions || 0})</span>
-                        </button>
-
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <Link
-                            to="/client/leaves"
-                            className="py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-md transition-colors text-center flex items-center justify-center gap-1"
-                          >
-                            <Calendar size={12} />
-                            <span>Báo nghỉ</span>
-                          </Link>
-
-                          {isTeaching ? (
-                            <button
-                              onClick={() => setWarrantyModalClass(cls)}
-                              className="py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/60 text-xs font-medium rounded-md transition-colors text-center flex items-center justify-center gap-1 cursor-pointer"
-                              title="Đổi gia sư thay thế và bảo lưu toàn bộ số buổi còn lại"
-                            >
-                              <ShieldCheck size={12} />
-                              <span>Đổi gia sư</span>
-                            </button>
-                          ) : (
-                            <Link
-                              to="/client/attendance"
-                              className="py-1 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-medium rounded-md transition-colors text-center flex items-center justify-center gap-1"
-                            >
-                              <UserCheck size={12} />
-                              <span>Điểm danh</span>
-                            </Link>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Pagination Controls */}
-              {totalPages > 1 && (
-                <div className="bg-white rounded-lg p-3 border border-slate-200/80 flex items-center justify-between text-xs">
-                  <span className="text-slate-500">
-                    Hiển thị {(currentPage - 1) * itemsPerPage + 1} - {Math.min(currentPage * itemsPerPage, filteredClasses.length)} trong {filteredClasses.length} lớp học
-                  </span>
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      disabled={currentPage === 1}
-                      className="p-1 rounded border border-slate-200 disabled:opacity-30 hover:bg-slate-100 cursor-pointer"
-                    >
-                      <ChevronLeft size={15} />
-                    </button>
-                    <span className="px-2.5 py-0.5 font-medium text-slate-700">
-                      {currentPage} / {totalPages}
-                    </span>
-                    <button
-                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                      disabled={currentPage === totalPages}
-                      className="p-1 rounded border border-slate-200 disabled:opacity-30 hover:bg-slate-100 cursor-pointer"
-                    >
-                      <ChevronRight size={15} />
-                    </button>
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* SECTION 2: TIẾN TRÌNH TÌM GIA SƯ GẦN ĐÂY */}
-        <div className="space-y-3.5 pt-2">
-          <div className="flex justify-between items-center">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-800">Yêu Cầu Tìm Gia Sư Gần Đây</h3>
-              <p className="text-xs text-slate-400">Theo dõi hồ sơ gia sư ứng tuyển và duyệt lịch dạy thử</p>
-            </div>
-            <Link
-              to="/client/requests"
-              className="text-xs font-medium text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
-            >
-              <span>Quản lý yêu cầu ({tutorRequests.length})</span>
-              <ArrowRight size={12} />
-            </Link>
           </div>
+        )}
 
-          {tutorRequests.length === 0 ? (
-            <div className="bg-white rounded-xl p-6 text-center border border-slate-200/80 space-y-2">
-              <ClipboardList size={30} className="mx-auto text-slate-300" />
-              <p className="text-xs text-slate-500">Hiện bạn chưa có yêu cầu tìm kiếm gia sư nào.</p>
-              <Link
-                to="/client/requests"
-                className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700"
-              >
-                <span>Mở trang Yêu cầu tìm gia sư</span>
-                <ArrowRight size={12} />
-              </Link>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {tutorRequests.slice(0, 4).map((req) => {
-                const candidateCount = req._count?.classApplications || req.classApplications?.length || 0;
-                return (
-                  <div
-                    key={req.id}
-                    className="bg-white rounded-xl p-4 border border-slate-200/80 transition-all flex flex-col justify-between space-y-3 shadow-2xs"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex justify-between items-start gap-2">
-                        <div>
-                          <span className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded-full">
-                            {req.status === 'PUBLISHED' ? 'Đang tuyển gia sư' : req.status === 'CONSULTING' ? 'Chờ duyệt hồ sơ' : req.status === 'MATCHED' ? 'Đã khớp lớp' : req.status}
-                          </span>
-                          <h4 className="font-semibold text-sm text-slate-800 mt-1.5">
-                            Môn {req.subject} ({req.grade})
-                          </h4>
-                          <p className="text-xs text-slate-500">
-                            Học sinh: <strong className="text-slate-700 font-medium">{req.student?.fullName}</strong> • {req.sessionsPerWeek} buổi/tuần
-                          </p>
-                        </div>
-                        <span className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded shrink-0">
-                          {parseInt(req.budgetPerSession).toLocaleString()} đ/buổi
-                        </span>
-                      </div>
-
-                      <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-100 text-xs text-slate-600 space-y-1">
-                        <div>📅 Ca rảnh: {req.scheduleNotes || 'Linh hoạt thỏa thuận'}</div>
-                        <div>📍 Hình thức: {req.learningMode === 'ONLINE' ? 'Trực tuyến' : req.address || 'Tại nhà'}</div>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                      <span className="text-indigo-600 font-medium flex items-center gap-1">
-                        <Users size={13} /> {candidateCount} gia sư đã ứng tuyển
-                      </span>
-                      <Link
-                        to="/client/requests"
-                        className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium rounded-md transition-colors flex items-center gap-1"
-                      >
-                        <span>Xem ứng viên</span>
-                        <ArrowRight size={12} />
-                      </Link>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* SECTION 3: HỒ SƠ CON CÁI (CHILDREN SUMMARY) */}
-        <div className="space-y-3.5 pt-2">
-          <div className="flex justify-between items-center">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-800">Hồ Sơ Các Con</h3>
-              <p className="text-xs text-slate-400">Thông tin học sinh và số lớp kèm đang theo học</p>
-            </div>
-            <Link
-              to="/client/children"
-              className="text-xs font-medium text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
-            >
-              <span>Quản lý hồ sơ ({students.length})</span>
-              <ArrowRight size={12} />
-            </Link>
-          </div>
-
-          {students.length === 0 ? (
-            <div className="bg-white rounded-xl p-6 text-center border border-slate-200/80 space-y-2">
-              <GraduationCap size={30} className="mx-auto text-slate-300" />
-              <p className="text-xs text-slate-500">Chưa có thông tin con cái nào được thêm vào hệ thống.</p>
-              <Link
-                to="/client/children"
-                className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700"
-              >
-                <span>Mở trang Quản lý Con Cái</span>
-                <ArrowRight size={12} />
-              </Link>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {students.slice(0, 3).map((stu) => {
-                const studentClasses = classes.filter((c) => c.studentId === stu.id);
-                return (
-                  <div
-                    key={stu.id}
-                    className="bg-white rounded-xl p-4 border border-slate-200/80 space-y-3 flex flex-col justify-between shadow-2xs"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <h4 className="font-semibold text-sm text-slate-800">{stu.fullName}</h4>
-                          <p className="text-xs text-slate-400">
-                            {stu.school || 'Trường chưa cập nhật'} • {stu.grade || 'Khối lớp'}
-                          </p>
-                        </div>
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">
-                          {stu.gender === 'MALE' ? 'Nam' : 'Nữ'}
-                        </span>
-                      </div>
-
-                      <div className="p-2.5 bg-slate-50 rounded-lg text-xs space-y-1 text-slate-600">
-                        {stu.learningStyle && (
-                          <div>📚 Bộ sách: <strong className="text-slate-700 font-medium">{stu.learningStyle}</strong></div>
-                        )}
-                        <div>💡 Học lực: <strong className="text-slate-700 font-medium">{stu.academicLevel === 'EXCELLENT' ? 'Giỏi / Xuất sắc' : stu.academicLevel === 'GOOD' ? 'Khá' : stu.academicLevel === 'WEAK' ? 'Yếu / Mất gốc' : 'Trung bình'}</strong></div>
-                        {stu.subjectsNeeded && (
-                          <div>📝 Môn cần kèm: <strong className="text-slate-700 font-medium">{stu.subjectsNeeded}</strong></div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-100 flex justify-between items-center text-xs">
-                      <span className="text-slate-500">
-                        Đang học: <strong className="text-indigo-600">{studentClasses.length} lớp</strong>
-                      </span>
-                      <Link
-                        to="/client/children"
-                        className="text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-0.5"
-                      >
-                        <span>Chi tiết con</span>
-                        <ChevronRight size={13} />
-                      </Link>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* 4. Modal: Hồ Sơ Gia Đình Phụ Huynh */}
+        {/* Modal: Hồ Sơ Gia Đình Phụ Huynh */}
         {profileModalOpen && (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-100">
-              
-              {/* Modern Header */}
-              <div className="px-6 py-4.5 bg-gradient-to-r from-slate-50 via-white to-indigo-50/40 border-b border-slate-100 flex justify-between items-center">
+              <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-100 flex justify-between items-center">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 shadow-xs">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
                     <Settings size={18} />
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-slate-800 leading-tight">Hồ Sơ Gia Đình & Nơi Ở</h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5">Cập nhật thông tin phụ huynh và địa chỉ đón gia sư</p>
+                    <h3 className="font-bold text-sm text-slate-800">Hồ Sơ Gia Đình & Nơi Ở</h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">Cập nhật thông tin phụ huynh và địa chỉ dạy kèm</p>
                   </div>
                 </div>
                 <button
                   onClick={() => setProfileModalOpen(false)}
-                  className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
                 >
                   <X size={16} />
                 </button>
               </div>
 
               <form onSubmit={handleUpdateProfile} className="p-6 overflow-y-auto space-y-4 text-xs">
-                {/* Group 1: Thông tin liên hệ */}
-                <div className="space-y-3">
-                  <div>
-                    <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1.5">
-                      <User size={13} className="text-indigo-500" />
-                      <span>Họ và Tên Phụ Huynh</span>
-                      <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ví dụ: Nguyễn Văn A"
-                      value={profForm.fullName}
-                      onChange={(e) => setProfForm({ ...profForm, fullName: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-slate-50/60 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500/10 transition-all outline-none"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1.5">
-                        <Phone size={13} className="text-indigo-500" />
-                        <span>Kênh Liên Hệ Ưu Tiên</span>
-                      </label>
-                      <select
-                        value={profForm.preferredContactMethod}
-                        onChange={(e) => setProfForm({ ...profForm, preferredContactMethod: e.target.value })}
-                        className="w-full px-3.5 py-2.5 bg-slate-50/60 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl text-xs font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/10 transition-all outline-none"
-                      >
-                        <option value="CALL">Gọi điện thoại trực tiếp</option>
-                        <option value="ZALO">Nhắn tin Zalo</option>
-                        <option value="EMAIL">Gửi Email</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1.5">
-                        <Clock size={13} className="text-indigo-500" />
-                        <span>Khung Giờ Nhận Cuộc Gọi</span>
-                      </label>
-                      <select
-                        value={profForm.contactTimePref}
-                        onChange={(e) => setProfForm({ ...profForm, contactTimePref: e.target.value })}
-                        className="w-full px-3.5 py-2.5 bg-slate-50/60 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl text-xs font-medium text-slate-700 focus:ring-2 focus:ring-indigo-500/10 transition-all outline-none"
-                      >
-                        <option value="ANYTIME">Linh hoạt mọi lúc</option>
-                        <option value="MORNING">Buổi sáng (8h - 11h30)</option>
-                        <option value="AFTERNOON">Buổi chiều (14h - 17h)</option>
-                        <option value="EVENING">Buổi tối (Sau 18h)</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1.5">
-                      <Briefcase size={13} className="text-indigo-500" />
-                      <span>Nghề Nghiệp / Cơ Quan</span>
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Bác sĩ, Giáo viên, Kinh doanh tự do..."
-                      value={profForm.occupation}
-                      onChange={(e) => setProfForm({ ...profForm, occupation: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-slate-50/60 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500/10 transition-all outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Group 2: Địa chỉ nơi ở */}
-                <div className="space-y-3 pt-3 border-t border-slate-100">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                    <MapPin size={12} className="text-indigo-500" />
-                    <span>Khu Vực & Địa Chỉ Dạy Kèm (Ưu tiên gợi ý gia sư gần nhà)</span>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Địa Chỉ Chi Tiết (Số nhà, Ngõ/Ngách, Tên đường) <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ví dụ: Tòa R2 Chung cư Royal City, 72 Nguyễn Trãi"
-                      value={profForm.address}
-                      onChange={(e) => setProfForm({ ...profForm, address: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-slate-50/60 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500/10 transition-all outline-none"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Quận / Huyện <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Cầu Giấy, Thanh Xuân, Đống Đa..."
-                        value={profForm.district}
-                        onChange={(e) => setProfForm({ ...profForm, district: e.target.value })}
-                        className="w-full px-3.5 py-2.5 bg-slate-50/60 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500/10 transition-all outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Tỉnh / Thành Phố <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Hà Nội, TP.HCM..."
-                        value={profForm.province}
-                        onChange={(e) => setProfForm({ ...profForm, province: e.target.value })}
-                        className="w-full px-3.5 py-2.5 bg-slate-50/60 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500/10 transition-all outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Group 3: Ghi chú */}
-                <div className="space-y-1.5 pt-3 border-t border-slate-100">
-                  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1.5">
-                    <FileText size={13} className="text-indigo-500" />
-                    <span>Lưu Ý Điều Kiện Gia Đình (Tùy chọn)</span>
+                <div>
+                  <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
+                    <User size={13} className="text-indigo-500" />
+                    <span>Họ và Tên Phụ Huynh *</span>
                   </label>
-                  <textarea
-                    rows={2}
-                    placeholder="Chung cư cần quẹt thẻ thang máy, nhà có thú cưng, cần gia sư kiên nhẫn..."
-                    value={profForm.familyNotes}
-                    onChange={(e) => setProfForm({ ...profForm, familyNotes: e.target.value })}
-                    className="w-full p-3 bg-slate-50/60 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500/10 transition-all outline-none resize-none"
+                  <input
+                    type="text"
+                    required
+                    value={profForm.fullName}
+                    onChange={(e) => setProfForm({ ...profForm, fullName: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
                   />
                 </div>
 
-                {/* Modal Footer */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
+                      <Phone size={13} className="text-indigo-500" />
+                      <span>Kênh Liên Hệ Ưu Tiên</span>
+                    </label>
+                    <select
+                      value={profForm.preferredContactMethod}
+                      onChange={(e) => setProfForm({ ...profForm, preferredContactMethod: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none"
+                    >
+                      <option value="CALL">Gọi điện thoại trực tiếp</option>
+                      <option value="ZALO">Nhắn tin Zalo</option>
+                      <option value="EMAIL">Gửi Email</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
+                      <Clock size={13} className="text-indigo-500" />
+                      <span>Khung Giờ Nhận Cuộc Gọi</span>
+                    </label>
+                    <select
+                      value={profForm.contactTimePref}
+                      onChange={(e) => setProfForm({ ...profForm, contactTimePref: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none"
+                    >
+                      <option value="ANYTIME">Linh hoạt mọi lúc</option>
+                      <option value="MORNING">Buổi sáng (8h - 11h30)</option>
+                      <option value="AFTERNOON">Buổi chiều (14h - 17h)</option>
+                      <option value="EVENING">Buổi tối (Sau 18h)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
+                    <Briefcase size={13} className="text-indigo-500" />
+                    <span>Nghề Nghiệp</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={profForm.occupation}
+                    onChange={(e) => setProfForm({ ...profForm, occupation: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
+                  />
+                </div>
+
+                <div className="space-y-3 pt-3 border-t border-slate-100">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">Địa Chỉ Chi Tiết *</label>
+                    <input
+                      type="text"
+                      required
+                      value={profForm.address}
+                      onChange={(e) => setProfForm({ ...profForm, address: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1.5">Quận / Huyện *</label>
+                      <input
+                        type="text"
+                        required
+                        value={profForm.district}
+                        onChange={(e) => setProfForm({ ...profForm, district: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1.5">Tỉnh / Thành Phố *</label>
+                      <input
+                        type="text"
+                        required
+                        value={profForm.province}
+                        onChange={(e) => setProfForm({ ...profForm, province: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
+                    <FileText size={13} className="text-indigo-500" />
+                    <span>Lưu Ý Điều Kiện Gia Đình</span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={profForm.familyNotes}
+                    onChange={(e) => setProfForm({ ...profForm, familyNotes: e.target.value })}
+                    className="w-full p-3 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none resize-none"
+                  />
+                </div>
+
                 <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={() => setProfileModalOpen(false)}
-                    className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                    className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-semibold rounded-xl cursor-pointer"
                   >
-                    Hủy Bỏ
+                    Hủy
                   </button>
                   <button
                     type="submit"
                     disabled={profileLoading}
-                    className="px-5 py-2 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-semibold rounded-xl text-xs shadow-sm shadow-indigo-200 transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
                   >
-                    {profileLoading ? (
-                      <>
-                        <RefreshCw size={13} className="animate-spin" />
-                        <span>Đang lưu...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Check size={14} />
-                        <span>Lưu Thay Đổi</span>
-                      </>
-                    )}
+                    <Check size={14} />
+                    <span>{profileLoading ? 'Đang lưu...' : 'Lưu Thay Đổi'}</span>
                   </button>
                 </div>
               </form>
@@ -1027,46 +953,43 @@ export default function ClientPortal() {
           </div>
         )}
 
-        {/* 5. Modal: Sổ Nhật Ký Buổi Học (Class Journal Modal) */}
+        {/* Modal: Sổ Nhật Ký Buổi Học */}
         {selectedClassForJournal && (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-slate-100">
-              <div className="px-6 py-4.5 bg-gradient-to-r from-slate-50 via-white to-indigo-50/40 border-b border-slate-100 flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 shadow-xs">
-                    <BookOpen size={18} />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-slate-800 leading-tight">
-                      Sổ Nhật Ký: Môn {selectedClassForJournal.tutorRequest?.subject}
-                    </h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Học sinh: <strong className="text-slate-700">{selectedClassForJournal.student?.fullName}</strong> • Gia sư: <strong className="text-slate-700">{selectedClassForJournal.tutor?.fullName || 'Chờ điều phối'}</strong> • {parseInt(selectedClassForJournal.hourlyRate).toLocaleString()} đ/buổi
-                    </p>
-                  </div>
+              <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-100 flex justify-between items-center">
+                <div>
+                  <h3 className="font-bold text-sm text-slate-800">
+                    Sổ Nhật Ký: {selectedClassForJournal.tutorRequest?.subject} — Bé {selectedClassForJournal.student?.fullName}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Gia sư: <strong>{selectedClassForJournal.tutor?.fullName || 'Chưa rõ'}</strong>
+                  </p>
                 </div>
                 <button
                   onClick={() => setSelectedClassForJournal(null)}
-                  className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
                 >
                   <X size={16} />
                 </button>
               </div>
 
               <div className="p-6 overflow-y-auto space-y-4 text-xs">
-                {/* Session Filter Tabs */}
                 <div className="flex gap-1.5 border-b border-slate-100 pb-3">
                   {(['ALL', 'ATTENDED', 'CONFIRMED', 'SCHEDULED'] as const).map((tab) => {
                     const count = tab === 'ALL' ? sessions.length : sessions.filter((s) => s.status === tab).length;
-                    const labels = { ALL: 'Tất cả', ATTENDED: 'Chờ duyệt', CONFIRMED: 'Đã hoàn thành', SCHEDULED: 'Lịch sắp tới' };
+                    const labels = {
+                      ALL: 'Tất cả',
+                      ATTENDED: 'Chờ xác nhận',
+                      CONFIRMED: 'Đã hoàn thành',
+                      SCHEDULED: 'Lịch sắp tới',
+                    };
                     return (
                       <button
                         key={tab}
                         onClick={() => setSessionTab(tab)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                          sessionTab === tab 
-                            ? 'bg-indigo-600 text-white shadow-xs' 
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                          sessionTab === tab ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                         }`}
                       >
                         {labels[tab]} ({count})
@@ -1076,15 +999,7 @@ export default function ClientPortal() {
                 </div>
 
                 {sessionsLoading ? (
-                  <div className="py-12 text-center text-slate-400 flex flex-col items-center gap-2">
-                    <RefreshCw size={22} className="animate-spin text-indigo-600" />
-                    <span className="font-medium text-xs">Đang tải các buổi học...</span>
-                  </div>
-                ) : sessions.length === 0 ? (
-                  <div className="p-8 text-center bg-slate-50 rounded-xl border border-slate-150 text-slate-500 space-y-1">
-                    <BookOpen size={28} className="mx-auto text-slate-300" />
-                    <p className="font-medium">Chưa có buổi học nào được ghi nhận cho lớp này.</p>
-                  </div>
+                  <div className="py-10 text-center text-slate-400">Đang tải...</div>
                 ) : (
                   <div className="space-y-3">
                     {sessions
@@ -1093,68 +1008,46 @@ export default function ClientPortal() {
                         const schedDate = new Date(session.scheduledTime);
                         const isAttended = session.status === 'ATTENDED';
                         const isConfirmed = session.status === 'CONFIRMED';
-                        const isDisputed = session.status === 'DISPUTED';
-
                         return (
                           <div
                             key={session.id}
-                            className={`p-3.5 rounded-xl border transition-all ${
-                              isAttended
-                                ? 'bg-amber-50/50 border-amber-200 shadow-2xs'
-                                : isConfirmed
-                                ? 'bg-white border-slate-200/80'
-                                : 'bg-slate-50/70 border-slate-200'
+                            className={`p-3.5 rounded-xl border ${
+                              isAttended ? 'bg-amber-50/50 border-amber-200' : 'bg-white border-slate-200/80'
                             }`}
                           >
-                            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-1.5">
-                              <div>
-                                <h5 className="font-semibold text-xs text-slate-800">
-                                  Buổi #{sessions.length - idx} • {schedDate.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}
-                                </h5>
-                                <p className="text-[11px] text-slate-400 mt-0.5">
-                                  Giờ dạy: {schedDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
-                                </p>
+                            <div className="flex justify-between items-center gap-2">
+                              <div className="font-semibold text-slate-800">
+                                Buổi #{sessions.length - idx} • {formatDate(schedDate)} (
+                                {schedDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })})
                               </div>
-
-                              <div className="flex items-center gap-1.5">
-                                {isAttended && (
-                                  <span className="px-2.5 py-0.5 bg-amber-100 text-amber-800 rounded-full text-[11px] font-semibold border border-amber-200">
-                                    Chờ bạn duyệt
-                                  </span>
-                                )}
-                                {isConfirmed && (
-                                  <span className="px-2.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[11px] font-semibold border border-emerald-200">
-                                    Đã hoàn thành
-                                  </span>
-                                )}
-                                {isDisputed && (
-                                  <span className="px-2.5 py-0.5 bg-rose-100 text-rose-800 rounded-full text-[11px] font-semibold border border-rose-200">
-                                    Đang khiếu nại
-                                  </span>
-                                )}
-                              </div>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                  isAttended
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : isConfirmed
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {isAttended ? 'Chờ xác nhận' : isConfirmed ? 'Đã hoàn thành' : 'Sắp tới'}
+                              </span>
                             </div>
-
                             {session.tutorNotes && (
-                              <div className="mt-2.5 p-2.5 bg-slate-50/80 rounded-lg border border-slate-100 text-xs text-slate-600">
-                                <strong className="text-slate-800 font-semibold">Nhận xét gia sư: </strong>
-                                <span>{session.tutorNotes}</span>
-                              </div>
+                              <p className="mt-2 text-slate-600 italic bg-slate-50 p-2.5 rounded-lg">{session.tutorNotes}</p>
                             )}
-
                             {isAttended && (
-                              <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-end gap-2">
+                              <div className="mt-3 flex justify-end gap-2">
                                 <button
                                   onClick={() => setDisputingSession(session)}
-                                  className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                                  className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-semibold cursor-pointer"
                                 >
-                                  Khiếu Nại
+                                  Khiếu nại
                                 </button>
                                 <button
                                   onClick={() => setReviewingSession(session)}
-                                  className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors cursor-pointer"
+                                  className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold cursor-pointer"
                                 >
-                                  Duyệt & Đánh Giá
+                                  Xác nhận buổi học
                                 </button>
                               </div>
                             )}
@@ -1168,153 +1061,45 @@ export default function ClientPortal() {
           </div>
         )}
 
-        {/* 6. Modal: Yêu Cầu Đổi Gia Sư (Bảo Lưu Số Buổi) */}
-        {warrantyModalClass && (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
-            <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-100">
-              <div className="px-6 py-4.5 bg-gradient-to-r from-rose-50/60 via-white to-slate-50 border-b border-slate-100 flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center shrink-0 shadow-xs">
-                    <ShieldCheck size={18} />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-slate-800 leading-tight">Yêu Cầu Đổi Gia Sư</h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5">Bảo lưu 100% số buổi học còn lại sang gia sư thay thế</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setWarrantyModalClass(null)}
-                  className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
-                >
+        {/* Modal: Xác nhận buổi học */}
+        {reviewingSession && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl border border-slate-100 text-xs">
+              <div className="flex justify-between items-center border-b border-slate-100 pb-2">
+                <h4 className="font-bold text-sm text-slate-800">Xác nhận hoàn thành buổi học</h4>
+                <button onClick={() => setReviewingSession(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                   <X size={16} />
                 </button>
               </div>
-
-              <form onSubmit={handleWarrantySubmit} className="p-6 space-y-4 text-xs">
-                <div className="p-3.5 bg-amber-50/70 rounded-xl border border-amber-200/80 space-y-1">
-                  <div className="font-semibold text-amber-900">Quyền lợi bảo lưu 100% số buổi học:</div>
-                  <div className="text-amber-800">
-                    Lớp: <strong>{warrantyModalClass.tutorRequest?.subject}</strong> (Con: {warrantyModalClass.student?.fullName}).
-                  </div>
-                  <div className="text-amber-800">
-                    Số buổi còn lại được bảo lưu trọn vẹn: <strong className="text-indigo-600 font-semibold">{warrantyModalClass.remainingSessions ?? 0} buổi</strong>.
-                  </div>
-                  <div className="text-[11px] text-slate-500 pt-1">
-                    Trung tâm sẽ tiếp nhận lý do và nhanh chóng điều phối gia sư thay thế có phương pháp phù hợp hơn cho học sinh.
-                  </div>
+              <form onSubmit={handleConfirmSessionSubmit} className="space-y-4">
+                <div className="flex justify-center gap-2">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <button key={s} type="button" onClick={() => setRatingScore(s)} className="p-1 cursor-pointer">
+                      <Star size={24} fill={s <= ratingScore ? '#f59e0b' : 'none'} className={s <= ratingScore ? 'text-amber-500' : 'text-slate-300'} />
+                    </button>
+                  ))}
                 </div>
-
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">Lý Do Đổi Gia Sư <span className="text-rose-500">*</span></label>
-                  <select
-                    value={warrantyReason}
-                    onChange={(e) => setWarrantyReason(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50/60 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl text-slate-800 focus:ring-2 focus:ring-indigo-500/10 transition-all outline-none font-medium"
-                  >
-                    <option value="Phương pháp giảng dạy chưa phù hợp với lực học của con">Phương pháp giảng dạy chưa phù hợp với lực học của con</option>
-                    <option value="Gia sư thường xuyên đổi lịch hoặc đến muộn">Gia sư thường xuyên đổi lịch hoặc đến muộn</option>
-                    <option value="Học sinh không hòa hợp tâm lý với gia sư">Học sinh không hòa hợp tâm lý với gia sư</option>
-                    <option value="Cần đổi sang giáo viên có chuyên môn sâu hơn">Cần đổi sang giáo viên có chuyên môn sâu hơn</option>
-                    <option value="Lý do khác">Lý do khác</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">Ghi Chú Thêm Cho Trung Tâm</label>
-                  <textarea
-                    rows={3}
-                    placeholder="Mô tả cụ thể mong muốn về gia sư mới..."
-                    value={warrantyNotes}
-                    onChange={(e) => setWarrantyNotes(e.target.value)}
-                    className="w-full p-3 bg-slate-50/60 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl text-slate-800 focus:ring-2 focus:ring-indigo-500/10 transition-all outline-none resize-none"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => setWarrantyModalClass(null)}
-                    className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-semibold rounded-xl text-xs transition-colors cursor-pointer"
-                  >
-                    Hủy
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={warrantySubmitting}
-                    className="px-5 py-2 bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white font-semibold rounded-xl text-xs shadow-sm shadow-rose-200 transition-all cursor-pointer"
-                  >
-                    {warrantySubmitting ? 'Đang gửi...' : 'Gửi Yêu Cầu Đổi Gia Sư'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* 7. Modal: Duyệt Buổi Học & Đánh Giá Sao */}
-        {reviewingSession && (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
-            <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden border border-slate-100">
-              <div className="px-5 py-4 bg-gradient-to-r from-amber-50/60 via-white to-slate-50 border-b border-slate-100 flex justify-between items-center">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center shrink-0">
-                    <Star size={16} />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-xs text-slate-800">Xác Nhận & Đánh Giá Buổi Học</h4>
-                    <p className="text-[10px] text-slate-400">Xác nhận buổi dạy hoàn thành và chấm sao cho gia sư</p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => setReviewingSession(null)} 
-                  className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
-                >
-                  <X size={15} />
-                </button>
-              </div>
-
-              <form onSubmit={handleConfirmSessionSubmit} className="p-5 space-y-4 text-xs">
-                <div className="text-center space-y-2">
-                  <label className="block text-slate-700 font-semibold">Mức độ hài lòng buổi học:</label>
-                  <div className="flex justify-center gap-2">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <button
-                        type="button"
-                        key={s}
-                        onClick={() => setRatingScore(s)}
-                        className="p-1 cursor-pointer transition-transform hover:scale-125"
-                      >
-                        <Star size={24} fill={s <= ratingScore ? '#f59e0b' : 'none'} className={s <= ratingScore ? 'text-amber-500' : 'text-slate-300'} />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">Lời Nhận Xét / Góp Ý</label>
-                  <textarea
-                    rows={3}
-                    placeholder="Gia sư dạy nhiệt tình, con hiểu bài và tiến bộ..."
-                    value={feedbackText}
-                    onChange={(e) => setFeedbackText(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50/60 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl text-slate-800 focus:ring-2 focus:ring-indigo-500/10 transition-all outline-none resize-none"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <textarea
+                  rows={3}
+                  placeholder="Nhận xét về buổi học..."
+                  value={feedbackText}
+                  onChange={(e) => setFeedbackText(e.target.value)}
+                  className="w-full p-2.5 border border-slate-200 rounded-xl outline-none focus:border-indigo-500"
+                />
+                <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setReviewingSession(null)}
-                    className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-semibold rounded-xl text-xs cursor-pointer"
+                    className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl font-semibold cursor-pointer"
                   >
                     Đóng
                   </button>
                   <button
                     type="submit"
                     disabled={reviewSubmitting}
-                    className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-semibold rounded-xl text-xs shadow-sm shadow-emerald-200 cursor-pointer"
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold cursor-pointer"
                   >
-                    {reviewSubmitting ? 'Đang duyệt...' : 'Xác Nhận Buổi Học'}
+                    {reviewSubmitting ? 'Đang lưu...' : 'Xác nhận'}
                   </button>
                 </div>
               </form>
@@ -1322,62 +1107,45 @@ export default function ClientPortal() {
           </div>
         )}
 
-        {/* 8. Modal: Khiếu Nại Buổi Học */}
+        {/* Modal: Khiếu nại buổi học */}
         {disputingSession && (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
-            <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden border border-slate-100">
-              <div className="px-5 py-4 bg-gradient-to-r from-rose-50/70 via-white to-slate-50 border-b border-slate-100 flex justify-between items-center">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-                    <AlertTriangle size={16} />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-xs text-slate-800">Gửi Khiếu Nại Buổi Học</h4>
-                    <p className="text-[10px] text-slate-400">Phản ánh ca dạy sai lệch đến ban quản trị trung tâm</p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => setDisputingSession(null)} 
-                  className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
-                >
-                  <X size={15} />
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl border border-slate-100 text-xs">
+              <div className="flex justify-between items-center border-b border-slate-100 pb-2">
+                <h4 className="font-bold text-sm text-rose-700">Khiếu nại buổi học</h4>
+                <button onClick={() => setDisputingSession(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                  <X size={16} />
                 </button>
               </div>
-
-              <form onSubmit={handleDisputeSessionSubmit} className="p-5 space-y-4 text-xs">
-                <div>
-                  <label className="block text-slate-700 font-semibold mb-1.5">Lý Do Khiếu Nại <span className="text-rose-500">*</span></label>
-                  <textarea
-                    rows={4}
-                    required
-                    placeholder="Gia sư không đến dạy, về sớm hơn giờ quy định, không giảng bài..."
-                    value={disputeReasonText}
-                    onChange={(e) => setDisputeReasonText(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50/60 focus:bg-white border border-slate-200 focus:border-rose-500 rounded-xl text-slate-800 focus:ring-2 focus:ring-rose-500/10 transition-all outline-none resize-none"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <form onSubmit={handleDisputeSessionSubmit} className="space-y-4">
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Nhập lý do khiếu nại buổi học..."
+                  value={disputeReasonText}
+                  onChange={(e) => setDisputeReasonText(e.target.value)}
+                  className="w-full p-2.5 border border-slate-200 rounded-xl outline-none focus:border-rose-400"
+                />
+                <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setDisputingSession(null)}
-                    className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-semibold rounded-xl text-xs cursor-pointer"
+                    className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl font-semibold cursor-pointer"
                   >
                     Hủy
                   </button>
                   <button
                     type="submit"
                     disabled={disputeSubmitting}
-                    className="px-4 py-2 bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white font-semibold rounded-xl text-xs shadow-sm shadow-rose-200 cursor-pointer"
+                    className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-semibold cursor-pointer"
                   >
-                    {disputeSubmitting ? 'Đang gửi...' : 'Gửi Khiếu Nại'}
+                    {disputeSubmitting ? 'Đang gửi...' : 'Gửi khiếu nại'}
                   </button>
                 </div>
               </form>
             </div>
           </div>
         )}
-
       </div>
     </PageTemplate>
   );

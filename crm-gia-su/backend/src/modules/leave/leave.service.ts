@@ -2,11 +2,107 @@ import { Injectable, BadRequestException, NotFoundException, ForbiddenException 
 import { PrismaService } from '../../prisma.service';
 import { RequestTutorLeaveDto } from './dto/request-tutor-leave.dto';
 import { RequestStudentLeaveDto } from './dto/request-student-leave.dto';
-import { LeaveStatus, SessionStatus } from '@prisma/client';
+import { LeaveStatus, SessionStatus, ClassStatus } from '@prisma/client';
 
 @Injectable()
 export class LeaveService {
   constructor(private prisma: PrismaService) {}
+
+  private async validateLeaveAndMakeupConflict(
+    client: any,
+    session: {
+      id: string;
+      classId: string;
+      scheduledTime: Date;
+      class: { studentId: string; tutorId: string | null; status: ClassStatus };
+    },
+    proposedTimeRaw?: string | Date | null,
+    excludeLeaveId?: string,
+  ): Promise<Date | null> {
+    if (session.class.status !== ClassStatus.TEACHING && session.class.status !== ClassStatus.TRIAL) {
+      throw new BadRequestException('Lớp học đã kết thúc hoặc tạm ngưng, không thể xin nghỉ / học bù');
+    }
+
+    const [pendingTutorLeave, pendingStudentLeave] = await Promise.all([
+      client.tutorLeave.findFirst({
+        where: {
+          sessionId: session.id,
+          status: LeaveStatus.PENDING,
+          ...(excludeLeaveId ? { id: { not: excludeLeaveId } } : {}),
+        },
+      }),
+      client.studentLeave.findFirst({
+        where: {
+          sessionId: session.id,
+          status: LeaveStatus.PENDING,
+          ...(excludeLeaveId ? { id: { not: excludeLeaveId } } : {}),
+        },
+      }),
+    ]);
+
+    if (pendingTutorLeave || pendingStudentLeave) {
+      throw new BadRequestException('Buổi học này đang có đơn xin nghỉ chờ duyệt, không thể gửi trùng đơn');
+    }
+
+    if (!proposedTimeRaw) {
+      throw new BadRequestException('Vui lòng chọn thời gian học bù đề xuất');
+    }
+
+    const makeupDate = new Date(proposedTimeRaw);
+    if (isNaN(makeupDate.getTime())) {
+      throw new BadRequestException('Thời gian học bù đề xuất không hợp lệ');
+    }
+    if (makeupDate.getTime() <= Date.now()) {
+      throw new BadRequestException('Thời gian học bù phải nằm ở tương lai');
+    }
+
+    const windowStart = new Date(makeupDate.getTime() - 90 * 60 * 1000);
+    const windowEnd = new Date(makeupDate.getTime() + 90 * 60 * 1000);
+
+    const studentConflict = await client.session.findFirst({
+      where: {
+        id: { not: session.id },
+        deletedAt: null,
+        status: { in: [SessionStatus.SCHEDULED, SessionStatus.ATTENDED, SessionStatus.CONFIRMED] },
+        scheduledTime: { gt: windowStart, lt: windowEnd },
+        class: {
+          studentId: session.class.studentId,
+          status: { in: [ClassStatus.TEACHING, ClassStatus.TRIAL] },
+        },
+      },
+      include: { class: { include: { tutorRequest: { select: { subject: true } } } } },
+    });
+
+    if (studentConflict) {
+      throw new BadRequestException(
+        `Giờ học bù đề xuất bị trùng với lịch học môn ${studentConflict.class.tutorRequest?.subject || 'khác'} của học sinh`,
+      );
+    }
+
+    if (session.class.tutorId) {
+      const tutorConflict = await client.session.findFirst({
+        where: {
+          id: { not: session.id },
+          deletedAt: null,
+          status: { in: [SessionStatus.SCHEDULED, SessionStatus.ATTENDED, SessionStatus.CONFIRMED] },
+          scheduledTime: { gt: windowStart, lt: windowEnd },
+          class: {
+            tutorId: session.class.tutorId,
+            status: { in: [ClassStatus.TEACHING, ClassStatus.TRIAL] },
+          },
+        },
+        include: { class: { include: { student: { select: { fullName: true } } } } },
+      });
+
+      if (tutorConflict) {
+        throw new BadRequestException(
+          `Giờ dạy bù đề xuất bị trùng với lịch dạy của học sinh ${tutorConflict.class.student?.fullName || 'khác'}`,
+        );
+      }
+    }
+
+    return makeupDate;
+  }
 
   async requestTutorLeave(tutorId: string, dto: RequestTutorLeaveDto) {
     const session = await this.prisma.session.findUnique({
@@ -26,6 +122,12 @@ export class LeaveService {
       throw new BadRequestException('Chỉ có thể xin nghỉ cho buổi học ở trạng thái SCHEDULED');
     }
 
+    const makeupDate = await this.validateLeaveAndMakeupConflict(
+      this.prisma,
+      session,
+      dto.rescheduleSuggested,
+    );
+
     // Kiểm tra báo trước 24 giờ
     const requestTime = new Date();
     const sessionTime = new Date(session.scheduledTime);
@@ -39,7 +141,7 @@ export class LeaveService {
         requestTime,
         reason: dto.reason,
         status: LeaveStatus.PENDING,
-        rescheduleSuggested: new Date(dto.rescheduleSuggested),
+        rescheduleSuggested: makeupDate,
         isLateLeave,
       },
     });
@@ -66,8 +168,20 @@ export class LeaveService {
     if (leave.status !== LeaveStatus.PENDING) {
       throw new BadRequestException('Đơn xin nghỉ này đã được xử lý trước đó');
     }
+    if (leave.session.status !== SessionStatus.SCHEDULED) {
+      throw new BadRequestException('Buổi học gốc không còn ở trạng thái SCHEDULED để duyệt nghỉ');
+    }
 
     return this.prisma.$transaction(async (tx) => {
+      if (leave.rescheduleSuggested) {
+        await this.validateLeaveAndMakeupConflict(
+          tx,
+          leave.session,
+          leave.rescheduleSuggested,
+          leaveId,
+        );
+      }
+
       // 1. Phê duyệt đơn xin nghỉ
       const updatedLeave = await tx.tutorLeave.update({
         where: { id: leaveId },
@@ -120,6 +234,12 @@ export class LeaveService {
       throw new BadRequestException('Chỉ có thể xin nghỉ cho buổi học ở trạng thái SCHEDULED');
     }
 
+    const makeupDate = await this.validateLeaveAndMakeupConflict(
+      this.prisma,
+      session,
+      dto.rescheduledTo,
+    );
+
     // Kiểm tra báo trước 4 giờ
     const requestTime = new Date();
     const sessionTime = new Date(session.scheduledTime);
@@ -136,7 +256,7 @@ export class LeaveService {
         parentApproved: true,
         parentApprovedAt: requestTime,
         isLateLeave,
-        rescheduledTo: new Date(dto.rescheduledTo),
+        rescheduledTo: makeupDate,
       },
     });
   }
@@ -162,8 +282,20 @@ export class LeaveService {
     if (leave.status !== LeaveStatus.PENDING) {
       throw new BadRequestException('Đơn xin nghỉ học này đã được xử lý trước đó');
     }
+    if (leave.session.status !== SessionStatus.SCHEDULED) {
+      throw new BadRequestException('Buổi học gốc không còn ở trạng thái SCHEDULED để duyệt nghỉ');
+    }
 
     return this.prisma.$transaction(async (tx) => {
+      if (leave.rescheduledTo) {
+        await this.validateLeaveAndMakeupConflict(
+          tx,
+          leave.session,
+          leave.rescheduledTo,
+          leaveId,
+        );
+      }
+
       // 1. Phê duyệt đơn xin nghỉ
       const updatedLeave = await tx.studentLeave.update({
         where: { id: leaveId },

@@ -8,6 +8,7 @@ import {
 import api from '../../services/api';
 import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
+import { formatDateWithWeekday } from '../../utils/date';
 
 export default function TutorClassDetails() {
   const { id } = useParams<{ id: string }>();
@@ -51,9 +52,9 @@ export default function TutorClassDetails() {
 
   if (loading) {
     return (
-      <PageTemplate title="Chi tiết Lớp học" subtitle="Đang tải dữ liệu..." badge="Class Details">
-        <div className="text-center py-16 text-[#a1acb8] text-sm flex flex-col items-center gap-3">
-          <Loader size={28} className="animate-spin text-[#696cff]" />
+      <PageTemplate title="Chi tiết Lớp học" subtitle="Đang tải dữ liệu..." badge="Gia Sư">
+        <div className="text-center py-16 text-slate-400 text-sm flex flex-col items-center gap-3">
+          <Loader size={28} className="animate-spin text-indigo-600" />
           Đang tải chi tiết lớp học...
         </div>
       </PageTemplate>
@@ -62,8 +63,8 @@ export default function TutorClassDetails() {
 
   if (!classData) {
     return (
-      <PageTemplate title="Chi tiết Lớp học" subtitle="Lỗi" badge="Class Details">
-        <div className="text-center py-12 text-[#ff3e1d] text-sm">Không tìm thấy thông tin lớp học này.</div>
+      <PageTemplate title="Chi tiết Lớp học" subtitle="Lỗi" badge="Gia Sư">
+        <div className="text-center py-12 text-rose-600 text-sm">Không tìm thấy thông tin lớp học này.</div>
       </PageTemplate>
     );
   }
@@ -79,7 +80,7 @@ export default function TutorClassDetails() {
     <PageTemplate
       title={`Lớp học: ${req?.subject || 'Không rõ'}`}
       subtitle={`Học sinh: ${student?.fullName || 'Không rõ'} - Lớp ${req?.grade || student?.grade}`}
-      badge="Class Details"
+      badge="Gia Sư"
     >
       <div className="mb-4">
         <Link to="/tutor" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#696cff] hover:text-[#5f61e6] transition-colors">
@@ -270,12 +271,7 @@ export default function TutorClassDetails() {
                 {classData.sessions.map((sess: any, idx: number) => {
                   const sDate = new Date(sess.scheduledTime);
                   const isPast = sDate.getTime() < Date.now();
-                  const dateStr = sDate.toLocaleDateString('vi-VN', {
-                    weekday: 'short',
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric'
-                  });
+                  const dateStr = formatDateWithWeekday(sDate);
                   const timeStr = sDate.toLocaleTimeString('vi-VN', {
                     hour: '2-digit',
                     minute: '2-digit'

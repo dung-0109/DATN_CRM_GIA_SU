@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import { getProfilesForCurrentPortal, setProfilesForCurrentPortal } from '../../services/sessionStore';
 import {
@@ -12,16 +12,16 @@ import {
   ArrowLeft,
   AlertTriangle,
   CheckCircle2,
-  Sparkles,
-  Tag,
-  Check,
   AlertCircle,
-  Award,
+  Calendar,
   BookOpen,
-  GraduationCap,
+  Clock,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import PageTemplate from '../../components/PageTemplate';
+import ConfirmModal from '../../components/ConfirmModal';
+import { formatDate } from '../../utils/date';
+import DateInput from '../../components/DateInput';
 
 interface Student {
   id: string;
@@ -31,7 +31,6 @@ interface Student {
   school: string | null;
   grade: string | null;
   subjectsNeeded: string | null;
-  learningStyle: string | null;
   academicLevel: string | null;
   targetGoal: string | null;
   personalityTraits: string | null;
@@ -58,50 +57,37 @@ const GRADE_OPTIONS = [
   { value: 'Khác', label: 'Khác', age: 10 },
 ];
 
-const TEXTBOOK_OPTIONS = [
-  'Kết nối tri thức với cuộc sống',
-  'Cánh diều',
-  'Chân trời sáng tạo',
-  'Song ngữ / Quốc tế',
-  'Chưa xác định / Khác',
-];
-
 const PERSONALITY_TAGS = [
-  'Tự giác, chăm chỉ',
-  'Nhút nhát, ngại hỏi',
-  'Hiếu động, mất tập trung',
+  'Tự giác & chăm chỉ',
+  'Nhút nhát & ngại hỏi',
+  'Hiếu động & dễ mất tập trung',
   'Tiếp thu nhanh',
   'Cần kiên nhẫn & động viên',
-  'Cần kỷ luật, nghiêm khắc',
+  'Cần kỷ luật nghiêm khắc',
 ];
 
-const getTextbookDisplay = (val: string | null | undefined): string | null => {
-  if (!val) return null;
-  const match = TEXTBOOK_OPTIONS.find((tb) => val.includes(tb) || tb.includes(val));
-  if (match) return match;
-  if (
-    val.toLowerCase().includes('sách') ||
-    val.toLowerCase().includes('chân trời') ||
-    val.toLowerCase().includes('cánh diều') ||
-    val.toLowerCase().includes('tri thức') ||
-    val.toLowerCase().includes('quốc tế')
-  ) {
-    return val;
-  }
-  return null;
-};
+const SUBJECT_SUGGESTIONS = [
+  'Toán',
+  'Tiếng Việt / Ngữ Văn',
+  'Tiếng Anh',
+  'Vật Lý',
+  'Hóa Học',
+  'Sinh Học',
+  'Tin Học',
+  'Rèn chữ / Tiền tiểu học',
+];
 
 const getPersonalityList = (s: Student): string[] => {
   const list: string[] = [];
   if (s.personalityTraits) {
-    s.personalityTraits.split(/[,;]+/).forEach((item) => {
-      const trimmed = item.trim();
-      if (trimmed && !list.includes(trimmed)) list.push(trimmed);
-    });
-  }
-  // If legacy learningStyle contained personality traits instead of a textbook
-  if (s.learningStyle && !getTextbookDisplay(s.learningStyle)) {
-    s.learningStyle.split(/[,;]+/).forEach((item) => {
+    // Chuẩn hóa các cụm tính cách có dấu phẩy cũ trước khi tách
+    const normalized = s.personalityTraits
+      .replace(/Tự giác,\s*chăm chỉ/gi, 'Tự giác & chăm chỉ')
+      .replace(/Nhút nhát,\s*ngại hỏi/gi, 'Nhút nhát & ngại hỏi')
+      .replace(/Hiếu động,\s*mất tập trung/gi, 'Hiếu động & dễ mất tập trung')
+      .replace(/Cần kỷ luật,\s*nghiêm khắc/gi, 'Cần kỷ luật nghiêm khắc');
+
+    normalized.split(/[,;]+/).forEach((item) => {
       const trimmed = item.trim();
       if (trimmed && !list.includes(trimmed)) list.push(trimmed);
     });
@@ -115,8 +101,8 @@ const EMPTY_FORM = {
   dateOfBirth: '',
   school: '',
   grade: 'Lớp 6',
+  subjectsNeeded: '',
   academicLevel: 'AVERAGE',
-  learningStyle: 'Kết nối tri thức với cuộc sống',
   personalityTraits: '',
   notes: '',
   targetGoal: '',
@@ -131,6 +117,7 @@ export default function MyChildren() {
   // Form states
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [customPersonalityInput, setCustomPersonalityInput] = useState('');
+  const [customSubjectInput, setCustomSubjectInput] = useState('');
   const [initialStateSnapshot, setInitialStateSnapshot] = useState<string>('');
 
   // Validation
@@ -140,6 +127,7 @@ export default function MyChildren() {
   // Operation states
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; name: string } | null>(null);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
   // Popups
@@ -175,7 +163,7 @@ export default function MyChildren() {
   }, [modalOpen, form, initialStateSnapshot]);
 
   // Validation logic
-  const validateField = (name: string, value: any, currentForm = form) => {
+  const validateField = (name: string, value: any, _currentForm = form) => {
     let err = '';
     if (name === 'fullName') {
       const trimmed = (value || '').trim();
@@ -266,6 +254,37 @@ export default function MyChildren() {
     }
   };
 
+  const activeSubjects = useMemo(() => {
+    return form.subjectsNeeded
+      ? form.subjectsNeeded.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)
+      : [];
+  }, [form.subjectsNeeded]);
+
+  const toggleSubjectTag = (subj: string) => {
+    setForm((prev) => {
+      const current = prev.subjectsNeeded
+        ? prev.subjectsNeeded.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)
+        : [];
+      const updated = current.includes(subj) ? current.filter((t) => t !== subj) : [...current, subj];
+      return { ...prev, subjectsNeeded: updated.join(', ') };
+    });
+  };
+
+  const handleAddCustomSubject = () => {
+    const trimmed = customSubjectInput.trim();
+    if (!trimmed) return;
+    setForm((prev) => {
+      const current = prev.subjectsNeeded
+        ? prev.subjectsNeeded.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)
+        : [];
+      if (!current.includes(trimmed)) {
+        return { ...prev, subjectsNeeded: [...current, trimmed].join(', ') };
+      }
+      return prev;
+    });
+    setCustomSubjectInput('');
+  };
+
   const activeTraits = useMemo(() => {
     return form.personalityTraits
       ? form.personalityTraits.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)
@@ -346,6 +365,7 @@ export default function MyChildren() {
     };
     setForm(initialF);
     setCustomPersonalityInput('');
+    setCustomSubjectInput('');
     setErrors({});
     setTouched({});
     setGlobalError(null);
@@ -355,9 +375,7 @@ export default function MyChildren() {
 
   const openEditModal = (s: Student) => {
     setEditingId(s.id);
-    const textbook = getTextbookDisplay(s.learningStyle);
-    const legacyPersonalities = !textbook ? s.learningStyle : '';
-    const initialTraits = s.personalityTraits || legacyPersonalities || '';
+    const initialTraits = getPersonalityList(s).join(', ');
 
     const initialF = {
       fullName: s.fullName,
@@ -365,14 +383,15 @@ export default function MyChildren() {
       dateOfBirth: s.dateOfBirth ? s.dateOfBirth.slice(0, 10) : '',
       school: s.school || '',
       grade: s.grade || 'Lớp 6',
+      subjectsNeeded: s.subjectsNeeded || '',
       academicLevel: s.academicLevel || 'AVERAGE',
-      learningStyle: textbook || 'Kết nối tri thức với cuộc sống',
       personalityTraits: initialTraits,
       notes: s.notes || '',
       targetGoal: s.targetGoal || '',
     };
     setForm(initialF);
     setCustomPersonalityInput('');
+    setCustomSubjectInput('');
     setErrors({});
     setTouched({});
     setGlobalError(null);
@@ -414,8 +433,9 @@ export default function MyChildren() {
       dateOfBirth: form.dateOfBirth,
       school: form.school.trim() || undefined,
       grade: form.grade.trim() || undefined,
-      learningStyle: form.learningStyle.trim() || undefined,
+      subjectsNeeded: form.subjectsNeeded.trim() || undefined,
       academicLevel: form.academicLevel || undefined,
+      targetGoal: form.targetGoal.trim() || undefined,
       personalityTraits: form.personalityTraits.trim() || undefined,
       notes: form.notes.trim() || undefined,
     };
@@ -448,8 +468,7 @@ export default function MyChildren() {
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Bạn có chắc muốn xóa hồ sơ của bé ${name}?`)) return;
+  const executeDelete = async (id: string, name: string) => {
     setDeletingId(id);
     try {
       await api.delete(`/api/v1/students/${id}`);
@@ -475,21 +494,20 @@ export default function MyChildren() {
     >
       <div className="w-full space-y-4 text-left font-sans text-slate-700">
         {modalOpen ? (
-          /* TRANG THÊM / CẬP NHẬT HỒ SƠ CON - GỌN GÀNG, ĐƠN GIẢN, CHUẨN HOÁ */
-          <div className="space-y-4 max-w-5xl mx-auto">
+          /* TRANG THÊM / CẬP NHẬT HỒ SƠ CON - FULL WIDTH, CÂN ĐỐI 2 CỘT */
+          <div className="space-y-4 w-full">
             {/* Top Navigation Bar */}
             <div className="flex items-center justify-between">
               <button
                 type="button"
                 onClick={handleRequestClose}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-indigo-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200/80 shadow-2xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-indigo-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200/80 shadow-sm transition-colors cursor-pointer"
               >
                 <ArrowLeft size={14} /> Quay lại danh sách
               </button>
 
               {isDirty && (
                 <span className="text-amber-700 font-medium bg-amber-50 border border-amber-200/60 px-2.5 py-0.5 rounded text-[11px] inline-flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
                   Có thay đổi chưa lưu
                 </span>
               )}
@@ -503,15 +521,12 @@ export default function MyChildren() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* CỘT 1: THÔNG TIN HỌC VẤN CỦA CON */}
-                <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-3.5">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* CỘT 1: THÔNG TIN CƠ BẢN & HỌC LỰC */}
+                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
                   <div className="pb-2.5 border-b border-slate-100 flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-slate-800 flex items-center gap-2">
-                      <span className="w-2 h-3.5 bg-indigo-600 rounded-sm inline-block"></span>
-                      1. Thông Tin Học Sinh
-                    </h3>
-                    <span className="text-[11px] text-slate-400 font-normal">Hồ sơ cố định của con</span>
+                    <h3 className="text-xs font-bold text-slate-800">1. Thông Tin Học Sinh</h3>
+                    <span className="text-[11px] text-slate-400">Hồ sơ cơ bản của con</span>
                   </div>
 
                   {/* Họ và tên */}
@@ -557,9 +572,11 @@ export default function MyChildren() {
                   {/* Giới tính & Khối lớp */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Giới tính <span className="text-rose-500">*</span>
-                      </label>
+                      <div className="flex items-center mb-1 min-h-[22px]">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Giới tính <span className="text-rose-500">*</span>
+                        </label>
+                      </div>
                       <select
                         value={form.gender}
                         onChange={(e) => {
@@ -572,22 +589,24 @@ export default function MyChildren() {
                             }));
                           }
                         }}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                        className="w-full h-[38px] px-3 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer"
                       >
-                        <option value="MALE">Nam (👦)</option>
-                        <option value="FEMALE">Nữ (👧)</option>
+                        <option value="MALE">Nam</option>
+                        <option value="FEMALE">Nữ</option>
                         <option value="OTHER">Khác</option>
                       </select>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Khối lớp <span className="text-rose-500">*</span>
-                      </label>
+                      <div className="flex items-center mb-1 min-h-[22px]">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Khối lớp <span className="text-rose-500">*</span>
+                        </label>
+                      </div>
                       <select
                         value={form.grade}
                         onChange={(e) => handleGradeChange(e.target.value)}
-                        className={`w-full px-3 py-2 bg-white border rounded-lg text-xs font-medium text-slate-800 focus:outline-none cursor-pointer transition-colors ${
+                        className={`w-full h-[38px] px-3 bg-white border rounded-lg text-xs font-medium text-slate-800 focus:outline-none cursor-pointer transition-colors ${
                           errors.grade && touched.grade
                             ? 'border-rose-400 focus:border-rose-500'
                             : 'border-slate-200 focus:border-indigo-500'
@@ -607,221 +626,271 @@ export default function MyChildren() {
                     </div>
                   </div>
 
-                  {/* Bộ sách giáo khoa */}
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Bộ sách giáo khoa đang học
-                    </label>
-                    <select
-                      value={form.learningStyle}
-                      onChange={(e) => setForm({ ...form, learningStyle: e.target.value })}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer"
-                    >
-                      {TEXTBOOK_OPTIONS.map((tb) => (
-                        <option key={tb} value={tb}>
-                          {tb}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      Hỗ trợ gia sư chuẩn bị giáo án và bài tập bám sát chương trình trên lớp
-                    </p>
-                  </div>
-
-                  {/* Trường học */}
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Trường học của con
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={150}
-                      placeholder="Ví dụ: THCS Cầu Giấy, Tiểu học Lê Quý Đôn..."
-                      value={form.school}
-                      onChange={(e) => setForm({ ...form, school: e.target.value })}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-
-                  {/* Ngày sinh */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-medium text-slate-700">
-                        Ngày sinh <span className="text-rose-500">*</span>
-                      </label>
-                      {form.dateOfBirth && currentDobAge !== null && currentDobAge >= 4 && currentDobAge <= 25 && (
-                        <span className="text-[11px] font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
-                          🎂 {currentDobAge} tuổi (ước lượng theo {form.grade})
-                        </span>
-                      )}
-                    </div>
-                    <input
-                      type="date"
-                      max={todayStr}
-                      min={minDateStr}
-                      value={form.dateOfBirth}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setForm({ ...form, dateOfBirth: val });
-                        if (touched.dateOfBirth) {
+                  {/* Ngày sinh & Trường học */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <div className="flex items-center justify-between mb-1 min-h-[22px]">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Ngày sinh <span className="text-rose-500">*</span>
+                        </label>
+                        {form.dateOfBirth && currentDobAge !== null && currentDobAge >= 4 && currentDobAge <= 25 && (
+                          <span className="text-[11px] font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded leading-none">
+                            {currentDobAge} tuổi
+                          </span>
+                        )}
+                      </div>
+                      <DateInput
+                        max={todayStr}
+                        min={minDateStr}
+                        value={form.dateOfBirth}
+                        onChange={(val) => {
+                          setForm({ ...form, dateOfBirth: val });
+                          if (touched.dateOfBirth) {
+                            setErrors((prev) => ({
+                              ...prev,
+                              dateOfBirth: validateField('dateOfBirth', val),
+                            }));
+                          }
+                        }}
+                        onBlur={() => {
+                          setTouched((prev) => ({ ...prev, dateOfBirth: true }));
                           setErrors((prev) => ({
                             ...prev,
-                            dateOfBirth: validateField('dateOfBirth', val),
+                            dateOfBirth: validateField('dateOfBirth', form.dateOfBirth),
                           }));
-                        }
-                      }}
-                      onBlur={() => {
-                        setTouched((prev) => ({ ...prev, dateOfBirth: true }));
-                        setErrors((prev) => ({
-                          ...prev,
-                          dateOfBirth: validateField('dateOfBirth', form.dateOfBirth),
-                        }));
-                      }}
-                      className={`w-full px-3 py-2 bg-white border rounded-lg text-xs text-slate-800 focus:outline-none transition-colors ${
-                        errors.dateOfBirth && touched.dateOfBirth
-                          ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-500'
-                          : 'border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500'
-                      }`}
-                    />
-                    {errors.dateOfBirth && touched.dateOfBirth && (
-                      <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
-                        <AlertCircle size={12} /> {errors.dateOfBirth}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* CỘT 2: ĐẶC ĐIỂM & TÂM LÝ HỌC SINH */}
-                <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-3.5 flex flex-col justify-between">
-                  <div className="space-y-3.5">
-                    <div className="pb-2.5 border-b border-slate-100 flex items-center justify-between">
-                      <h3 className="text-xs font-bold text-slate-800 flex items-center gap-2">
-                        <span className="w-2 h-3.5 bg-indigo-600 rounded-sm inline-block"></span>
-                        2. Đặc Điểm & Tâm Lý Học Sinh
-                      </h3>
-                      <span className="text-[11px] text-slate-400 font-normal">Giúp ghép gia sư phù hợp</span>
-                    </div>
-
-                    {/* Học lực hiện tại */}
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Học lực hiện tại của con
-                      </label>
-                      <select
-                        value={form.academicLevel}
-                        onChange={(e) => setForm({ ...form, academicLevel: e.target.value })}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer font-medium"
-                      >
-                        <option value="AVERAGE">Học lực Trung bình (Cần củng cố căn bản)</option>
-                        <option value="WEAK">Yếu / Mất gốc (Cần lấy lại kiến thức từ đầu)</option>
-                        <option value="GOOD">Học lực Khá (Muốn nâng cao kiến thức)</option>
-                        <option value="EXCELLENT">Học lực Giỏi / Xuất sắc (Luyện thi chuyên / Đội tuyển)</option>
-                      </select>
-                    </div>
-
-                    {/* Tính cách & Thói quen học tập (1-chạm) */}
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                        Tính cách & Thói quen học tập (chạm để chọn)
-                      </label>
-
-                      {/* 6 tags 1-chạm */}
-                      <div className="flex flex-wrap gap-1.5 mb-2">
-                        {PERSONALITY_TAGS.map((tag) => {
-                          const isSelected = activeTraits.includes(tag);
-                          return (
-                            <button
-                              key={tag}
-                              type="button"
-                              onClick={() => togglePersonalityTag(tag)}
-                              className={`text-xs px-2.5 py-1.5 rounded-lg border transition-all cursor-pointer font-medium flex items-center gap-1.5 ${
-                                isSelected
-                                  ? 'bg-indigo-50 border-indigo-300 text-indigo-700 shadow-2xs font-semibold'
-                                  : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
-                              }`}
-                            >
-                              <span className="text-[11px]">{isSelected ? '✓' : '+'}</span>
-                              <span>{tag}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Custom tags (if any) */}
-                      {activeTraits.filter((t) => !PERSONALITY_TAGS.includes(t)).length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 mb-2">
-                          {activeTraits
-                            .filter((t) => !PERSONALITY_TAGS.includes(t))
-                            .map((customTrait) => (
-                              <span
-                                key={customTrait}
-                                className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-medium px-2 py-1 rounded-lg"
-                              >
-                                <span>{customTrait}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => togglePersonalityTag(customTrait)}
-                                  className="text-indigo-400 hover:text-indigo-700 p-0.5 rounded cursor-pointer"
-                                >
-                                  <X size={11} />
-                                </button>
-                              </span>
-                            ))}
-                        </div>
+                        }}
+                        className={`w-full h-[38px] px-3 bg-white border rounded-lg text-xs text-slate-800 focus:outline-none transition-colors ${
+                          errors.dateOfBirth && touched.dateOfBirth
+                            ? 'border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-500'
+                            : 'border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500'
+                        }`}
+                      />
+                      {errors.dateOfBirth && touched.dateOfBirth && (
+                        <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1">
+                          <AlertCircle size={12} /> {errors.dateOfBirth}
+                        </p>
                       )}
-
-                      {/* Nhập thêm tính cách khác */}
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          placeholder="Nhập tính cách khác (nhấn Enter)..."
-                          value={customPersonalityInput}
-                          onChange={(e) => setCustomPersonalityInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleAddCustomPersonality();
-                            }
-                          }}
-                          className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleAddCustomPersonality()}
-                          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-xs rounded-lg transition-colors cursor-pointer shrink-0"
-                        >
-                          Thêm
-                        </button>
-                      </div>
                     </div>
 
-                    {/* Ghi chú sức khỏe / Thói quen riêng */}
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Lưu ý sức khỏe / Thói quen riêng của con
-                      </label>
-                      <textarea
-                        rows={3}
-                        maxLength={500}
-                        placeholder="Ví dụ: Con cận thị cần ngồi gần bảng, tiếp thu nhanh qua sơ đồ tư duy, cần gia sư kiên nhẫn nhắc nhở..."
-                        value={form.notes}
-                        onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 resize-none"
+                      <div className="flex items-center mb-1 min-h-[22px]">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Trường học của con
+                        </label>
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={150}
+                        placeholder="Ví dụ: THCS Cầu Giấy..."
+                        value={form.school}
+                        onChange={(e) => setForm({ ...form, school: e.target.value })}
+                        className="w-full h-[38px] px-3 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
                       />
                     </div>
                   </div>
 
-                  <div className="pt-2 text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-100 flex items-center gap-2">
-                    <Sparkles size={14} className="text-indigo-500 shrink-0" />
-                    <span>
-                      Khi cần tìm gia sư cho môn cụ thể, bạn chỉ cần bấm nút <strong>"Tìm gia sư cho con"</strong> ngoài danh sách.
-                    </span>
+                  {/* Học lực hiện tại */}
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Học lực hiện tại của con
+                    </label>
+                    <select
+                      value={form.academicLevel}
+                      onChange={(e) => setForm({ ...form, academicLevel: e.target.value })}
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer font-medium"
+                    >
+                      <option value="AVERAGE">Học lực Trung bình (Cần củng cố căn bản)</option>
+                      <option value="WEAK">Yếu / Mất gốc (Cần lấy lại kiến thức từ đầu)</option>
+                      <option value="GOOD">Học lực Khá (Muốn nâng cao kiến thức)</option>
+                      <option value="EXCELLENT">Học lực Giỏi / Xuất sắc (Luyện thi chuyên / Đội tuyển)</option>
+                    </select>
+                  </div>
+
+                  {/* Ghi chú sức khỏe / Thói quen riêng */}
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Lưu ý sức khỏe / Thói quen riêng của con
+                    </label>
+                    <textarea
+                      rows={3}
+                      maxLength={500}
+                      placeholder="Ví dụ: Con cận thị cần ngồi gần bảng, cần gia sư kiên nhẫn nhắc nhở..."
+                      value={form.notes}
+                      onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 resize-none"
+                    />
+                  </div>
+                </div>
+
+                {/* CỘT 2: MÔN HỌC, MỤC TIÊU & TÂM LÝ */}
+                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+                  <div className="pb-2.5 border-b border-slate-100 flex items-center justify-between">
+                    <h3 className="text-xs font-bold text-slate-800">2. Mục Tiêu, Môn Học & Tính Cách</h3>
+                    <span className="text-[11px] text-slate-400">Giúp ghép gia sư phù hợp</span>
+                  </div>
+
+                  {/* Môn cần cải thiện (Chuẩn UC_C1) */}
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                      Môn cần cải thiện / kèm cặp
+                    </label>
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {SUBJECT_SUGGESTIONS.map((subj) => {
+                        const isSelected = activeSubjects.includes(subj);
+                        return (
+                          <button
+                            key={subj}
+                            type="button"
+                            onClick={() => toggleSubjectTag(subj)}
+                            className={`text-xs px-2.5 py-1 rounded-lg border transition-colors cursor-pointer font-medium flex items-center gap-1 ${
+                              isSelected
+                                ? 'bg-emerald-50 border-emerald-300 text-emerald-700 font-semibold'
+                                : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="text-[11px]">{isSelected ? '✓' : '+'}</span>
+                            <span>{subj}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {activeSubjects.filter((t) => !SUBJECT_SUGGESTIONS.includes(t)).length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {activeSubjects
+                          .filter((t) => !SUBJECT_SUGGESTIONS.includes(t))
+                          .map((customSubj) => (
+                            <span
+                              key={customSubj}
+                              className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium px-2 py-0.5 rounded-lg"
+                            >
+                              <span>{customSubj}</span>
+                              <button
+                                type="button"
+                                onClick={() => toggleSubjectTag(customSubj)}
+                                className="text-emerald-500 hover:text-emerald-700 p-0.5 rounded cursor-pointer"
+                              >
+                                <X size={11} />
+                              </button>
+                            </span>
+                          ))}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder="Thêm môn khác (nhấn Enter)..."
+                        value={customSubjectInput}
+                        onChange={(e) => setCustomSubjectInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddCustomSubject();
+                          }
+                        }}
+                        className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddCustomSubject}
+                        className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-xs rounded-lg transition-colors cursor-pointer shrink-0"
+                      >
+                        Thêm
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Mục tiêu phấn đấu */}
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Mục tiêu phấn đấu
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={250}
+                      placeholder="Ví dụ: Lấy lại căn bản Toán Hình, thi vào lớp 10 chuyên..."
+                      value={form.targetGoal}
+                      onChange={(e) => setForm({ ...form, targetGoal: e.target.value })}
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  {/* Tính cách & Thói quen học tập */}
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                      Tính cách & Thói quen học tập
+                    </label>
+
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {PERSONALITY_TAGS.map((tag) => {
+                        const isSelected = activeTraits.includes(tag);
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => togglePersonalityTag(tag)}
+                            className={`text-xs px-2.5 py-1 rounded-lg border transition-colors cursor-pointer font-medium flex items-center gap-1 ${
+                              isSelected
+                                ? 'bg-indigo-50 border-indigo-300 text-indigo-700 font-semibold'
+                                : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="text-[11px]">{isSelected ? '✓' : '+'}</span>
+                            <span>{tag}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeTraits.filter((t) => !PERSONALITY_TAGS.includes(t)).length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {activeTraits
+                          .filter((t) => !PERSONALITY_TAGS.includes(t))
+                          .map((customTrait) => (
+                            <span
+                              key={customTrait}
+                              className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-medium px-2 py-0.5 rounded-lg"
+                            >
+                              <span>{customTrait}</span>
+                              <button
+                                type="button"
+                                onClick={() => togglePersonalityTag(customTrait)}
+                                className="text-indigo-400 hover:text-indigo-700 p-0.5 rounded cursor-pointer"
+                              >
+                                <X size={11} />
+                              </button>
+                            </span>
+                          ))}
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder="Nhập tính cách khác (nhấn Enter)..."
+                        value={customPersonalityInput}
+                        onChange={(e) => setCustomPersonalityInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddCustomPersonality();
+                          }
+                        }}
+                        className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleAddCustomPersonality()}
+                        className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-xs rounded-lg transition-colors cursor-pointer shrink-0"
+                      >
+                        Thêm
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
 
               {/* ACTION FOOTER */}
-              <div className="bg-white border border-slate-200/80 rounded-xl px-4 py-3 flex items-center justify-between shadow-2xs">
+              <div className="bg-white border border-slate-200 rounded-xl px-5 py-3 flex items-center justify-between shadow-sm">
                 <button
                   type="button"
                   onClick={handleRequestClose}
@@ -833,7 +902,7 @@ export default function MyChildren() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors cursor-pointer inline-flex items-center gap-2"
+                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-2"
                 >
                   {submitting ? (
                     <>
@@ -850,29 +919,19 @@ export default function MyChildren() {
             </form>
           </div>
         ) : (
-          /* DANH SÁCH CON (LIST VIEW) */
+          /* DANH SÁCH CON - DẠNG THẺ 3 NGƯỜI / HÀNG GỌN GÀNG */
           <>
-            {/* Header Action Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/90 px-5 py-4 shadow-2xs">
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-base font-bold text-slate-800">
-                    Danh Sách Các Con
-                  </h2>
-                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold text-xs border border-indigo-100/80">
-                    {students.length} bé
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 mt-1">
-                  Quản lý hồ sơ học tập cố định, theo dõi tiến độ và đăng ký gia sư dạy kèm
-                </p>
+            {/* Thanh công cụ gọn nhẹ */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-xs text-slate-500 font-medium">
+                Đang có <strong className="text-slate-800">{students.length}</strong> hồ sơ học sinh
               </div>
-
               <button
+                type="button"
                 onClick={openAddModal}
-                className="px-4 py-2 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer inline-flex items-center justify-center gap-2 shadow-sm hover:shadow active:scale-98"
+                className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
               >
-                <Plus size={15} /> Thêm Hồ Sơ Con
+                <Plus size={14} /> Thêm hồ sơ con
               </button>
             </div>
 
@@ -884,214 +943,241 @@ export default function MyChildren() {
             )}
 
             {loading ? (
-              <div className="text-center py-16 text-slate-400 text-xs flex flex-col items-center gap-2 bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
-                <Loader size={22} className="animate-spin text-indigo-600" />
+              <div className="text-center py-14 text-slate-400 text-xs flex flex-col items-center gap-2 bg-white rounded-xl border border-slate-200 shadow-sm">
+                <Loader size={20} className="animate-spin text-indigo-600" />
                 <span>Đang tải danh sách học sinh...</span>
               </div>
             ) : students.length === 0 ? (
-              <div className="py-14 text-center bg-white border border-slate-200/90 rounded-2xl shadow-2xs space-y-3">
-                <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-500 mx-auto flex items-center justify-center">
-                  <Users size={32} />
+              <div className="py-12 text-center bg-white border border-slate-200 rounded-xl shadow-sm space-y-3">
+                <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-500 mx-auto flex items-center justify-center">
+                  <Users size={24} />
                 </div>
                 <div className="space-y-1">
-                  <p className="text-sm font-bold text-slate-800">Chưa có hồ sơ học sinh nào</p>
-                  <p className="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
-                    Thêm thông tin các con để dễ dàng theo dõi việc học và đăng ký tìm gia sư dạy kèm bám sát chương trình.
+                  <p className="text-sm font-semibold text-slate-800">Chưa có hồ sơ học sinh nào</p>
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                    Thêm thông tin các con để dễ dàng theo dõi việc học và đăng ký tìm gia sư phù hợp.
                   </p>
                 </div>
                 <button
                   onClick={openAddModal}
-                  className="mt-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm cursor-pointer inline-flex items-center gap-1.5"
+                  className="mt-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
                 >
-                  <Plus size={14} /> Thêm con ngay
+                  <Plus size={14} /> Thêm hồ sơ con
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {students.map((s) => {
                   const classCount = s.classes?.length || 0;
                   const requestCount = s.tutorRequests?.length || 0;
                   const hasClasses = classCount > 0;
                   const hasRequests = requestCount > 0;
                   const age = calculateAge(s.dateOfBirth);
-                  const displayName = s.fullName.trim().replace(/\b\w/g, (c: string) => c.toUpperCase());
-                  const textbook = getTextbookDisplay(s.learningStyle);
+                  const fullNameClean = s.fullName.trim();
+                  const initials = fullNameClean
+                    .split(/\s+/)
+                    .slice(-2)
+                    .map((w: string) => w[0] || '')
+                    .join('')
+                    .toUpperCase();
                   const traitsList = getPersonalityList(s);
+                  const academicText =
+                    s.academicLevel === 'EXCELLENT'
+                      ? 'Giỏi / Xuất sắc'
+                      : s.academicLevel === 'GOOD'
+                      ? 'Khá'
+                      : s.academicLevel === 'WEAK'
+                      ? 'Cần lấy lại gốc'
+                      : 'Trung bình';
 
                   return (
                     <div
                       key={s.id}
-                      className="group relative bg-white border border-slate-200/90 hover:border-indigo-300 rounded-2xl shadow-2xs hover:shadow-md transition-all duration-300 flex flex-col justify-between overflow-hidden"
+                      className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl shadow-sm flex flex-col justify-between transition-colors overflow-hidden"
                     >
-                      {/* Top decorative gradient bar */}
-                      <div className={`h-1.5 w-full bg-gradient-to-r ${
-                        s.gender === 'MALE'
-                          ? 'from-blue-500 via-indigo-500 to-cyan-400'
-                          : 'from-pink-500 via-rose-500 to-amber-400'
-                      }`} />
-
-                      <div className="p-5 space-y-4">
-                        {/* Header: Avatar, Name, Grade & Status */}
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-3.5">
-                            {/* Avatar with subtle glow & hover animation */}
-                            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0 shadow-inner border transition-transform group-hover:scale-105 duration-200 ${
-                              s.gender === 'MALE'
-                                ? 'bg-gradient-to-br from-blue-50 to-indigo-100/60 border-blue-200/60 text-blue-600'
-                                : 'bg-gradient-to-br from-pink-50 to-rose-100/60 border-rose-200/60 text-rose-600'
-                            }`}>
-                              {s.gender === 'MALE' ? '👦' : '👧'}
-                            </div>
-
-                            <div>
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <h3 className="font-bold text-slate-800 text-base group-hover:text-indigo-600 transition-colors">
-                                  {displayName}
-                                </h3>
-                                <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-2.5 py-0.5 rounded-full shadow-2xs">
-                                  {s.grade || 'Chưa cập nhật lớp'}
-                                </span>
-                              </div>
-
-                              <div className="flex items-center gap-2 text-xs text-slate-500 mt-1 flex-wrap">
-                                <span className="font-medium text-slate-600">
-                                  {genderLabel(s.gender)} {age !== null ? `• ${age} tuổi` : ''}
-                                </span>
-                                {s.school && (
-                                  <>
-                                    <span className="text-slate-300">•</span>
-                                    <span className="inline-flex items-center gap-1 text-slate-500 truncate max-w-[190px]" title={s.school}>
-                                      <GraduationCap size={13} className="text-indigo-500 shrink-0" />
-                                      {s.school}
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Status Badge */}
+                      {/* Header thẻ: Dòng trên lớp + trạng thái, dòng dưới Tên đầy đủ không bị cắt */}
+                      <div className="p-4 border-b border-slate-100 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-slate-500">
+                            {s.grade || 'Chưa rõ lớp'} • {genderLabel(s.gender)}
+                            {age !== null ? ` • ${age} tuổi` : ''}
+                          </span>
                           <div className="shrink-0">
                             {hasClasses ? (
-                              <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-3 py-1 rounded-full inline-flex items-center gap-1.5 shadow-2xs">
-                                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                Đang học {classCount} lớp
-                              </span>
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/client/attendance?studentId=${s.id}`)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-semibold transition-all cursor-pointer shadow-2xs hover:scale-102"
+                                title="Bấm để xem lịch học & thông tin lớp học của con"
+                              >
+                                <BookOpen size={11} className="text-emerald-600" />
+                                <span>Đang học {classCount} lớp</span>
+                                <span className="text-[10px]">&rarr;</span>
+                              </button>
                             ) : hasRequests ? (
-                              <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200/80 px-3 py-1 rounded-full inline-flex items-center gap-1.5 shadow-2xs">
-                                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-                                Đang tìm {requestCount} lớp
-                              </span>
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/client/requests?studentId=${s.id}`)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold transition-all cursor-pointer shadow-2xs hover:scale-102"
+                                title="Bấm để xem các yêu cầu tìm gia sư của con"
+                              >
+                                <Clock size={11} className="text-amber-600" />
+                                <span>Đang tìm ({requestCount})</span>
+                                <span className="text-[10px]">&rarr;</span>
+                              </button>
                             ) : (
-                              <span className="text-xs font-medium text-slate-500 bg-slate-100 border border-slate-200/80 px-2.5 py-1 rounded-full inline-flex items-center gap-1">
-                                Chưa có lớp học
+                              <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[11px] font-medium">
+                                Chưa có lớp
                               </span>
                             )}
                           </div>
                         </div>
 
-                        {/* Section: 2 Key Metric Cards (Học lực & Bộ sách) */}
-                        <div className="grid grid-cols-2 gap-2.5">
-                          {/* Box 1: Học lực */}
-                          <div className="p-2.5 rounded-xl bg-slate-50/80 border border-slate-100 flex items-center justify-between">
-                            <div className="flex items-center gap-2 overflow-hidden">
-                              <div className="w-7 h-7 rounded-lg bg-white shadow-2xs border border-slate-200/60 flex items-center justify-center text-indigo-600 shrink-0">
-                                <Award size={14} />
-                              </div>
-                              <div className="overflow-hidden">
-                                <div className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Học lực</div>
-                                <div className="text-xs font-semibold truncate">
-                                  {s.academicLevel === 'EXCELLENT' ? (
-                                    <span className="text-indigo-600">Giỏi / Xuất sắc</span>
-                                  ) : s.academicLevel === 'GOOD' ? (
-                                    <span className="text-emerald-600">Học lực Khá</span>
-                                  ) : s.academicLevel === 'WEAK' ? (
-                                    <span className="text-rose-600">Cần lấy lại gốc</span>
-                                  ) : (
-                                    <span className="text-amber-600">Trung bình</span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700 font-semibold text-xs flex items-center justify-center shrink-0">
+                            {initials || 'HS'}
                           </div>
-
-                          {/* Box 2: Bộ sách */}
-                          <div className="p-2.5 rounded-xl bg-slate-50/80 border border-slate-100 flex items-center justify-between">
-                            <div className="flex items-center gap-2 overflow-hidden">
-                              <div className="w-7 h-7 rounded-lg bg-white shadow-2xs border border-slate-200/60 flex items-center justify-center text-amber-600 shrink-0">
-                                <BookOpen size={14} />
-                              </div>
-                              <div className="overflow-hidden">
-                                <div className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Bộ sách</div>
-                                <div className="text-xs font-semibold text-slate-700 truncate" title={textbook || 'Chưa cập nhật'}>
-                                  {textbook || <span className="text-slate-400 font-normal italic">Chưa chọn</span>}
-                                </div>
-                              </div>
-                            </div>
+                          <div className="min-w-0 flex-1">
+                            <h3 className="font-semibold text-slate-900 text-sm leading-snug" title={fullNameClean}>
+                              {fullNameClean}
+                            </h3>
+                            {s.school && (
+                              <p className="text-[11px] text-slate-500 truncate mt-0.5" title={s.school}>
+                                {s.school}
+                              </p>
+                            )}
                           </div>
                         </div>
+                      </div>
 
-                        {/* Section: Personality & Learning Characteristics */}
-                        <div className="space-y-1.5">
-                          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                            <Sparkles size={12} className="text-indigo-500" />
-                            <span>Tính cách & Thói quen học tập</span>
+                      {/* Nội dung hồ sơ (chuẩn 01-QuanLyHoSoCon.md, không có Bộ sách) */}
+                      <div className="p-4 space-y-2.5 text-xs flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-400">Học lực</span>
+                          <span className="font-medium text-slate-800">{academicText}</span>
+                        </div>
+
+                        {s.subjectsNeeded && (
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-slate-400 shrink-0">Môn cần cải thiện</span>
+                            <span className="font-medium text-slate-800 text-right">{s.subjectsNeeded}</span>
                           </div>
+                        )}
 
-                          {traitsList.length > 0 ? (
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {traitsList.map((tr: string, idx: number) => (
+                        {/* Mục hiển thị nhanh Lớp đang học hoặc Yêu cầu đang tìm */}
+                        {hasClasses && (
+                          <div className="pt-2 border-t border-slate-100">
+                            <div className="flex items-center justify-between text-[11px] mb-1">
+                              <span className="text-slate-400 font-medium">Lớp đang theo học:</span>
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/client/attendance?studentId=${s.id}`)}
+                                className="text-indigo-600 hover:text-indigo-800 font-semibold cursor-pointer"
+                              >
+                                Xem lịch học &rarr;
+                              </button>
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {(s.classes || []).map((c: any) => (
                                 <span
-                                  key={idx}
-                                  className="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200/70 inline-flex items-center gap-1 shadow-2xs"
+                                  key={c.id}
+                                  onClick={() => navigate(`/client/attendance?studentId=${s.id}`)}
+                                  className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200/70 text-[11px] font-medium cursor-pointer hover:bg-emerald-100"
                                 >
-                                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-                                  {tr}
+                                  {c.tutorRequest?.subject || 'Lớp học'}
                                 </span>
                               ))}
                             </div>
-                          ) : (
-                            <div className="text-xs text-slate-400 italic bg-slate-50/60 border border-dashed border-slate-200 rounded-lg p-2 flex items-center justify-between">
-                              <span>Chưa thiết lập tính cách của bé</span>
+                          </div>
+                        )}
+
+                        {hasRequests && (
+                          <div className="pt-2 border-t border-slate-100">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-slate-400 font-medium">Yêu cầu tìm gia sư:</span>
                               <button
-                                onClick={() => openEditModal(s)}
-                                className="text-indigo-600 hover:text-indigo-700 font-medium text-[11px] cursor-pointer"
+                                type="button"
+                                onClick={() => navigate(`/client/requests?studentId=${s.id}`)}
+                                className="text-amber-700 hover:text-amber-800 font-semibold cursor-pointer"
                               >
-                                + Bổ sung
+                                Xem chi tiết ({requestCount}) &rarr;
                               </button>
                             </div>
-                          )}
-                        </div>
+                          </div>
+                        )}
 
-                        {/* Notes callout (if any) */}
+                        {s.targetGoal && (
+                          <div className="pt-2 border-t border-slate-100">
+                            <div className="text-[11px] text-slate-400 mb-0.5">Mục tiêu</div>
+                            <p className="text-slate-600 line-clamp-2 leading-relaxed" title={s.targetGoal}>
+                              {s.targetGoal}
+                            </p>
+                          </div>
+                        )}
+
+                        {traitsList.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {traitsList.slice(0, 3).map((tr: string, idx: number) => (
+                              <span
+                                key={idx}
+                                className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px]"
+                              >
+                                {tr}
+                              </span>
+                            ))}
+                            {traitsList.length > 3 && (
+                              <span className="text-[11px] text-slate-400 px-1">+{traitsList.length - 3}</span>
+                            )}
+                          </div>
+                        )}
+
                         {s.notes && (
-                          <div className="p-2.5 bg-amber-50/60 border border-amber-200/60 rounded-xl text-xs text-amber-900 leading-relaxed flex items-start gap-2">
-                            <span className="text-sm shrink-0">💡</span>
-                            <div className="text-[11px]">
-                              <strong className="font-semibold">Lưu ý: </strong>
-                              <span>{s.notes}</span>
-                            </div>
+                          <div className="pt-1 text-[11px] text-slate-500 line-clamp-2" title={s.notes}>
+                            <span className="font-medium text-slate-600">Lưu ý:</span> {s.notes}
                           </div>
                         )}
                       </div>
 
-                      {/* Card Footer: Action Bar */}
-                      <div className="px-5 py-3.5 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between">
+                      {/* Footer thao tác */}
+                      <div className="px-4 py-3 bg-slate-50/60 border-t border-slate-100 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() => openEditModal(s)}
-                            className="px-3 py-1.5 text-xs font-medium text-slate-700 hover:text-indigo-600 bg-white hover:bg-indigo-50/60 border border-slate-200 hover:border-indigo-200 rounded-lg transition-all cursor-pointer shadow-2xs inline-flex items-center gap-1.5"
-                            title="Chỉnh sửa hồ sơ"
+                            className="px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-indigo-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
                           >
-                            <Pencil size={13} />
-                            <span>Sửa hồ sơ</span>
+                            <Pencil size={12} />
+                            <span>Sửa</span>
                           </button>
 
+                          {hasClasses && (
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/client/attendance?studentId=${s.id}`)}
+                              className="px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                              title="Xem thời khóa biểu & lớp học"
+                            >
+                              <Calendar size={12} />
+                              <span>Lịch học</span>
+                            </button>
+                          )}
+
                           <button
-                            onClick={() => handleDelete(s.id, s.fullName)}
+                            type="button"
+                            onClick={() => {
+                              if (hasClasses) {
+                                toast.error('Không thể xóa hồ sơ khi con đang có lớp học hoạt động');
+                                return;
+                              }
+                              setDeleteConfirm({ id: s.id, name: s.fullName });
+                            }}
                             disabled={deletingId === s.id}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-lg transition-all cursor-pointer"
-                            title="Xóa hồ sơ"
+                            className={`p-1.5 rounded-lg border transition-colors ${
+                              hasClasses
+                                ? 'text-slate-300 border-slate-100 cursor-not-allowed'
+                                : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50 bg-white border-slate-200 hover:border-rose-200 cursor-pointer'
+                            }`}
+                            title={hasClasses ? 'Con đang có lớp học hoạt động, không thể xóa' : 'Xóa hồ sơ'}
                           >
                             {deletingId === s.id ? (
                               <Loader size={13} className="animate-spin text-rose-500" />
@@ -1102,11 +1188,11 @@ export default function MyChildren() {
                         </div>
 
                         <button
+                          type="button"
                           onClick={() => navigate(`/client/request-tutor?studentId=${s.id}`)}
-                          className="px-4 py-2 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-semibold text-xs rounded-xl transition-all shadow-sm hover:shadow cursor-pointer inline-flex items-center gap-1.5 active:scale-98"
+                          className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs rounded-lg transition-colors cursor-pointer"
                         >
-                          <Sparkles size={13} />
-                          <span>Tìm gia sư cho con</span>
+                          Tìm gia sư
                         </button>
                       </div>
                     </div>
@@ -1119,10 +1205,10 @@ export default function MyChildren() {
 
         {/* POPUP 1: XÁC NHẬN THOÁT KHI CHƯA LƯU */}
         {showUnsavedExitModal && (
-          <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+          <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl border border-slate-100 space-y-4">
-              <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-600 mx-auto flex items-center justify-center border border-amber-100">
-                <AlertTriangle size={24} />
+              <div className="w-11 h-11 rounded-full bg-amber-50 text-amber-600 mx-auto flex items-center justify-center border border-amber-100">
+                <AlertTriangle size={22} />
               </div>
               <div>
                 <h4 className="text-base font-bold text-slate-800">Bạn có chắc muốn thoát?</h4>
@@ -1144,7 +1230,7 @@ export default function MyChildren() {
                     setShowUnsavedExitModal(false);
                     setModalOpen(false);
                   }}
-                  className="py-2 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                  className="py-2 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors cursor-pointer shadow-sm"
                 >
                   Thoát không lưu
                 </button>
@@ -1155,15 +1241,15 @@ export default function MyChildren() {
 
         {/* POPUP 2: XÁC NHẬN LƯU HỒ SƠ THÀNH CÔNG & ĐĂNG KÝ GIA SƯ */}
         {showSuccessModal && createdStudentInfo && (
-          <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+          <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl border border-slate-100 space-y-4">
-              <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center border border-emerald-100">
-                <CheckCircle2 size={26} />
+              <div className="w-11 h-11 rounded-full bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center border border-emerald-100">
+                <CheckCircle2 size={24} />
               </div>
               <div>
-                <h4 className="text-base font-bold text-slate-800">Thêm hồ sơ thành công! 🎉</h4>
+                <h4 className="text-base font-bold text-slate-800">Thêm hồ sơ thành công</h4>
                 <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-                  Hồ sơ của bé <strong className="text-indigo-600">{createdStudentInfo.fullName}</strong> đã được lưu thành công.
+                  Hồ sơ của bé <strong className="text-indigo-600">{createdStudentInfo.fullName}</strong> đã được lưu.
                   Bạn có muốn đăng ký tìm gia sư cho con ngay bây giờ không?
                 </p>
               </div>
@@ -1186,14 +1272,26 @@ export default function MyChildren() {
                     setCreatedStudentInfo(null);
                     navigate(`/client/request-tutor?studentId=${id}`);
                   }}
-                  className="py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors cursor-pointer shadow-2xs flex items-center justify-center gap-1.5"
+                  className="py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors cursor-pointer shadow-sm"
                 >
-                  <Sparkles size={13} /> Đăng ký gia sư
+                  Đăng ký gia sư
                 </button>
               </div>
             </div>
           </div>
         )}
+        <ConfirmModal
+          isOpen={Boolean(deleteConfirm)}
+          title="Xóa hồ sơ học sinh"
+          message={`Bạn có chắc chắn muốn xóa hồ sơ của bé "${deleteConfirm?.name || ''}"? Hồ sơ đã xóa sẽ không thể chọn khi tạo yêu cầu tìm gia sư mới.`}
+          confirmText="Xóa hồ sơ"
+          cancelText="Giữ lại"
+          isDestructive
+          onConfirm={() => {
+            if (deleteConfirm) executeDelete(deleteConfirm.id, deleteConfirm.name);
+          }}
+          onCancel={() => setDeleteConfirm(null)}
+        />
       </div>
     </PageTemplate>
   );

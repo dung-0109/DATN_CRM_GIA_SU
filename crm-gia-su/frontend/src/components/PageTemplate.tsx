@@ -1,12 +1,35 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { 
-  LogOut, User, LayoutDashboard, Users, BookOpen, Calendar, 
-  ClipboardList, PlusCircle, ShieldCheck, Menu, X, ChevronLeft,
-  ChevronRight, Wallet, Star, UserCheck, Phone, CheckCircle2,
-  Sparkles, HelpCircle
+import {
+  LogOut,
+  User,
+  LayoutDashboard,
+  Users,
+  BookOpen,
+  Calendar,
+  ClipboardList,
+  PlusCircle,
+  Menu,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  Wallet,
+  Star,
+  UserCheck,
+  Phone,
+  Briefcase,
+  Clock,
+  FileText,
+  Settings,
+  Check,
+  ShieldCheck,
+  Mail,
+  Home,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
+import toast from 'react-hot-toast';
 
 interface PageTemplateProps {
   title: string;
@@ -37,9 +60,111 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
   const isTutorPortal = location.pathname.startsWith('/tutor');
   const hasSidebar = isClientPortal || isTutorPortal;
 
-  // Sidebar collapse & mobile states
-  const [collapsed, setCollapsed] = useState(false);
+  // Giữ trạng thái thu gọn sidebar cố định xuyên suốt khi chuyển chức năng
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('sneat_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Dropdown menu tài khoản góc trên bên phải
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
+
+  // Modal Thông tin tài khoản
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+
+  // Modal Hồ sơ gia đình (dùng cho Cổng Phụ Huynh ở mọi trang)
+  const [familyModalOpen, setFamilyModalOpen] = useState(false);
+  const [familyLoading, setFamilyLoading] = useState(false);
+  const [familySaving, setFamilySaving] = useState(false);
+  const [familyForm, setFamilyForm] = useState({
+    fullName: '',
+    address: '',
+    district: '',
+    province: '',
+    occupation: '',
+    contactTimePref: 'ANYTIME',
+    preferredContactMethod: 'CALL',
+    familyNotes: '',
+  });
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('sneat_sidebar_collapsed', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    setUserMenuOpen(false);
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUserMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [userMenuOpen]);
+
+  const openFamilyModal = async () => {
+    setUserMenuOpen(false);
+    setFamilyModalOpen(true);
+    setFamilyLoading(true);
+    try {
+      const res = await api.get('/api/v1/crm/parent/profile');
+      const pData = res.data;
+      setFamilyForm({
+        fullName: pData?.fullName || activeProfile?.name || '',
+        address: pData?.address || '',
+        district: pData?.district || '',
+        province: pData?.province || '',
+        occupation: pData?.occupation || '',
+        contactTimePref: pData?.contactTimePref || 'ANYTIME',
+        preferredContactMethod: pData?.preferredContactMethod || 'CALL',
+        familyNotes: pData?.familyNotes || '',
+      });
+    } catch {
+      toast.error('Không thể tải hồ sơ gia đình');
+    } finally {
+      setFamilyLoading(false);
+    }
+  };
+
+  const handleSaveFamilyProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFamilySaving(true);
+    try {
+      await api.post('/api/v1/crm/parent/profile', familyForm);
+      toast.success('Đã cập nhật hồ sơ gia đình!');
+      setFamilyModalOpen(false);
+      window.dispatchEvent(new Event('parent-profile-updated'));
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Cập nhật hồ sơ thất bại');
+    } finally {
+      setFamilySaving(false);
+    }
+  };
 
   // Helper check active link
   const isActive = (path: string, exact = false) => {
@@ -54,6 +179,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
       items: [
         { label: 'Tổng quan học tập', path: '/client', icon: LayoutDashboard, exact: true },
         { label: 'Quản lý hồ sơ con', path: '/client/children', icon: Users },
+        { label: 'Đăng tìm gia sư', path: '/client/request-tutor', icon: PlusCircle, isHighlight: true },
         { label: 'Yêu cầu tìm gia sư', path: '/client/requests', icon: ClipboardList },
         { label: 'Theo dõi lớp học', path: '/client/attendance', icon: BookOpen },
         { label: 'Đơn báo nghỉ & học bù', path: '/client/leaves', icon: Calendar },
@@ -78,15 +204,22 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
 
   const navSections = isClientPortal ? clientNavSections : tutorNavSections;
 
-  // Fallback layout nếu không ở Client/Tutor portal (như trang /portals)
+  const roleDisplayName =
+    user?.role === 'PARENT'
+      ? 'Phụ huynh'
+      : user?.role === 'TUTOR'
+      ? 'Gia sư đối tác'
+      : user?.role || 'Thành viên';
+
+  // Fallback layout nếu không ở Client/Tutor portal
   if (!hasSidebar) {
     return (
       <div className="min-h-screen bg-[#f8fafc] font-sans text-slate-700 flex flex-col selection:bg-indigo-500/20 selection:text-indigo-600">
-        <header className="bg-white border-b border-slate-200/80 sticky top-0 z-30 px-6 py-3.5 shadow-xs">
+        <header className="bg-white border-b border-slate-200/80 sticky top-0 z-30 px-6 py-3.5 shadow-sm">
           <div className="max-w-7xl mx-auto flex items-center justify-between">
             <div className="flex items-center gap-3">
               <Link to="/portals" className="flex items-center gap-2.5 group">
-                <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold shadow-xs group-hover:bg-indigo-700 transition-colors">
+                <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold shadow-sm group-hover:bg-indigo-700 transition-colors">
                   S
                 </div>
                 <span className="text-base font-bold text-slate-800 tracking-tight hidden sm:inline">
@@ -134,58 +267,70 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
           </div>
         </header>
 
-        <main className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6 lg:p-8">
-          {children}
-        </main>
+        <main className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6 lg:p-8">{children}</main>
 
-        <footer className="py-4 px-6 border-t border-slate-200/60 bg-white/40 text-center text-xs text-slate-400">
-          © 2026 DATN CRM Gia Sư — Giao diện thiết kế Sneat Pro Design System
+        <footer className="py-2.5 px-6 border-t border-slate-200/80 bg-white text-center text-[11px] text-slate-400 shrink-0">
+          © 2026 DATN CRM Gia Sư — Hệ thống Quản lý Gia Sư
         </footer>
       </div>
     );
   }
 
-  // --- APP SHELL SIDEBAR LAYOUT (Định Hướng 1) ---
+  // --- APP SHELL SIDEBAR LAYOUT ---
   return (
     <div className="flex h-screen bg-[#f8fafc] font-sans text-slate-700 overflow-hidden selection:bg-indigo-500/20 selection:text-indigo-600">
-      
       {/* Mobile Drawer Backdrop */}
       {mobileOpen && (
-        <div 
-          className="fixed inset-0 bg-slate-900/40 z-40 lg:hidden backdrop-blur-xs transition-opacity"
+        <div
+          className="fixed inset-0 bg-slate-900/40 z-40 lg:hidden backdrop-blur-sm transition-opacity"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
       {/* 1. Fixed App Shell Sidebar */}
-      <aside 
+      <aside
         className={`
-          fixed inset-y-0 left-0 z-50 bg-white border-r border-slate-200/80 flex flex-col transition-all duration-200 ease-in-out
+          fixed inset-y-0 left-0 z-50 bg-white border-r border-slate-200/80 flex flex-col shrink-0 transition-all duration-200 ease-in-out
           lg:static lg:z-20
           ${mobileOpen ? 'translate-x-0 w-64 shadow-xl' : '-translate-x-full lg:translate-x-0'}
           ${collapsed ? 'lg:w-20' : 'lg:w-64'}
         `}
       >
-        {/* Brand & Logo Header */}
-        <div className="h-16 flex items-center justify-between px-4 sm:px-5 border-b border-slate-100 shrink-0">
+        {/* Brand & Logo Header + Nút Thu Gọn Sidebar ở trên đầu */}
+        <div
+          className={`h-16 flex items-center border-b border-slate-100 shrink-0 ${
+            collapsed ? 'justify-between px-2.5' : 'justify-between px-4 sm:px-5'
+          }`}
+        >
           <Link to={isClientPortal ? '/client' : '/tutor'} className="flex items-center gap-3 overflow-hidden group">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-xs group-hover:bg-indigo-700 transition-colors shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-sm group-hover:bg-indigo-700 transition-colors shrink-0">
               S
             </div>
             {!collapsed && (
-              <div className="flex flex-col">
-                <span className="text-base font-bold text-slate-800 tracking-tight leading-none">
+              <div className="flex flex-col min-w-0">
+                <span className="text-base font-bold text-slate-800 tracking-tight leading-none truncate">
                   Sneat Tutor
                 </span>
-                <span className="text-[10px] text-indigo-600 font-semibold tracking-wider uppercase mt-1">
+                <span className="text-[10px] text-indigo-600 font-semibold tracking-wider uppercase mt-1 truncate">
                   {isClientPortal ? 'Cổng Phụ Huynh' : 'Cổng Gia Sư'}
                 </span>
               </div>
             )}
           </Link>
 
+          {/* Desktop Collapse / Expand Toggle ở ngay đầu sidebar */}
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            className="hidden lg:flex p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer shrink-0"
+            title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+          >
+            {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+          </button>
+
           {/* Mobile close button */}
           <button
+            type="button"
             onClick={() => setMobileOpen(false)}
             className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
           >
@@ -195,11 +340,11 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
 
         {/* Identity Pill in Sidebar (Hidden when collapsed) */}
         {!collapsed && (
-          <div className="p-3.5 mx-3 mt-3 bg-slate-50 border border-slate-200/70 rounded-xl flex items-center gap-3">
+          <div className="p-3.5 mx-3 mt-3 bg-slate-50 border border-slate-200/70 rounded-xl flex items-center gap-3 shrink-0">
             <div className="w-9 h-9 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-xs shrink-0">
               {activeProfile?.name ? activeProfile.name.slice(0, 2).toUpperCase() : 'PH'}
             </div>
-            <div className="overflow-hidden">
+            <div className="overflow-hidden min-w-0">
               <div className="text-xs font-semibold text-slate-800 truncate">
                 {activeProfile?.name || 'Tài khoản Phụ Huynh'}
               </div>
@@ -212,7 +357,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
         )}
 
         {/* Navigation Menu Links */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 space-y-5">
           {navSections.map((section, sIdx) => (
             <div key={sIdx} className="space-y-1">
               {!collapsed && (
@@ -231,76 +376,54 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
                     onClick={() => setMobileOpen(false)}
                     title={collapsed ? item.label : undefined}
                     className={`
-                      flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-all group relative
-                      ${active 
-                        ? 'bg-indigo-600 text-white font-semibold shadow-2xs' 
-                        : item.isHighlight
-                        ? 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}
+                      flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-all group relative
+                      ${
+                        active
+                          ? 'bg-indigo-600 text-white font-semibold shadow-sm'
+                          : item.isHighlight
+                          ? 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold border border-indigo-200/70'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      }
                       ${collapsed ? 'justify-center px-0' : ''}
                     `}
                   >
-                    <IconComponent 
-                      size={17} 
-                      className={`shrink-0 ${active ? 'text-white' : item.isHighlight ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-600'}`} 
+                    <IconComponent
+                      size={17}
+                      className={`shrink-0 ${
+                        active
+                          ? 'text-white'
+                          : item.isHighlight
+                          ? 'text-indigo-600'
+                          : 'text-slate-400 group-hover:text-slate-600'
+                      }`}
                     />
-                    {!collapsed && (
-                      <span className="truncate">{item.label}</span>
-                    )}
-                    {active && !collapsed && (
-                      <span className="ml-auto w-1.5 h-1.5 rounded-full bg-white"></span>
-                    )}
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                    {active && !collapsed && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-white"></span>}
                   </Link>
                 );
               })}
             </div>
           ))}
-
-
         </div>
 
-        {/* Sidebar Footer Controls */}
-        <div className="p-3 border-t border-slate-100 shrink-0 flex items-center justify-between gap-2">
-          {/* Switch Portal button */}
-          <Link
-            to="/portals"
-            title="Đổi phân hệ làm việc"
-            className={`flex items-center gap-2 p-2 rounded-lg text-slate-500 hover:bg-slate-100 text-xs font-medium transition-colors ${collapsed ? 'w-full justify-center' : ''}`}
-          >
-            <User size={15} className="text-slate-400" />
-            {!collapsed && <span>Đổi Cổng</span>}
-          </Link>
-
-          {/* Desktop Collapse Toggle */}
-          <button
-            onClick={() => setCollapsed(!collapsed)}
-            className="hidden lg:flex p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
-            title={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-          >
-            {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-          </button>
-
-          {/* Logout */}
-          <button
-            onClick={logout}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-            title="Đăng xuất"
-          >
-            <LogOut size={16} />
-          </button>
+        {/* Fixed Compact Sidebar Bottom Bar (Cố định theo mọi trang, không đổi theo chức năng) */}
+        <div className="h-[42px] px-4 border-t border-slate-100 shrink-0 flex items-center justify-center text-[11px] text-slate-400 bg-slate-50/40">
+          {collapsed ? (
+            <span className="font-semibold text-slate-400">v3</span>
+          ) : (
+            <span className="truncate">Sneat Tutor • Kết nối gia sư 1:1</span>
+          )}
         </div>
       </aside>
 
       {/* 2. Main Content Canvas */}
       <div className="flex-1 flex flex-col h-screen overflow-hidden min-w-0">
-        
         {/* Top Header Navbar */}
-        <header className="h-16 shrink-0 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between shadow-2xs z-10">
-          
+        <header className="h-16 shrink-0 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between shadow-sm z-20">
           {/* Left: Mobile Toggle & Page Info */}
           <div className="flex items-center gap-3 min-w-0">
-            {/* Hamburger on mobile */}
             <button
+              type="button"
               onClick={() => setMobileOpen(true)}
               className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
             >
@@ -309,58 +432,348 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
 
             <div className="flex flex-col justify-center min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-semibold text-slate-800 leading-tight truncate">
-                  {title}
-                </h1>
+                <h1 className="text-base font-semibold text-slate-800 leading-tight truncate">{title}</h1>
                 {badge && (
                   <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0">
                     {badge}
                   </span>
                 )}
               </div>
-              {subtitle && (
-                <p className="text-xs text-slate-400 hidden md:block truncate mt-0.5">
-                  {subtitle}
-                </p>
-              )}
+              {subtitle && <p className="text-xs text-slate-400 hidden md:block truncate mt-0.5">{subtitle}</p>}
             </div>
           </div>
 
-          {/* Right: Profile Info */}
-          <div className="flex items-center gap-3 shrink-0">
-
-            {/* Profile Avatar & Name */}
-            <div className="flex items-center gap-2.5">
+          {/* Right: Interactive Account Dropdown */}
+          <div className="relative shrink-0" ref={userMenuRef}>
+            <button
+              type="button"
+              onClick={() => setUserMenuOpen((prev) => !prev)}
+              className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200/80 transition-colors cursor-pointer"
+            >
               <div className="text-right hidden sm:block">
-                <div className="text-xs font-semibold text-slate-800 truncate max-w-[140px]">
+                <div className="text-xs font-semibold text-slate-800 truncate max-w-[160px]">
                   {activeProfile?.name || 'Tài khoản người dùng'}
                 </div>
-                <div className="text-[10px] text-slate-400">
-                  {user?.phone || 'Chưa cập nhật SĐT'}
-                </div>
+                <div className="text-[10px] text-slate-400">{user?.phone || 'Chưa cập nhật SĐT'}</div>
               </div>
 
               <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center font-bold text-xs relative">
                 {activeProfile?.name ? activeProfile.name.slice(0, 2).toUpperCase() : 'U'}
                 <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 bg-emerald-500 border border-white rounded-full"></span>
               </div>
-            </div>
+
+              <ChevronDown
+                size={14}
+                className={`text-slate-400 transition-transform ${userMenuOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {/* Dropdown Menu: Thông tin tài khoản, Hồ sơ gia đình, Đăng xuất */}
+            {userMenuOpen && (
+              <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-2 z-50 text-left">
+                <div className="px-4 py-2.5 border-b border-slate-100">
+                  <div className="text-xs font-bold text-slate-800 truncate">
+                    {activeProfile?.name || 'Tài khoản người dùng'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 flex items-center justify-between gap-2 mt-0.5">
+                    <span>{user?.phone || 'Chưa có SĐT'}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
+                      {roleDisplayName}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="py-1.5 px-1.5 space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      setAccountModalOpen(true);
+                    }}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-700 flex items-center gap-2.5 transition-colors cursor-pointer"
+                  >
+                    <User size={15} className="text-slate-400" />
+                    <span>Thông tin tài khoản</span>
+                  </button>
+
+                  {isClientPortal && (
+                    <button
+                      type="button"
+                      onClick={openFamilyModal}
+                      className="w-full px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-700 flex items-center gap-2.5 transition-colors cursor-pointer"
+                    >
+                      <Home size={15} className="text-slate-400" />
+                      <span>Hồ sơ gia đình</span>
+                    </button>
+                  )}
+
+                  {isTutorPortal && (
+                    <Link
+                      to="/tutor/profile"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="w-full px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-700 flex items-center gap-2.5 transition-colors"
+                    >
+                      <UserCheck size={15} className="text-slate-400" />
+                      <span>Hồ sơ năng lực & KYC</span>
+                    </Link>
+                  )}
+                </div>
+
+                <div className="border-t border-slate-100 mt-1 pt-1.5 px-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      logout();
+                    }}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                  >
+                    <LogOut size={15} />
+                    <span>Đăng xuất</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </header>
 
-        {/* 3. Scrollable Work Area */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-7">
-          <div className="max-w-7xl mx-auto w-full">
-            {children}
-          </div>
+        {/* 3. Scrollable Work Area (Không overflow-x để giữ bố cục/footer cố định) */}
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-7">
+          <div className="max-w-7xl mx-auto w-full min-w-0">{children}</div>
         </main>
 
-        {/* Footer */}
-        <footer className="py-2.5 px-6 border-t border-slate-200/60 bg-white/60 text-center text-[11px] text-slate-400 shrink-0">
-          © 2026 DATN CRM Gia Sư — Sneat Pro Design System • Cổng Quản Trị Học Tập Gia Đình
+        {/* Fixed Global Footer */}
+        <footer className="h-[42px] px-6 border-t border-slate-200/80 bg-white flex items-center justify-center text-[11px] text-slate-400 shrink-0">
+          © 2026 DATN CRM Gia Sư — Hệ thống Kết nối & Quản lý Học Tập
         </footer>
       </div>
 
+      {/* Modal: Thông tin tài khoản */}
+      {accountModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden border border-slate-100">
+            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-100 flex justify-between items-center">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-sm shrink-0">
+                  {activeProfile?.name ? activeProfile.name.slice(0, 2).toUpperCase() : 'U'}
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-slate-800">Thông Tin Tài Khoản</h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Chi tiết phiên đăng nhập hiện tại</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAccountModalOpen(false)}
+                className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-3 text-xs">
+              <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100">
+                <span className="text-slate-500 inline-flex items-center gap-1.5">
+                  <User size={14} className="text-indigo-500" /> Tên hiển thị
+                </span>
+                <span className="font-bold text-slate-800">{activeProfile?.name || 'Chưa cập nhật'}</span>
+              </div>
+
+              <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100">
+                <span className="text-slate-500 inline-flex items-center gap-1.5">
+                  <Phone size={14} className="text-indigo-500" /> Số điện thoại
+                </span>
+                <span className="font-semibold text-slate-800">{user?.phone || 'Chưa cập nhật'}</span>
+              </div>
+
+              <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100">
+                <span className="text-slate-500 inline-flex items-center gap-1.5">
+                  <Mail size={14} className="text-indigo-500" /> Email
+                </span>
+                <span className="font-medium text-slate-700">{user?.email || 'Chưa liên kết'}</span>
+              </div>
+
+              <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100">
+                <span className="text-slate-500 inline-flex items-center gap-1.5">
+                  <ShieldCheck size={14} className="text-indigo-500" /> Vai trò
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-semibold text-[11px]">
+                  {roleDisplayName}
+                </span>
+              </div>
+            </div>
+
+            <div className="px-6 py-3.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setAccountModalOpen(false)}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Hồ Sơ Gia Đình (có thể mở ở mọi trang của Cổng Phụ Huynh) */}
+      {familyModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-100">
+            <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-100 flex justify-between items-center">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                  <Settings size={18} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-slate-800">Hồ Sơ Gia Đình & Nơi Ở</h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Cập nhật thông tin phụ huynh và địa chỉ dạy kèm</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFamilyModalOpen(false)}
+                className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {familyLoading ? (
+              <div className="p-10 text-center text-xs text-slate-500">Đang tải hồ sơ gia đình...</div>
+            ) : (
+              <form onSubmit={handleSaveFamilyProfile} className="p-6 overflow-y-auto space-y-4 text-xs">
+                <div>
+                  <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
+                    <User size={13} className="text-indigo-500" />
+                    <span>Họ và Tên Phụ Huynh *</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={familyForm.fullName}
+                    onChange={(e) => setFamilyForm({ ...familyForm, fullName: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
+                      <Phone size={13} className="text-indigo-500" />
+                      <span>Kênh Liên Hệ Ưu Tiên</span>
+                    </label>
+                    <select
+                      value={familyForm.preferredContactMethod}
+                      onChange={(e) => setFamilyForm({ ...familyForm, preferredContactMethod: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none"
+                    >
+                      <option value="CALL">Gọi điện thoại trực tiếp</option>
+                      <option value="ZALO">Nhắn tin Zalo</option>
+                      <option value="EMAIL">Gửi Email</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
+                      <Clock size={13} className="text-indigo-500" />
+                      <span>Khung Giờ Nhận Cuộc Gọi</span>
+                    </label>
+                    <select
+                      value={familyForm.contactTimePref}
+                      onChange={(e) => setFamilyForm({ ...familyForm, contactTimePref: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none"
+                    >
+                      <option value="ANYTIME">Linh hoạt mọi lúc</option>
+                      <option value="MORNING">Buổi sáng (8h - 11h30)</option>
+                      <option value="AFTERNOON">Buổi chiều (14h - 17h)</option>
+                      <option value="EVENING">Buổi tối (Sau 18h)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
+                    <Briefcase size={13} className="text-indigo-500" />
+                    <span>Nghề Nghiệp</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={familyForm.occupation}
+                    onChange={(e) => setFamilyForm({ ...familyForm, occupation: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
+                  />
+                </div>
+
+                <div className="space-y-3 pt-3 border-t border-slate-100">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1.5">Địa Chỉ Chi Tiết *</label>
+                    <input
+                      type="text"
+                      required
+                      value={familyForm.address}
+                      onChange={(e) => setFamilyForm({ ...familyForm, address: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1.5">Quận / Huyện *</label>
+                      <input
+                        type="text"
+                        required
+                        value={familyForm.district}
+                        onChange={(e) => setFamilyForm({ ...familyForm, district: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1.5">Tỉnh / Thành Phố *</label>
+                      <input
+                        type="text"
+                        required
+                        value={familyForm.province}
+                        onChange={(e) => setFamilyForm({ ...familyForm, province: e.target.value })}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
+                    <FileText size={13} className="text-indigo-500" />
+                    <span>Lưu Ý Điều Kiện Gia Đình</span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={familyForm.familyNotes}
+                    onChange={(e) => setFamilyForm({ ...familyForm, familyNotes: e.target.value })}
+                    className="w-full p-3 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none resize-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setFamilyModalOpen(false)}
+                    className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-semibold rounded-xl cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={familySaving}
+                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Check size={14} />
+                    <span>{familySaving ? 'Đang lưu...' : 'Lưu Thay Đổi'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

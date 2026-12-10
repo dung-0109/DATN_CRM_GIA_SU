@@ -32,7 +32,7 @@ export class SessionController {
   @Roles(UserRole.TUTOR)
   async recordAttendance(
     @CurrentUser('profileId') tutorId: string,
-    @Body() dto: { classId: string; startTime: string; endTime: string; description?: string },
+    @Body() dto: { sessionId?: string; classId: string; startTime: string; endTime: string; description?: string },
   ) {
     return this.sessionService.recordAttendance(tutorId, dto);
   }

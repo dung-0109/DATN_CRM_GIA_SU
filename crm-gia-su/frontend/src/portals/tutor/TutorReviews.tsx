@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Star, MessageSquareQuote } from 'lucide-react';
 import api from '../../services/api';
 import PageTemplate from '../../components/PageTemplate';
+import { formatDate } from '../../utils/date';
 
 export default function TutorReviews() {
   const [reviews, setReviews] = useState<any[]>([]);
@@ -92,7 +93,7 @@ export default function TutorReviews() {
                     "{review.comment || 'Không có nhận xét chi tiết.'}"
                   </div>
                   <div className="text-[10px] text-[#a1acb8] font-semibold text-right">
-                    {new Date(review.createdAt).toLocaleDateString('vi-VN')}
+                    {formatDate(review.createdAt)}
                   </div>
                 </div>
               ))}

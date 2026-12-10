@@ -5,6 +5,7 @@ import {
   Clock, AlertCircle, Star, MessageSquareQuote, Eye, EyeOff, Send, MessageCircle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { formatDateTime } from '../../utils/date';
 
 export default function AcademicDisputes() {
   const [activeTab, setActiveTab] = useState<'DISPUTES' | 'REVIEWS'>('DISPUTES');
@@ -200,7 +201,7 @@ export default function AcademicDisputes() {
                     </div>
                     <span className="text-xs text-slate-400 flex items-center gap-1">
                       <Clock size={12} />
-                      Gửi: {new Date(dis.createdAt).toLocaleString('vi-VN')}
+                      Gửi: {formatDateTime(dis.createdAt)}
                     </span>
                   </div>
 
@@ -228,7 +229,7 @@ export default function AcademicDisputes() {
                         <Calendar size={12} /> Thời gian buổi dạy
                       </span>
                       <div className="font-bold text-slate-700 text-xs">
-                        {new Date(dis.session?.startTime || dis.scheduledTime).toLocaleString('vi-VN')}
+                        {formatDateTime(dis.session?.startTime || dis.scheduledTime)}
                       </div>
                     </div>
                   </div>

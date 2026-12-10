@@ -172,6 +172,29 @@ export class CrmController {
     return this.crmService.getParentClasses(parentId);
   }
 
+  // 12.1. Phụ huynh gửi đánh giá hoặc khiếu nại lớp học / gia sư (UC_C3)
+  @Post('parent/reviews')
+  @Roles(UserRole.PARENT)
+  async createParentReview(
+    @CurrentUser('profileId') parentId: string,
+    @Body()
+    body: {
+      classId: string;
+      rating?: number;
+      comment?: string;
+      isComplaint?: boolean;
+    },
+  ) {
+    return this.crmService.createParentReview(parentId, body);
+  }
+
+  // 12.2. Phụ huynh xem lại đánh giá và khiếu nại đã gửi
+  @Get('parent/reviews')
+  @Roles(UserRole.PARENT)
+  async getParentReviews(@CurrentUser('profileId') parentId: string) {
+    return this.crmService.getParentReviews(parentId);
+  }
+
   // 13. Lấy danh sách lớp học của Gia sư
   @Get('tutor/classes')
   @Roles(UserRole.TUTOR)

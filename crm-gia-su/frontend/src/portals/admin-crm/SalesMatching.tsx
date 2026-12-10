@@ -5,6 +5,7 @@ import {
   Search, Filter, Sparkles, Clock, CheckCircle, RefreshCw, Eye, ShieldCheck, ArrowRight
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { formatDate } from '../../utils/date';
 
 export default function SalesMatching() {
   const [requests, setRequests] = useState<any[]>([]);
@@ -256,7 +257,7 @@ export default function SalesMatching() {
                               <div className="font-semibold text-[#696cff]">GS: {req.proposedTutor.fullName}</div>
                               {req.trialDate ? (
                                 <div className="text-[11px] text-[#566a7f] mt-0.5">
-                                  Lịch thử: {new Date(req.trialDate).toLocaleDateString('vi-VN')} {req.trialTime}
+                                  Lịch thử: {formatDate(req.trialDate)} {req.trialTime}
                                 </div>
                               ) : (
                                 <div className="text-[11px] text-[#ffab00]">Chưa chốt giờ thử</div>

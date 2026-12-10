@@ -1,16 +1,35 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
-import { 
-  ClipboardList, Plus, Clock, MapPin, DollarSign, Calendar, 
-  User, CheckCircle, AlertCircle, ArrowLeft, Loader, Star, 
-  GraduationCap, ShieldCheck, ChevronRight, Eye, Sparkles,
-  Pencil, Ban, X, Check, AlertTriangle, RefreshCw,
-  Award, BookOpen, Shield, HeartHandshake, Briefcase, FileCheck, CheckCircle2,
-  Phone, Info, ListChecks, TrendingDown
+import {
+  ClipboardList,
+  Plus,
+  Clock,
+  MapPin,
+  Calendar,
+  CheckCircle,
+  AlertCircle,
+  ArrowLeft,
+  Loader,
+  Star,
+  GraduationCap,
+  Eye,
+  Pencil,
+  Ban,
+  X,
+  Check,
+  RefreshCw,
+  BookOpen,
+  Phone,
+  CheckCircle2,
+  Users,
+  MessageSquare,
 } from 'lucide-react';
 import PageTemplate from '../../components/PageTemplate';
+import ConfirmModal from '../../components/ConfirmModal';
 import toast from 'react-hot-toast';
+import { formatDate } from '../../utils/date';
+import DateInput from '../../components/DateInput';
 
 interface TutorSubjectItem {
   subject: string;
@@ -18,136 +37,253 @@ interface TutorSubjectItem {
   isVerified: boolean;
 }
 
-interface TutorApplication {
+interface ProposedTutor {
   id: string;
-  status: string;
-  coverLetter?: string;
-  note?: string;
-  matchScore?: number;
-  tutor: {
-    id: string;
-    fullName: string;
-    gender: string;
-    dateOfBirth?: string;
-    tutorType: string;
-    qualification: string;
-    occupation?: string;
-    ratingAvg: any;
-    karmaScore: number;
-    certificatesJson?: any;
-    publicProfile?: any;
-    tutorSubjects?: TutorSubjectItem[];
-    _count?: {
-      classes?: number;
-      reviews?: number;
-    };
-  };
+  fullName: string;
+  gender?: string;
+  dateOfBirth?: string;
+  tutorType?: string;
+  qualification?: string;
+  occupation?: string;
+  publicProfile?: {
+    avatarUrl?: string;
+    university?: string;
+    major?: string;
+    graduationYear?: string;
+    experienceYears?: number;
+    achievements?: string;
+    bio?: string;
+    teachingModes?: string[];
+    province?: string;
+    teachingAreas?: string[];
+    minRatePerSession?: number;
+  } | null;
+  ratingAvg?: number | string;
+  approvalStatus?: string;
+  user?: { phone?: string | null; email?: string | null };
+  tutorSubjects?: TutorSubjectItem[];
+  _count?: { classes?: number; reviews?: number };
 }
 
 interface TutorRequest {
   id: string;
+  studentId: string;
+  proposedTutorId?: string | null;
+  clientApprovedAt?: string | null;
   subject: string;
   grade: string;
   scheduleNotes: string;
   sessionsPerWeek: number;
-  budgetPerSession: number;
+  budgetPerSession: number | string;
+  depositAmount?: number | string | null;
+  depositPaid: boolean;
+  depositPaidAt?: string | null;
   tutorGenderPref: string;
   learningMode?: string;
   address?: string;
   tutorTypePref?: string;
   requirements?: string;
+  trialScheduleClient?: string | null;
+  trialScheduleTutor?: string | null;
+  trialDate?: string | null;
+  trialCompleted: boolean;
+  trialCompletedAt?: string | null;
+  tutorTrialNotes?: string | null;
+  clientTrialPassed?: boolean | null;
+  clientTrialFeedback?: string | null;
+  adminTrialVerdict?: string | null;
+  finalSessionsPerWeek?: number | null;
   status: string;
   createdAt: string;
-  student: {
-    fullName: string;
-    grade?: string;
-  };
-  classApplications?: TutorApplication[];
+  student?: { id?: string; fullName: string; grade?: string };
+  proposedTutor?: ProposedTutor | null;
+  classApplications?: Array<{
+    id: string;
+    status: string;
+    coverLetter?: string | null;
+    tutor?: {
+      id: string;
+      fullName: string;
+      qualification?: string | null;
+      ratingAvg?: number | string;
+      tutorType?: string;
+    } | null;
+  }>;
   classes?: Array<{
     id: string;
     status: string;
-    tutorId: string;
-    hourlyRate: number;
+    hourlyRate: number | string;
     remainingSessions: number;
-    cancelReason?: string;
-    classSchedules?: Array<{ dayOfWeek: number; slotStart: string; slotEnd: string; isActive: boolean }>;
-    sessions?: Array<{ id: string; scheduledTime: string; status: string }>;
   }>;
-  _count?: {
-    classApplications: number;
+}
+
+type RequestStageKey =
+  | 'NEW'
+  | 'PROPOSED'
+  | 'AWAITING_DEPOSIT'
+  | 'TRIAL_SCHEDULING'
+  | 'TRIAL_ONGOING'
+  | 'TRIAL_EVALUATING'
+  | 'TRIAL_FAILED_REVIEW'
+  | 'MATCHED'
+  | 'CANCELLED';
+
+interface StageMeta {
+  key: RequestStageKey;
+  label: string;
+  badgeClass: string;
+  dotClass: string;
+  stepNumber: number;
+}
+
+function getRequestStage(req: TutorRequest): StageMeta {
+  if (req.status === 'CANCELLED') {
+    return {
+      key: 'CANCELLED',
+      label: 'Đã hủy',
+      badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+      dotClass: 'bg-rose-500',
+      stepNumber: 0,
+    };
+  }
+  if (req.status === 'MATCHED') {
+    return {
+      key: 'MATCHED',
+      label: 'Đã thành lớp chính thức',
+      badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      dotClass: 'bg-emerald-500',
+      stepNumber: 7,
+    };
+  }
+  if (req.proposedTutorId && req.trialCompleted && req.clientTrialPassed === false) {
+    return {
+      key: 'TRIAL_FAILED_REVIEW',
+      label: 'Chờ Admin xét & đổi gia sư',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      dotClass: 'bg-amber-500',
+      stepNumber: 6,
+    };
+  }
+  if (req.proposedTutorId && req.trialCompleted && req.clientTrialPassed === null) {
+    return {
+      key: 'TRIAL_EVALUATING',
+      label: 'Chờ bạn đánh giá dạy thử',
+      badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+      dotClass: 'bg-indigo-600',
+      stepNumber: 6,
+    };
+  }
+  if (req.proposedTutorId && req.depositPaid && req.trialScheduleClient) {
+    return {
+      key: 'TRIAL_ONGOING',
+      label: 'Đang triển khai dạy thử',
+      badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+      dotClass: 'bg-sky-500',
+      stepNumber: 5,
+    };
+  }
+  if (req.proposedTutorId && req.depositPaid && !req.trialScheduleClient) {
+    return {
+      key: 'TRIAL_SCHEDULING',
+      label: 'Đã cọc - Chờ lên lịch thử',
+      badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+      dotClass: 'bg-indigo-600',
+      stepNumber: 4,
+    };
+  }
+  if (req.proposedTutorId && req.clientApprovedAt && !req.depositPaid) {
+    return {
+      key: 'AWAITING_DEPOSIT',
+      label: 'Chờ gia sư nộp cọc',
+      badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+      dotClass: 'bg-amber-500',
+      stepNumber: 3,
+    };
+  }
+  if (req.proposedTutorId) {
+    return {
+      key: 'PROPOSED',
+      label: 'Đã đề xuất - Chờ bạn duyệt',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-300',
+      dotClass: 'bg-amber-500',
+      stepNumber: 2,
+    };
+  }
+  return {
+    key: 'NEW',
+    label: 'Mới gửi - Chờ trung tâm ghép',
+    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    dotClass: 'bg-slate-500',
+    stepNumber: 1,
   };
 }
 
-const STATUS_MAP: Record<string, { label: string; bg: string; text: string; dot: string }> = {
-  CONSULTING: {
-    label: 'Đã tuyển chọn - Chờ duyệt',
-    bg: 'bg-[#fff2d6]',
-    text: 'text-[#ffab00]',
-    dot: 'bg-[#ffab00]',
-  },
-  PUBLISHED: {
-    label: 'Đang tuyển Gia sư',
-    bg: 'bg-[#e7e7ff]',
-    text: 'text-[#696cff]',
-    dot: 'bg-[#696cff]',
-  },
-  NEW: {
-    label: 'Mới gửi - Chờ duyệt',
-    bg: 'bg-[#e1f0ff]',
-    text: 'text-[#03c3ec]',
-    dot: 'bg-[#03c3ec]',
-  },
-  MATCHED: {
-    label: 'Đã khớp lớp & Dạy thử',
-    bg: 'bg-[#e8fadf]',
-    text: 'text-[#71dd37]',
-    dot: 'bg-[#71dd37]',
-  },
-  CANCELLED: {
-    label: 'Đã hủy',
-    bg: 'bg-[#ffe0db]',
-    text: 'text-[#ff3e1d]',
-    dot: 'bg-[#ff3e1d]',
-  },
-};
+const WEEKDAY_OPTIONS = [
+  { value: 2, label: 'Thứ 2' },
+  { value: 3, label: 'Thứ 3' },
+  { value: 4, label: 'Thứ 4' },
+  { value: 5, label: 'Thứ 5' },
+  { value: 6, label: 'Thứ 6' },
+  { value: 7, label: 'Thứ 7' },
+  { value: 8, label: 'Chủ Nhật' },
+];
 
 export default function MyRequests() {
+  const [searchParams] = useSearchParams();
+  const queryStudentId = searchParams.get('studentId');
+
   const [requests, setRequests] = useState<TutorRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [filterStudentId, setFilterStudentId] = useState<string>(() => queryStudentId || 'ALL');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(5);
 
-  // Modal xem hồ sơ gia sư ứng tuyển
-  const [selectedRequest, setSelectedRequest] = useState<TutorRequest | null>(null);
-  const [selectingTutorId, setSelectingTutorId] = useState<string | null>(null);
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterStatus, filterStudentId]);
 
-  // Modal theo dõi tiến độ tuyển chọn & ghép lớp
-  const [viewingProgressRequest, setViewingProgressRequest] = useState<TutorRequest | null>(null);
+  useEffect(() => {
+    if (queryStudentId) {
+      setFilterStudentId(queryStudentId);
+    }
+  }, [queryStudentId]);
 
-  // Modal Đánh giá dạy thử & Chốt lịch chính thức
-  const [evaluatingRequest, setEvaluatingRequest] = useState<TutorRequest | null>(null);
-  const [evalDecision, setEvalDecision] = useState<'ACCEPT' | 'REJECT_TUTOR' | 'REJECT_PARENT' | 'SCALE_DOWN'>('ACCEPT');
-  const [evalReason, setEvalReason] = useState<string>('');
-  const [evalSelectedSlots, setEvalSelectedSlots] = useState<string[]>([]);
-  const [evalStartDate, setEvalStartDate] = useState<string>('');
-  const [evalNotes, setEvalNotes] = useState<string>('');
-  const [submittingEval, setSubmittingEval] = useState(false);
+  // Chi tiết yêu cầu (mở danh sách -> xem chi tiết)
+  const [detailRequestId, setDetailRequestId] = useState<string | null>(null);
 
-  // Modal Phê duyệt gia sư & Chốt lịch dạy thử
-  const [approvingRequest, setApprovingRequest] = useState<TutorRequest | null>(null);
-  const [selectedTrialSlot, setSelectedTrialSlot] = useState<string>('');
-  const [selectedTrialDate, setSelectedTrialDate] = useState<string>('');
-  const [trialNote, setTrialNote] = useState<string>('');
-  const [submittingApprove, setSubmittingApprove] = useState(false);
-
-  // Modal Yêu cầu đổi gia sư khác
-  const [rejectingRequest, setRejectingRequest] = useState<TutorRequest | null>(null);
-  const [rejectReason, setRejectReason] = useState<string>('Không phù hợp lịch học mong muốn');
-  const [customRejectReason, setCustomRejectReason] = useState<string>('');
+  // Reject proposed tutor
+  const [rejectingReq, setRejectingReq] = useState<TutorRequest | null>(null);
+  const [rejectReason, setRejectReason] = useState('Chưa phù hợp lịch học mong muốn');
+  const [customRejectReason, setCustomRejectReason] = useState('');
   const [submittingReject, setSubmittingReject] = useState(false);
 
-  // Modal chỉnh sửa yêu cầu
-  const [editingRequest, setEditingRequest] = useState<TutorRequest | null>(null);
+  // Approve proposed tutor
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+
+  // Propose trial schedule
+  const [scheduleReq, setScheduleReq] = useState<TutorRequest | null>(null);
+  const [trialSlotText, setTrialSlotText] = useState('');
+  const [trialDate, setTrialDate] = useState('');
+  const [submittingSchedule, setSubmittingSchedule] = useState(false);
+
+  // Evaluate trial & finalize class
+  const [evalReq, setEvalReq] = useState<TutorRequest | null>(null);
+  const [evalPassed, setEvalPassed] = useState<boolean>(true);
+  const [evalFinalSessions, setEvalFinalSessions] = useState<number>(2);
+  const [evalComment, setEvalComment] = useState('');
+  const [evalStartDate, setEvalStartDate] = useState('');
+  const [evalSchedules, setEvalSchedules] = useState<
+    Array<{ dayOfWeek: number; slotStart: string; slotEnd: string }>
+  >([
+    { dayOfWeek: 2, slotStart: '19:30', slotEnd: '21:00' },
+    { dayOfWeek: 5, slotStart: '19:30', slotEnd: '21:00' },
+  ]);
+  const [submittingEval, setSubmittingEval] = useState(false);
+
+  // Edit request
+  const [editingReq, setEditingReq] = useState<TutorRequest | null>(null);
   const [editForm, setEditForm] = useState({
     subject: '',
     grade: '',
@@ -160,13 +296,15 @@ export default function MyRequests() {
   });
   const [submittingEdit, setSubmittingEdit] = useState(false);
 
-  // Trạng thái hủy
+  // Cancel request confirm
+  const [cancelConfirmReq, setCancelConfirmReq] = useState<TutorRequest | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const navigate = useNavigate();
 
   const fetchRequests = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await api.get('/api/v1/tutor-requests/my');
       setRequests(res.data || []);
@@ -181,77 +319,41 @@ export default function MyRequests() {
     fetchRequests();
   }, [fetchRequests]);
 
-  const formatVND = (amount: number) => {
-    return new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
-  };
+  const formatVND = (amount: number) => new Intl.NumberFormat('vi-VN').format(Math.round(amount)) + ' đ';
 
-  // Helper tách ca rảnh từ scheduleNotes
   const parseAvailableSlots = (scheduleNotes?: string): string[] => {
-    if (!scheduleNotes) return ['Tối Thứ 2 (19:30 - 21:00)', 'Tối Thứ 4 (19:30 - 21:00)', 'Tối Thứ 6 (19:30 - 21:00)'];
-    const clean = scheduleNotes.replace(/^Ca rảnh:\s*/i, '');
+    if (!scheduleNotes) return ['Tối Thứ 2 (19:30 - 21:00)', 'Tối Thứ 5 (19:30 - 21:00)'];
+    const clean = scheduleNotes.split('|')[0].replace(/^Ca rảnh:\s*/i, '').trim();
     const parts = clean.split(';').map((s) => s.trim()).filter(Boolean);
     return parts.length > 0 ? parts : [scheduleNotes];
   };
 
-  // Mở modal duyệt chốt dạy thử
-  const openApproveModal = (req: TutorRequest) => {
-    const slots = parseAvailableSlots(req.scheduleNotes);
-    setApprovingRequest(req);
-    setSelectedTrialSlot(slots[0] || 'Tối Thứ 2 (19:30 - 21:00)');
-    // Gợi ý ngày dạy thử cách 2 ngày
-    const suggestDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
-    setSelectedTrialDate(suggestDate.toISOString().split('T')[0]);
-    setTrialNote('');
-  };
-
-  // Mở modal yêu cầu đổi gia sư
-  const openRejectModal = (req: TutorRequest) => {
-    setRejectingRequest(req);
-    setRejectReason('Không phù hợp lịch học mong muốn');
-    setCustomRejectReason('');
-  };
-
-  // Xử lý gửi duyệt gia sư & chốt lịch dạy thử
-  const handleApproveProposedTutor = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!approvingRequest) return;
-    if (!selectedTrialSlot) {
-      toast.error('Vui lòng chọn 1 khung giờ cho buổi dạy thử');
-      return;
-    }
-    setSubmittingApprove(true);
+  // 1. Duyệt đồng ý gia sư được Admin đề xuất
+  const handleApproveProposedTutor = async (req: TutorRequest) => {
+    setApprovingId(req.id);
     try {
-      const fullTrialSchedule = `${selectedTrialSlot} (Ngày: ${selectedTrialDate})${trialNote ? ` - Ghi chú: ${trialNote}` : ''}`;
-      const res = await api.post(`/api/v1/tutor-requests/${approvingRequest.id}/approve-proposed-tutor`, {
-        trialSchedule: fullTrialSchedule,
-        trialDate: selectedTrialDate || undefined,
-      });
-      toast.success(res.data?.message || 'Đã duyệt gia sư & xếp lịch dạy thử thành công!');
-      setApprovingRequest(null);
-      setSelectedRequest(null);
+      const res = await api.post(`/api/v1/tutor-requests/${req.id}/approve-proposed-tutor`);
+      toast.success(res.data?.message || 'Đã đồng ý gia sư! Đang chờ gia sư nộp cọc nhận lớp.');
       await fetchRequests();
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Không thể chốt gia sư dạy thử');
+      toast.error(err.response?.data?.message || 'Không thể duyệt gia sư');
     } finally {
-      setSubmittingApprove(false);
+      setApprovingId(null);
     }
   };
 
-  // Xử lý gửi yêu cầu đổi gia sư khác
+  // 2. Từ chối gia sư được đề xuất -> Admin ghép người khác
   const handleRejectProposedTutor = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rejectingRequest) return;
+    if (!rejectingReq) return;
     setSubmittingReject(true);
     try {
-      const finalReason = rejectReason === 'OTHER' ? customRejectReason : rejectReason;
-      const res = await api.post(`/api/v1/tutor-requests/${rejectingRequest.id}/reject-proposed-tutor`, {
+      const finalReason = rejectReason === 'OTHER' ? customRejectReason.trim() : rejectReason;
+      await api.post(`/api/v1/tutor-requests/${rejectingReq.id}/reject-proposed-tutor`, {
         reason: finalReason || 'Phụ huynh yêu cầu đổi gia sư khác phù hợp hơn',
       });
-      toast.success(res.data?.message || 'Đã gửi yêu cầu đổi gia sư tới chuyên viên điều phối!');
-      setRejectingRequest(null);
-      setRejectReason('Không phù hợp lịch học mong muốn');
-      setCustomRejectReason('');
-      setSelectedRequest(null);
+      toast.success('Đã gửi yêu cầu đổi gia sư tới trung tâm!');
+      setRejectingReq(null);
       await fetchRequests();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Không thể gửi yêu cầu đổi gia sư');
@@ -260,99 +362,115 @@ export default function MyRequests() {
     }
   };
 
-  // Mở modal Đánh giá dạy thử & Chốt lịch dạy chính thức
-  const openTrialEvalModal = (req: TutorRequest) => {
-    setEvaluatingRequest(req);
-    setEvalDecision('ACCEPT');
-    setEvalReason('');
+  // 3. Đề xuất lịch dạy thử (chỉ sau khi gia sư đã cọc)
+  const openTrialScheduleModal = (req: TutorRequest) => {
     const slots = parseAvailableSlots(req.scheduleNotes);
-    setEvalSelectedSlots(slots.slice(0, req.sessionsPerWeek || 2));
-    const nextDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
-    setEvalStartDate(nextDate.toISOString().split('T')[0]);
-    setEvalNotes('');
+    setScheduleReq(req);
+    setTrialSlotText(req.trialScheduleClient || slots[0] || 'Tối 19:30 - 21:00');
+    const suggestDate = req.trialDate
+      ? new Date(req.trialDate).toISOString().split('T')[0]
+      : new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    setTrialDate(suggestDate);
   };
 
-  // Xử lý gửi Đánh giá dạy thử & Chốt lịch chính thức
-  const handleTrialEvalSubmit = async (e: React.FormEvent) => {
+  const handleProposeTrialSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!evaluatingRequest) return;
-    const targetClass = evaluatingRequest.classes?.[0];
-    if (!targetClass?.id) {
-      toast.error('Không tìm thấy thông tin lớp học liên kết');
+    if (!scheduleReq || !trialSlotText.trim()) {
+      toast.error('Vui lòng nhập hoặc chọn khung giờ dạy thử');
       return;
     }
+    setSubmittingSchedule(true);
+    try {
+      await api.post(`/api/v1/tutor-requests/${scheduleReq.id}/propose-trial-schedule`, {
+        trialSchedule: trialSlotText.trim(),
+        trialDate,
+      });
+      toast.success('Đã gửi đề xuất lịch dạy thử tới gia sư!');
+      setScheduleReq(null);
+      await fetchRequests();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Không thể gửi đề xuất lịch dạy thử');
+    } finally {
+      setSubmittingSchedule(false);
+    }
+  };
 
-    if (evalDecision === 'ACCEPT') {
-      if (evalSelectedSlots.length === 0) {
-        toast.error('Vui lòng chọn ít nhất 1 ca học cố định trong tuần');
-        return;
+  // 4. Đánh giá dạy thử & Chốt lịch chính thức
+  const openTrialEvalModal = (req: TutorRequest) => {
+    setEvalReq(req);
+    setEvalPassed(true);
+    const sessionsCount = req.sessionsPerWeek || 2;
+    setEvalFinalSessions(sessionsCount);
+    setEvalComment('');
+    setEvalStartDate(new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+
+    const parsedSlots = parseAvailableSlots(req.scheduleNotes);
+    const initialSchedules = Array.from({ length: sessionsCount }, (_, idx) => {
+      const slotStr = parsedSlots[idx] || '';
+      const dayMatch = slotStr.match(/Thứ\s*(\d)/i);
+      let dayOfWeek = [2, 4, 6, 3, 5, 7, 8][idx % 7];
+      if (dayMatch) dayOfWeek = parseInt(dayMatch[1], 10);
+      else if (/Chủ\s*Nhật/i.test(slotStr)) dayOfWeek = 8;
+
+      const slotStart = slotStr.includes('Sáng') ? '09:00' : slotStr.includes('Chiều') ? '14:30' : '19:30';
+      const slotEnd = slotStr.includes('Sáng') ? '10:30' : slotStr.includes('Chiều') ? '16:00' : '21:00';
+      return { dayOfWeek, slotStart, slotEnd };
+    });
+    setEvalSchedules(initialSchedules);
+  };
+
+  const handleFinalSessionsChange = (count: number) => {
+    setEvalFinalSessions(count);
+    setEvalSchedules((prev) => {
+      if (prev.length === count) return prev;
+      if (prev.length > count) return prev.slice(0, count);
+      const next = [...prev];
+      const fallbackDays = [2, 4, 6, 3, 5, 7, 8];
+      while (next.length < count) {
+        const used = next.map((s) => s.dayOfWeek);
+        const freeDay = fallbackDays.find((d) => !used.includes(d)) || 2;
+        next.push({ dayOfWeek: freeDay, slotStart: '19:30', slotEnd: '21:00' });
       }
-    } else {
-      if (!evalReason.trim()) {
-        toast.error('Vui lòng nhập lý do cụ thể cho quyết định này');
-        return;
-      }
+      return next;
+    });
+  };
+
+  const handleTrialEvalSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!evalReq) return;
+
+    if (!evalPassed && !evalComment.trim()) {
+      toast.error('Vui lòng nhập nhận xét / lý do chưa đạt để trung tâm đối soát');
+      return;
     }
 
     setSubmittingEval(true);
     try {
-      const schedulesPayload = evalSelectedSlots.map((slotStr) => {
-        let dayOfWeek = 2;
-        const dayMatch = slotStr.match(/Thứ\s*(\d)/i);
-        if (dayMatch) {
-          dayOfWeek = parseInt(dayMatch[1], 10);
-        } else if (/Chủ\s*Nhật/i.test(slotStr)) {
-          dayOfWeek = 8;
-        }
-
-        const timeMatch = slotStr.match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
-        const slotStart = timeMatch ? timeMatch[1] : '19:30';
-        const slotEnd = timeMatch ? timeMatch[2] : '21:00';
-
-        return { dayOfWeek, slotStart, slotEnd };
+      const res = await api.post(`/api/v1/tutor-requests/${evalReq.id}/evaluate-trial`, {
+        passed: evalPassed,
+        comment: evalComment.trim() || (evalPassed ? 'Dạy thử đạt yêu cầu' : 'Chưa đạt yêu cầu'),
+        finalSessionsPerWeek: evalPassed ? evalFinalSessions : undefined,
+        schedules: evalPassed ? evalSchedules : undefined,
+        startDate: evalPassed ? evalStartDate : undefined,
       });
-
-      const isPassed = evalDecision === 'ACCEPT' || evalDecision === 'SCALE_DOWN';
-      const finalSessions = evalDecision === 'SCALE_DOWN' ? Math.max(1, (evaluatingRequest.sessionsPerWeek || 2) - 1) : evaluatingRequest.sessionsPerWeek;
-
-      // Gọi endpoint chuẩn hóa của hệ thống CRM
-      try {
-        await api.post(`/api/v1/tutor-requests/${evaluatingRequest.id}/evaluate-trial`, {
-          passed: isPassed,
-          comment: evalReason || (isPassed ? 'Dạy thử đạt yêu cầu' : 'Chưa đạt yêu cầu'),
-          finalSessionsPerWeek: finalSessions,
-        });
-      } catch (e) {
-        console.warn('Lỗi evaluate-trial:', e);
-      }
-
-      if (targetClass?.id) {
-        try {
-          await api.post(`/api/v1/sessions/class/${targetClass.id}/trial-review`, {
-            action: evalDecision,
-            reason: evalDecision !== 'ACCEPT' ? evalReason : undefined,
-            schedules: evalDecision === 'ACCEPT' ? schedulesPayload : undefined,
-            startDate: evalDecision === 'ACCEPT' ? evalStartDate : undefined,
-            notes: evalNotes || undefined,
-          });
-        } catch (e) {
-          console.warn('Lỗi trial-review:', e);
-        }
-      }
-
-      toast.success(isPassed ? 'Đã chốt nhận gia sư thành công!' : 'Đã gửi đánh giá không đạt tới trung tâm.');
-      setEvaluatingRequest(null);
+      toast.success(
+        res.data?.message ||
+          (evalPassed
+            ? 'Đã chốt lịch chính thức và mở lớp học!'
+            : 'Đã ghi nhận đánh giá. Trung tâm sẽ đối soát và ghép gia sư mới cho bạn.'),
+      );
+      setEvalReq(null);
       await fetchRequests();
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Đánh giá dạy thử thất bại');
+      toast.error(err.response?.data?.message || 'Gửi đánh giá dạy thử thất bại');
     } finally {
       setSubmittingEval(false);
     }
   };
 
-  // Mở modal sửa yêu cầu
+  // 5. Chỉnh sửa & Hủy yêu cầu
   const openEditModal = (req: TutorRequest) => {
-    setEditingRequest(req);
+    setEditingReq(req);
     setEditForm({
       subject: req.subject,
       grade: req.grade,
@@ -365,18 +483,18 @@ export default function MyRequests() {
     });
   };
 
-  // Lưu chỉnh sửa yêu cầu
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingRequest) return;
+    if (!editingReq) return;
     setSubmittingEdit(true);
     try {
-      await api.put(`/api/v1/tutor-requests/${editingRequest.id}`, {
+      await api.put(`/api/v1/tutor-requests/${editingReq.id}`, {
         ...editForm,
         budgetPerSession: Number(editForm.budgetPerSession),
         sessionsPerWeek: Number(editForm.sessionsPerWeek),
       });
-      setEditingRequest(null);
+      toast.success('Đã cập nhật yêu cầu tìm gia sư!');
+      setEditingReq(null);
       await fetchRequests();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Cập nhật yêu cầu thất bại');
@@ -385,14 +503,11 @@ export default function MyRequests() {
     }
   };
 
-  // Hủy yêu cầu
-  const handleCancelRequest = async (req: TutorRequest) => {
-    if (!confirm(`Bạn có chắc chắn muốn hủy yêu cầu tìm gia sư môn ${req.subject} cho bé ${req.student?.fullName}?`)) {
-      return;
-    }
+  const executeCancelRequest = async (req: TutorRequest) => {
     setCancellingId(req.id);
     try {
       await api.post(`/api/v1/tutor-requests/${req.id}/cancel`);
+      toast.success('Đã hủy yêu cầu tìm gia sư');
       await fetchRequests();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Hủy yêu cầu thất bại');
@@ -401,1086 +516,1031 @@ export default function MyRequests() {
     }
   };
 
-  // Chọn trực tiếp (fallback nếu cần)
-  const handleSelectTutor = async (requestId: string, tutorId: string, tutorName: string) => {
-    if (!confirm(`Xác nhận chọn Gia sư "${tutorName}" dạy thử cho bé? Hệ thống sẽ tạo lớp học để bắt đầu.`)) {
-      return;
-    }
-    setSelectingTutorId(tutorId);
-    try {
-      await api.post(`/api/v1/tutor-requests/${requestId}/select-tutor`, { tutorId });
-      toast.success(`Đã chọn Gia sư "${tutorName}" dạy thử thành công! Lớp học đã được tạo.`);
-      setSelectedRequest(null);
-      await fetchRequests();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Không thể chọn gia sư');
-    } finally {
-      setSelectingTutorId(null);
-    }
-  };
+  const studentFilterOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    requests.forEach((r) => {
+      const sid = r.student?.id || r.studentId;
+      const sname = r.student?.fullName;
+      if (sid && sname && !map.has(sid)) {
+        map.set(sid, sname);
+      }
+    });
+    return Array.from(map.entries()).map(([id, fullName]) => ({ id, fullName }));
+  }, [requests]);
 
-  const filteredRequests = requests.filter((r) => {
-    if (filterStatus === 'ALL') return true;
-    return r.status === filterStatus;
-  });
+  const filteredRequests = useMemo(() => {
+    const stagePriority: Record<RequestStageKey, number> = {
+      PROPOSED: 1,
+      TRIAL_EVALUATING: 2,
+      TRIAL_SCHEDULING: 3,
+      TRIAL_ONGOING: 4,
+      AWAITING_DEPOSIT: 5,
+      NEW: 6,
+      TRIAL_FAILED_REVIEW: 7,
+      MATCHED: 8,
+      CANCELLED: 9,
+    };
+
+    return requests
+      .filter((r) => {
+        if (filterStatus !== 'ALL' && r.status !== filterStatus) return false;
+        const sid = r.student?.id || r.studentId;
+        if (filterStudentId !== 'ALL' && sid !== filterStudentId) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const pa = stagePriority[getRequestStage(a).key] ?? 99;
+        const pb = stagePriority[getRequestStage(b).key] ?? 99;
+        if (pa !== pb) return pa - pb;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+  }, [requests, filterStatus, filterStudentId]);
+
+  const detailReq = useMemo(
+    () => requests.find((r) => r.id === detailRequestId) || null,
+    [requests, detailRequestId],
+  );
+
+  const APP_STATUS_META: Record<string, { label: string; cls: string }> = {
+    PENDING: { label: 'Đã ứng tuyển', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+    SHORTLISTED: { label: 'Được chọn lọc', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+    SELECTED_FOR_TRIAL: { label: 'Đã chọn dạy thử', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    REJECTED: { label: 'Chưa phù hợp', cls: 'bg-slate-100 text-slate-500 border-slate-200' },
+    WITHDRAWN: { label: 'Đã rút đơn', cls: 'bg-slate-100 text-slate-500 border-slate-200' },
+  };
 
   return (
     <PageTemplate
-      title="Yêu Cầu Tìm Gia Sư Của Tôi"
-      subtitle="Theo dõi tiến độ so khớp, chỉnh sửa yêu cầu và chọn gia sư dạy thử cho con"
-      badge="Client Portal"
+      title={detailReq ? `Chi Tiết Yêu Cầu: ${detailReq.subject} (${detailReq.grade})` : 'Yêu Cầu Tìm Gia Sư Của Tôi'}
+      subtitle={
+        detailReq
+          ? `Học sinh ${detailReq.student?.fullName || ''} • Tạo ngày ${formatDate(detailReq.createdAt)}`
+          : 'Theo dõi trạng thái ghép lớp và bấm Xem chi tiết để duyệt gia sư, xem ứng viên ứng tuyển'
+      }
+      badge="Phụ Huynh"
     >
-      <div className="w-full space-y-6 text-left font-sans text-[#566a7f]">
-        {/* Navigation & Actions */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <Link
-            to="/client"
-            className="text-xs font-semibold text-[#697a8d] hover:text-[#696cff] bg-white border border-gray-200 px-3.5 py-1.5 rounded-lg shadow-sm transition-colors flex items-center gap-1.5"
-          >
-            <ArrowLeft size={14} /> Quay lại Client Portal
-          </Link>
+      <div className="w-full space-y-4 text-left font-sans text-slate-700">
+        {detailReq ? (
+          /* ================= MÀN HÌNH CHI TIẾT YÊU CẦU ================= */
+          (() => {
+            const stage = getRequestStage(detailReq);
+            const tutor = detailReq.proposedTutor;
+            const applicants = detailReq.classApplications || [];
+            const depositAmt = Number(detailReq.depositAmount || detailReq.sessionsPerWeek * 250000);
+            const isMatched = detailReq.status === 'MATCHED';
+            const isCancelled = detailReq.status === 'CANCELLED';
+            const canEditOrCancel = !isMatched && !isCancelled && !detailReq.depositPaid;
 
-          <Link
-            to="/client/request-tutor"
-            className="px-4 py-2 bg-[#696cff] hover:bg-[#5f61e6] text-white text-xs font-bold rounded-lg transition-all shadow-[0_2px_4px_0_rgba(105,108,255,0.4)] flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus size={16} /> Đăng ký tìm Gia sư mới
-          </Link>
-        </div>
+            const birthYear = tutor?.dateOfBirth ? new Date(tutor.dateOfBirth).getFullYear() : null;
+            const age = birthYear && birthYear > 1950 ? new Date().getFullYear() - birthYear : null;
+            const genderText = tutor?.gender === 'MALE' ? 'Nam' : tutor?.gender === 'FEMALE' ? 'Nữ' : 'Chưa rõ';
 
-        {/* Filter Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {[
-            { key: 'ALL', label: `Tất cả (${requests.length})` },
-            { key: 'CONSULTING', label: 'Chờ duyệt gia sư' },
-            { key: 'PUBLISHED', label: 'Đang tuyển' },
-            { key: 'MATCHED', label: 'Đã khớp lớp' },
-            { key: 'CANCELLED', label: 'Đã hủy' },
-          ].map((pill) => (
-            <button
-              key={pill.key}
-              onClick={() => setFilterStatus(pill.key)}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                filterStatus === pill.key
-                  ? 'bg-[#696cff] text-white shadow-sm'
-                  : 'bg-white border border-gray-200 text-[#697a8d] hover:border-gray-300'
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
-        </div>
+            const steps = [
+              {
+                num: 1,
+                title: 'Gửi yêu cầu tìm gia sư',
+                desc: `Đã tạo ngày ${formatDate(detailReq.createdAt)}`,
+              },
+              {
+                num: 2,
+                title: 'Admin ghép & đề xuất gia sư',
+                desc: tutor ? `Đã đề xuất: ${tutor.fullName}` : 'Chờ trung tâm lọc ứng viên phù hợp',
+              },
+              {
+                num: 3,
+                title: 'Phụ huynh duyệt & Gia sư xác nhận',
+                desc: detailReq.depositPaid
+                  ? 'Gia sư đã xác nhận nhận lớp & mở khóa SĐT'
+                  : detailReq.clientApprovedAt
+                  ? 'Bạn đã duyệt, chờ gia sư xác nhận nhận lớp'
+                  : 'Chờ bạn duyệt gia sư đề xuất',
+              },
+              {
+                num: 4,
+                title: 'Đề xuất & chốt lịch dạy thử',
+                desc: detailReq.trialScheduleClient
+                  ? `Lịch đề xuất: ${detailReq.trialScheduleClient} (${detailReq.trialScheduleTutor || 'Chờ GS phản hồi'})`
+                  : 'Chờ bạn đề xuất lịch dạy thử',
+              },
+              {
+                num: 5,
+                title: 'Thực hiện buổi dạy thử',
+                desc: detailReq.trialCompleted
+                  ? 'Gia sư đã xác nhận hoàn thành buổi thử'
+                  : 'Hai bên gặp và dạy thử theo lịch đã chốt',
+              },
+              {
+                num: 6,
+                title: 'Phụ huynh đánh giá dạy thử',
+                desc:
+                  detailReq.clientTrialPassed === true
+                    ? 'Đạt yêu cầu'
+                    : detailReq.clientTrialPassed === false
+                    ? 'Chưa đạt — Admin đang đối soát đổi gia sư'
+                    : 'Chờ bạn gửi đánh giá sau buổi dạy thử',
+              },
+              {
+                num: 7,
+                title: 'Kích hoạt Lớp học chính thức',
+                desc:
+                  detailReq.status === 'MATCHED'
+                    ? `Đã thành lớp chính thức (${detailReq.finalSessionsPerWeek || detailReq.sessionsPerWeek} buổi/tuần)`
+                    : 'Chốt thời khóa biểu cố định',
+              },
+            ];
 
-        {error && (
-          <div className="p-4 bg-[#ffe0db] border border-[#ff3e1d]/40 rounded-xl text-xs font-semibold text-[#ff3e1d]">
-            {error}
-          </div>
-        )}
+            return (
+              <div className="space-y-4">
+                {/* Top Action Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setDetailRequestId(null)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-indigo-600 bg-white px-3.5 py-2 rounded-lg border border-slate-200 shadow-sm transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft size={14} /> Quay lại danh sách
+                  </button>
 
-        {loading ? (
-          <div className="text-center py-16 text-[#a1acb8] text-sm flex flex-col items-center gap-3">
-            <Loader size={28} className="animate-spin text-[#696cff]" />
-            Đang tải danh sách yêu cầu tìm gia sư...
-          </div>
-        ) : filteredRequests.length === 0 ? (
-          <div className="py-16 text-center bg-white border border-gray-100 rounded-xl shadow-sm space-y-3">
-            <ClipboardList size={48} className="mx-auto text-[#a1acb8]" />
-            <p className="text-base font-bold text-[#566a7f]">
-              {filterStatus === 'ALL' ? 'Bạn chưa gửi yêu cầu tìm gia sư nào' : 'Không có yêu cầu nào theo bộ lọc này'}
-            </p>
-            <p className="text-xs text-[#a1acb8] max-w-sm mx-auto">
-              Gửi thông tin nhu cầu học tập của con, hệ thống sẽ kết nối đội ngũ gia sư tài năng phù hợp nhất.
-            </p>
-            <div className="pt-2">
-              <Link
-                to="/client/request-tutor"
-                className="px-5 py-2.5 bg-[#696cff] hover:bg-[#5f61e6] text-white text-xs font-bold rounded-lg shadow-[0_2px_4px_0_rgba(105,108,255,0.4)] inline-flex items-center gap-2"
-              >
-                <Plus size={15} /> Tạo yêu cầu tìm Gia sư ngay
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {filteredRequests.map((req) => {
-              const statusCfg = STATUS_MAP[req.status] || STATUS_MAP.NEW;
-              const appCount = req._count?.classApplications || req.classApplications?.length || 0;
-              const isMatched = req.status === 'MATCHED';
-              const isCancelled = req.status === 'CANCELLED';
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className={`text-xs font-semibold px-3 py-1 rounded-lg border inline-flex items-center gap-1.5 ${stage.badgeClass}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${stage.dotClass}`}></span>
+                      {stage.label}
+                    </span>
 
-              const proposedApp = req.classApplications?.find((a) => a.status === 'SHORTLISTED');
-              const matchedApp = req.classApplications?.find((a) => a.status === 'SELECTED_FOR_TRIAL');
-
-              return (
-                <div
-                  key={req.id}
-                  className={`bg-white rounded-xl shadow-sm border p-5 hover:shadow-md transition-shadow space-y-4 flex flex-col justify-between ${
-                    proposedApp
-                      ? 'border-[#ffab00]/60 ring-2 ring-[#ffab00]/10'
-                      : 'border-gray-100'
-                  }`}
-                >
-                  <div className="space-y-3">
-                    {/* Header: Student Name + Status Badge */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-lg font-bold text-[#566a7f]">
-                            {req.subject}
-                          </span>
-                          <span className="text-xs font-semibold text-[#696cff] bg-[#e7e7ff] px-2 py-0.5 rounded">
-                            {req.grade}
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#a1acb8] mt-0.5 flex items-center gap-1.5">
-                          <span>Học sinh:</span>
-                          <strong className="text-[#566a7f] font-semibold">{req.student?.fullName}</strong>
-                        </p>
-                      </div>
-
-                      <span
-                        className={`text-[11px] font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 shrink-0 ${statusCfg.bg} ${statusCfg.text}`}
+                    {canEditOrCancel && !detailReq.proposedTutorId && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(detailReq)}
+                        className="px-3 py-1.5 bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 text-slate-700 hover:text-indigo-700 text-xs font-medium rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot}`}></span>
-                        {statusCfg.label}
-                      </span>
-                    </div>
-
-                    {/* Banner nếu có Gia sư do Chuyên viên tuyển chọn đề xuất */}
-                    {proposedApp && (
-                      <div className="p-3.5 bg-gradient-to-r from-[#fff4e5] to-[#fffbf0] border border-[#ffab00]/40 rounded-xl space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-extrabold uppercase text-[#ffab00] flex items-center gap-1.5">
-                            <Sparkles size={14} className="text-[#ffab00]" /> Đã chọn được Gia sư phù hợp
-                          </span>
-                          <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#ffab00] text-white animate-pulse">
-                            Cần bạn duyệt
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#ffab00] to-[#ff8f00] text-white font-bold flex items-center justify-center text-sm shadow-sm">
-                            {proposedApp.tutor?.fullName?.charAt(0) || 'G'}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="text-sm font-bold text-[#566a7f] truncate">{proposedApp.tutor?.fullName}</div>
-                            <div className="text-xs text-[#697a8d] flex items-center gap-2 mt-0.5">
-                              <span>{proposedApp.tutor?.qualification || 'Cử nhân'}</span>
-                              <span>•</span>
-                              <span className="text-[#ffab00] font-bold flex items-center gap-0.5">
-                                <Star size={11} fill="#ffab00" />
-                                {proposedApp.tutor?.ratingAvg ? Number(proposedApp.tutor.ratingAvg).toFixed(1) : '5.0'}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => setSelectedRequest(req)}
-                          className="w-full py-2 bg-[#ffab00] hover:bg-[#e69a00] text-white font-bold text-xs rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
-                        >
-                          <Eye size={14} /> Xem hồ sơ & Duyệt dạy thử ngay
-                        </button>
-                      </div>
+                        <Pencil size={13} /> Sửa yêu cầu
+                      </button>
                     )}
 
-                    {/* Banner nếu đã chốt dạy thử hoặc đang học chính thức */}
-                    {matchedApp && (() => {
-                      const targetCls = req.classes?.[0];
-                      const isTeaching = targetCls?.status === 'TEACHING';
-                      const trialSession = targetCls?.sessions?.[0];
-                      const isTrialAttended = trialSession?.status === 'ATTENDED' || trialSession?.status === 'COMPLETED';
-                      const trialDatePassed = trialSession?.scheduledTime && new Date(trialSession.scheduledTime).getTime() < Date.now();
-                      const trialScheduleText = targetCls?.cancelReason || req.scheduleNotes || '';
+                    {canEditOrCancel && (
+                      <button
+                        type="button"
+                        onClick={() => setCancelConfirmReq(detailReq)}
+                        disabled={cancellingId === detailReq.id}
+                        className="px-3 py-1.5 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-rose-700 text-xs font-medium rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                      >
+                        {cancellingId === detailReq.id ? (
+                          <Loader size={13} className="animate-spin" />
+                        ) : (
+                          <>
+                            <Ban size={13} /> Hủy yêu cầu
+                          </>
+                        )}
+                      </button>
+                    )}
 
-                      return (
-                        <div
-                          className={`p-3.5 rounded-xl border flex flex-col gap-2.5 transition-all ${
-                            isTeaching
-                              ? 'bg-[#e7e7ff]/70 border-[#696cff]/40 shadow-xs'
-                              : 'bg-gradient-to-r from-[#edfcf2] to-[#f4fdf7] border-[#71dd37]/50 shadow-xs'
-                          }`}
-                        >
-                          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                            <div className="flex items-center gap-2 text-xs font-bold">
-                              {isTeaching ? (
-                                <>
-                                  <CheckCircle2 size={17} className="text-[#696cff]" />
-                                  <span className="text-[#696cff] text-sm">
-                                    Đang học chính thức: <strong>{matchedApp.tutor?.fullName}</strong>
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <CheckCircle size={17} className="text-[#71dd37]" />
-                                  <span className="text-[#71dd37] text-sm">
-                                    Đã chốt Gia sư: <strong>{matchedApp.tutor?.fullName}</strong> (Dạy thử)
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <button
-                                onClick={() => setSelectedRequest(req)}
-                                className="px-2.5 py-1 text-xs font-bold text-[#566a7f] hover:text-[#696cff] bg-white border border-gray-200 hover:border-[#696cff] rounded-lg transition-colors cursor-pointer"
-                              >
-                                Xem hồ sơ gia sư
-                              </button>
-                              {!isTeaching && (
-                                <button
-                                  onClick={() => openTrialEvalModal(req)}
-                                  className="px-3 py-1 bg-gradient-to-r from-[#696cff] to-[#5f61e6] hover:opacity-95 text-white font-bold text-xs rounded-lg transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
-                                  title="Đánh giá kết quả dạy thử để chốt lịch học chính thức"
-                                >
-                                  <Star size={13} fill="currentColor" /> ⭐ Đánh giá & Chốt dạy chính thức
-                                </button>
-                              )}
+                    {isCancelled && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(`/client/request-tutor?studentId=${detailReq.student?.id || detailReq.studentId}`)
+                        }
+                        className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RefreshCw size={13} /> Đăng lại yêu cầu
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Main 2-Col Detail */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  {/* CỘT TRÁI (5/12): THÔNG TIN YÊU CẦU + TIẾN TRÌNH 7 BƯỚC */}
+                  <div className="lg:col-span-5 space-y-4">
+                    {/* Thông tin yêu cầu */}
+                    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4 text-xs">
+                      <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-slate-800">Thông tin yêu cầu</h3>
+                        <span className="text-[11px] font-mono text-slate-400">
+                          #{detailReq.id.slice(0, 8).toUpperCase()}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3.5">
+                        <div>
+                          <div className="text-[11px] text-slate-400">Học sinh</div>
+                          <div className="font-semibold text-slate-800 mt-0.5">
+                            {detailReq.student?.fullName || 'Học viên'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] text-slate-400">Môn & Khối lớp</div>
+                          <div className="font-semibold text-slate-800 mt-0.5">
+                            {detailReq.subject} ({detailReq.grade})
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] text-slate-400">Học phí dự kiến</div>
+                          <div className="font-semibold text-indigo-600 mt-0.5">
+                            {formatVND(Number(detailReq.budgetPerSession))} / buổi
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] text-slate-400">Tần suất học</div>
+                          <div className="font-semibold text-slate-800 mt-0.5">
+                            {detailReq.sessionsPerWeek} buổi / tuần
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                        <div className="flex items-start gap-2">
+                          <MapPin size={14} className="text-slate-400 shrink-0 mt-0.5" />
+                          <div>
+                            <span className="text-slate-400">Hình thức & Địa điểm: </span>
+                            <span className="text-slate-700 font-medium">
+                              {detailReq.learningMode === 'ONLINE'
+                                ? 'Học Online qua Zoom/Meet'
+                                : detailReq.address || 'Tại nhà phụ huynh'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2">
+                          <Clock size={14} className="text-slate-400 shrink-0 mt-0.5" />
+                          <div>
+                            <span className="text-slate-400">Lịch rảnh: </span>
+                            <span className="text-slate-700 font-medium">{detailReq.scheduleNotes}</span>
+                          </div>
+                        </div>
+
+                        {detailReq.requirements && (
+                          <div className="flex items-start gap-2">
+                            <MessageSquare size={14} className="text-slate-400 shrink-0 mt-0.5" />
+                            <div>
+                              <span className="text-slate-400">Yêu cầu riêng: </span>
+                              <span className="text-slate-700">{detailReq.requirements}</span>
                             </div>
                           </div>
-
-                          {/* Chi tiết tiến độ buổi dạy thử */}
-                          {!isTeaching ? (
-                            <div className="p-2.5 bg-white/80 rounded-lg border border-[#71dd37]/30 text-xs text-[#566a7f] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <Calendar size={14} className="text-[#71dd37] shrink-0" />
-                                <span>
-                                  <strong className="text-[#697a8d]">Lịch hẹn dạy thử:</strong> {trialScheduleText || 'Đang cập nhật'}
-                                </span>
-                              </div>
-                              <div>
-                                {targetCls?.status === 'DEPOSIT' ? (
-                                  <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-[#fff8e1] text-[#ffab00]">
-                                    ⏳ Chờ gia sư nộp cọc 500k
-                                  </span>
-                                ) : isTrialAttended || trialDatePassed ? (
-                                  <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-[#e8fadf] text-[#71dd37]">
-                                    ✅ Đã hoàn thành buổi dạy thử!
-                                  </span>
-                                ) : (
-                                  <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-[#e7e7ff] text-[#696cff]">
-                                    🕒 Sắp diễn ra buổi dạy thử
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="p-2.5 bg-white/90 rounded-lg border border-[#696cff]/20 text-xs text-[#697a8d] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <span>Số buổi còn lại chu kỳ: <strong className="text-[#696cff]">{targetCls?.remainingSessions ?? 8} buổi</strong></span>
-                                {typeof targetCls?.remainingSessions === 'number' && targetCls.remainingSessions <= 2 && (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#ffe0db] text-[#ff3e1d] animate-pulse">
-                                    ⚠️ Sắp hết buổi
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-bold text-[#71dd37] hidden md:inline">
-                                  🎉 Đã kích hoạt chính thức
-                                </span>
-                                <Link
-                                  to="/client/attendance"
-                                  className="px-2.5 py-1 text-[11px] font-bold text-[#696cff] bg-[#e7e7ff] hover:bg-[#696cff] hover:text-white rounded-lg transition-all shadow-2xs"
-                                >
-                                  Quản lý lớp, Tái tục & Bảo hành &rarr;
-                                </Link>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })()}
-
-
-                    {/* Quick Stats Grid */}
-                    <div className="grid grid-cols-2 gap-2 text-xs bg-[#f8f9fa] p-3 rounded-lg border border-gray-100">
-                      <div>
-                        <span className="text-[11px] text-[#a1acb8] block">Học phí đề xuất:</span>
-                        <strong className="text-[#696cff] font-bold">{formatVND(Number(req.budgetPerSession))}</strong>
-                        <span className="text-[10px] text-[#a1acb8]"> / buổi</span>
-                      </div>
-                      <div>
-                        <span className="text-[11px] text-[#a1acb8] block">Thời lượng:</span>
-                        <strong className="text-[#566a7f] font-semibold">{req.sessionsPerWeek} buổi / tuần</strong>
-                      </div>
-                      <div className="col-span-2 pt-1 border-t border-gray-200">
-                        <span className="text-[11px] text-[#a1acb8] block">Hình thức & Địa điểm:</span>
-                        <div className="text-[#566a7f] font-medium flex items-center gap-1.5 mt-0.5">
-                          {req.learningMode === 'ONLINE' ? (
-                            <span>💻 Học Online qua Zoom/Meet</span>
-                          ) : (
-                            <span className="truncate">🏠 Tại nhà: {req.address || 'Theo địa chỉ phụ huynh'}</span>
-                          )}
-                        </div>
+                        )}
                       </div>
                     </div>
 
-                    {/* Schedule Notes */}
-                    <div className="text-xs text-[#566a7f] space-y-1">
-                      <div className="flex items-start gap-1.5">
-                        <Clock size={14} className="text-[#a1acb8] shrink-0 mt-0.5" />
-                        <div>
-                          <span className="font-semibold text-[#697a8d]">Lịch học rảnh: </span>
-                          <span>{req.scheduleNotes}</span>
-                        </div>
+                    {/* Tiến trình 7 bước */}
+                    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+                      <div className="pb-2.5 border-b border-slate-100 flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-slate-800">Tiến trình quy trình</h3>
+                        {!isCancelled && (
+                          <span className="text-[11px] font-semibold text-indigo-600">Bước {stage.stepNumber}/7</span>
+                        )}
                       </div>
 
-                      {req.requirements && (
-                        <div className="flex items-start gap-1.5 pt-1">
-                          <Sparkles size={14} className="text-[#ffab00] shrink-0 mt-0.5" />
-                          <div>
-                            <span className="font-semibold text-[#697a8d]">Yêu cầu riêng: </span>
-                            <span className="italic text-[#566a7f]">{req.requirements}</span>
+                      <div className="space-y-2.5 text-xs">
+                        {steps.map((s) => {
+                          const done = stage.stepNumber > s.num || (stage.stepNumber === 7 && s.num === 7);
+                          const active = stage.stepNumber === s.num && stage.key !== 'CANCELLED';
+                          return (
+                            <div
+                              key={s.num}
+                              className={`p-2.5 rounded-lg border flex items-start gap-2.5 ${
+                                done
+                                  ? 'bg-emerald-50/50 border-emerald-200/80'
+                                  : active
+                                  ? 'bg-indigo-50/70 border-indigo-300'
+                                  : 'bg-slate-50/70 border-slate-200/60 opacity-75'
+                              }`}
+                            >
+                              <div
+                                className={`w-5 h-5 rounded-full flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5 ${
+                                  done
+                                    ? 'bg-emerald-600 text-white'
+                                    : active
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'bg-slate-200 text-slate-600'
+                                }`}
+                              >
+                                {done ? '✓' : s.num}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="font-semibold text-slate-800">{s.title}</div>
+                                <div className="text-[11px] text-slate-500 mt-0.5">{s.desc}</div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* CỘT PHẢI (7/12): GIA SƯ ĐỀ XUẤT & GIA SƯ ỨNG TUYỂN */}
+                  <div className="lg:col-span-7 space-y-4">
+                    {/* Khối 1: Gia sư được đề xuất & Thao tác bước hiện tại */}
+                    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4 text-xs">
+                      <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-slate-800">Gia sư được trung tâm đề xuất</h3>
+                        {tutor && (
+                          <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/70">
+                            {tutor.approvalStatus === 'APPROVED' ? 'Đã xác thực hồ sơ' : 'Đang duyệt'}
+                          </span>
+                        )}
+                      </div>
+
+                      {tutor && !isCancelled ? (
+                        <div className="space-y-4">
+                          {/* Profile header */}
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200/70">
+                            <div className="flex items-center gap-3.5">
+                              <div className="w-12 h-12 rounded-xl overflow-hidden bg-indigo-600 text-white flex items-center justify-center font-bold text-lg shrink-0">
+                                {tutor.publicProfile?.avatarUrl ? (
+                                  <img
+                                    src={tutor.publicProfile.avatarUrl}
+                                    alt={tutor.fullName}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  tutor.fullName?.charAt(0)?.toUpperCase() || 'G'
+                                )}
+                              </div>
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <h4 className="text-sm font-bold text-slate-900">{tutor.fullName}</h4>
+                                  <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100 font-semibold text-[11px]">
+                                    {tutor.tutorType === 'TEACHER' ? 'Giáo viên' : 'Sinh viên'}
+                                  </span>
+                                  <span className="text-[11px] text-slate-500">
+                                    {genderText}
+                                    {age ? ` • ${age} tuổi` : ''}
+                                  </span>
+                                </div>
+                                <div className="text-slate-600 flex items-center gap-1.5 flex-wrap">
+                                  <GraduationCap size={14} className="text-indigo-500 shrink-0" />
+                                  <span>{tutor.qualification || 'Chưa cập nhật học vị'}</span>
+                                  {tutor.publicProfile?.university && (
+                                    <span className="text-slate-500">• {tutor.publicProfile.university}</span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-slate-500 flex flex-wrap gap-x-2">
+                                  {tutor.occupation && <span>Nghề nghiệp: {tutor.occupation}</span>}
+                                  {tutor.publicProfile?.major && <span>• Ngành: {tutor.publicProfile.major}</span>}
+                                  {tutor.publicProfile?.experienceYears !== undefined && (
+                                    <span>• {tutor.publicProfile.experienceYears} năm kinh nghiệm</span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex sm:flex-col items-center sm:items-end gap-3 sm:gap-1 shrink-0 text-right">
+                              <div className="inline-flex items-center gap-1 text-sm font-bold text-amber-600">
+                                <Star size={14} fill="#d97706" />
+                                <span>{tutor.ratingAvg ? Number(tutor.ratingAvg).toFixed(1) : '5.0'}</span>
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {tutor._count?.reviews ?? 0} đánh giá • {tutor._count?.classes ?? 0} lớp
+                              </div>
+                            </div>
                           </div>
+
+                          {/* CV Năng lực & Thành tích (nếu gia sư đã cập nhật) */}
+                          {(tutor.publicProfile?.achievements ||
+                            tutor.publicProfile?.bio ||
+                            (tutor.publicProfile?.teachingAreas && tutor.publicProfile.teachingAreas.length > 0)) && (
+                            <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-2 text-[11px]">
+                              {tutor.publicProfile?.achievements && (
+                                <div className="p-2 rounded-lg bg-amber-50/70 border border-amber-200/60 text-amber-900">
+                                  <strong className="font-semibold">Thành tích nổi bật:</strong>{' '}
+                                  {tutor.publicProfile.achievements}
+                                </div>
+                              )}
+                              {tutor.publicProfile?.bio && (
+                                <div className="text-slate-600 leading-relaxed">
+                                  <strong className="text-slate-800">Phương pháp & Giới thiệu:</strong>{' '}
+                                  {tutor.publicProfile.bio}
+                                </div>
+                              )}
+                              {((tutor.publicProfile?.teachingModes && tutor.publicProfile.teachingModes.length > 0) ||
+                                (tutor.publicProfile?.teachingAreas && tutor.publicProfile.teachingAreas.length > 0)) && (
+                                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                  {tutor.publicProfile?.teachingModes?.map((m) => (
+                                    <span
+                                      key={m}
+                                      className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 font-medium"
+                                    >
+                                      {m === 'ONLINE' ? 'Nhận dạy Online' : 'Nhận dạy tại nhà'}
+                                    </span>
+                                  ))}
+                                  {tutor.publicProfile?.teachingAreas?.slice(0, 5).map((area) => (
+                                    <span
+                                      key={area}
+                                      className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200/60"
+                                    >
+                                      {area}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Môn dạy */}
+                          {tutor.tutorSubjects && tutor.tutorSubjects.length > 0 && (
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                                <BookOpen size={13} className="text-indigo-600" />
+                                <span>Môn học & khối lớp đăng ký dạy</span>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {tutor.tutorSubjects.map((ts, idx) => (
+                                  <span
+                                    key={idx}
+                                    className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 font-medium inline-flex items-center gap-1"
+                                  >
+                                    {ts.subject} ({ts.grade})
+                                    {ts.isVerified && <CheckCircle size={12} className="text-emerald-600" />}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Bảo mật liên hệ */}
+                          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 flex items-start gap-2">
+                            <Phone size={14} className="text-indigo-600 shrink-0 mt-0.5" />
+                            {detailReq.depositPaid ? (
+                              <div className="text-emerald-800">
+                                Gia sư đã hoàn tất cọc nhận lớp ({formatVND(depositAmt)}). Số điện thoại liên hệ:{' '}
+                                <strong className="text-slate-900">{tutor.user?.phone || 'Chưa cập nhật'}</strong>
+                              </div>
+                            ) : (
+                              <div className="text-slate-600">
+                                Số điện thoại và địa chỉ chi tiết sẽ được mở khóa sau khi bạn bấm{' '}
+                                <strong>Duyệt gia sư</strong> và gia sư hoàn tất cọc cam kết nhận lớp với trung tâm.
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Hành động theo giai đoạn */}
+                          {stage.key === 'PROPOSED' && (
+                            <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                              <button
+                                type="button"
+                                onClick={() => setRejectingReq(detailReq)}
+                                className="px-4 py-2 bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg cursor-pointer transition-colors"
+                              >
+                                Đổi gia sư khác
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleApproveProposedTutor(detailReq)}
+                                disabled={approvingId === detailReq.id}
+                                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors inline-flex items-center gap-1.5"
+                              >
+                                {approvingId === detailReq.id ? (
+                                  <Loader size={14} className="animate-spin" />
+                                ) : (
+                                  <>
+                                    <Check size={14} /> Đồng ý gia sư này
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          )}
+
+                          {stage.key === 'TRIAL_SCHEDULING' && (
+                            <div className="pt-2 border-t border-slate-100 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => openTrialScheduleModal(detailReq)}
+                                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors inline-flex items-center gap-1.5"
+                              >
+                                <Calendar size={14} /> Đề xuất lịch dạy thử
+                              </button>
+                            </div>
+                          )}
+
+                          {stage.key === 'TRIAL_ONGOING' && (
+                            <div className="pt-2 border-t border-slate-100 space-y-3">
+                              <div className="p-3 rounded-lg bg-sky-50/70 border border-sky-200/80 space-y-1">
+                                <div>
+                                  <span className="text-slate-500">Lịch thử bạn đề xuất: </span>
+                                  <strong className="text-slate-800">{detailReq.trialScheduleClient}</strong>
+                                </div>
+                                <div>
+                                  <span className="text-slate-500">Phản hồi gia sư: </span>
+                                  <strong
+                                    className={
+                                      detailReq.trialScheduleTutor === 'Đồng ý' ? 'text-emerald-700' : 'text-amber-700'
+                                    }
+                                  >
+                                    {detailReq.trialScheduleTutor || 'Đang chờ gia sư phản hồi'}
+                                  </strong>
+                                </div>
+                              </div>
+                              <div className="flex justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openTrialScheduleModal(detailReq)}
+                                  className="px-4 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer"
+                                >
+                                  Đổi lịch thử
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openTrialEvalModal(detailReq)}
+                                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                                >
+                                  Đánh giá buổi thử
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {stage.key === 'TRIAL_EVALUATING' && (
+                            <div className="pt-2 border-t border-slate-100 space-y-3">
+                              <div className="p-3 rounded-lg bg-indigo-50/60 border border-indigo-200 space-y-1">
+                                <div className="font-semibold text-emerald-700">Gia sư đã hoàn thành buổi dạy thử</div>
+                                {detailReq.tutorTrialNotes && (
+                                  <p className="text-slate-600 italic">Nhận xét từ gia sư: "{detailReq.tutorTrialNotes}"</p>
+                                )}
+                              </div>
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => openTrialEvalModal(detailReq)}
+                                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                                >
+                                  <Star size={14} /> Đánh giá dạy thử & Chốt lịch học
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {stage.key === 'TRIAL_FAILED_REVIEW' && (
+                            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
+                              <div className="font-semibold">Bạn đã đánh giá buổi thử chưa đạt</div>
+                              <p className="text-slate-600 mt-0.5">
+                                Phản hồi: "{detailReq.clientTrialFeedback}". Trung tâm đang xét xử lý và ghép gia sư mới cho con.
+                              </p>
+                            </div>
+                          )}
+
+                          {stage.key === 'MATCHED' && (
+                            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-3">
+                              <span className="text-emerald-700 font-semibold">
+                                Đã chốt lớp chính thức ({detailReq.finalSessionsPerWeek || detailReq.sessionsPerWeek}{' '}
+                                buổi/tuần)
+                              </span>
+                              <Link
+                                to="/client/attendance"
+                                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors"
+                              >
+                                Theo dõi lớp học &rarr;
+                              </Link>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="py-6 text-center text-slate-500">
+                          {isCancelled
+                            ? 'Yêu cầu này đã bị hủy.'
+                            : 'Trung tâm đang sàng lọc hồ sơ và sẽ sớm đề xuất gia sư phù hợp nhất cho gia đình.'}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Khối 2: Danh sách gia sư ứng tuyển */}
+                    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3 text-xs">
+                      <div className="pb-2.5 border-b border-slate-100 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Users size={15} className="text-indigo-600" />
+                          <h3 className="text-sm font-bold text-slate-800">Gia sư ứng tuyển nhận lớp</h3>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-semibold">
+                          {applicants.length} ứng viên
+                        </span>
+                      </div>
+
+                      {applicants.length === 0 ? (
+                        <div className="py-6 text-center text-slate-400">
+                          Chưa có gia sư nào tự ứng tuyển trực tiếp. Đội ngũ học vụ vẫn đang chủ động lọc ứng viên phù hợp từ kho gia sư.
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-slate-100">
+                          {applicants.map((app) => {
+                            const appTutor = app.tutor;
+                            const stMeta = APP_STATUS_META[app.status] || {
+                              label: app.status,
+                              cls: 'bg-slate-100 text-slate-600 border-slate-200',
+                            };
+                            return (
+                              <div key={app.id} className="py-3 first:pt-1 last:pb-1 space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 font-semibold flex items-center justify-center text-xs shrink-0">
+                                      {appTutor?.fullName?.charAt(0)?.toUpperCase() || 'G'}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="font-semibold text-slate-800 truncate">
+                                        {appTutor?.fullName || 'Gia sư ứng tuyển'}
+                                      </div>
+                                      <div className="text-[11px] text-slate-500 flex items-center gap-1.5 truncate">
+                                        <span>{appTutor?.tutorType === 'TEACHER' ? 'Giáo viên' : 'Sinh viên'}</span>
+                                        {appTutor?.qualification && (
+                                          <>
+                                            <span>•</span>
+                                            <span className="truncate">{appTutor.qualification}</span>
+                                          </>
+                                        )}
+                                        <span>•</span>
+                                        <span className="text-amber-600 font-semibold inline-flex items-center gap-0.5">
+                                          <Star size={11} fill="#d97706" />
+                                          {appTutor?.ratingAvg ? Number(appTutor.ratingAvg).toFixed(1) : '5.0'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <span
+                                    className={`px-2 py-0.5 rounded border text-[11px] font-medium shrink-0 ${stMeta.cls}`}
+                                  >
+                                    {stMeta.label}
+                                  </span>
+                                </div>
+
+                                {app.coverLetter && (
+                                  <div className="pl-10 text-[11px] text-slate-600 bg-slate-50/70 p-2 rounded-lg border border-slate-100">
+                                    "{app.coverLetter}"
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
                   </div>
-
-                  {/* Footer & Actions */}
-                  <div className="pt-3 border-t border-gray-100 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        {isMatched ? (
-                          <span className="text-xs font-bold text-[#71dd37] flex items-center gap-1.5">
-                            <CheckCircle2 size={16} className="text-[#71dd37]" />
-                            Đã chốt gia sư dạy thử
-                          </span>
-                        ) : proposedApp ? (
-                          <span className="text-xs font-bold text-[#ffab00] flex items-center gap-1.5">
-                            <Sparkles size={16} className="text-[#ffab00]" />
-                            1 gia sư được chọn cho bạn
-                          </span>
-                        ) : appCount > 0 ? (
-                          <span className="text-xs font-bold text-[#696cff] flex items-center gap-1.5">
-                            <GraduationCap size={16} className="text-[#696cff]" />
-                            {appCount} gia sư đã nộp hồ sơ
-                          </span>
-                        ) : (
-                          <span className="text-xs font-medium text-[#a1acb8] flex items-center gap-1.5">
-                            <Clock size={16} className="text-[#a1acb8]" />
-                            Đang tìm kiếm gia sư...
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Action buttons */}
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => setViewingProgressRequest(req)}
-                          className="px-3 py-1.5 bg-[#f0f1ff] hover:bg-[#696cff] text-[#696cff] hover:text-white font-bold text-xs rounded-lg transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
-                          title="Xem toàn bộ tiến trình xử lý và thẩm định của yêu cầu này"
-                        >
-                          <Clock size={13} /> Tiến độ {appCount > 0 && !isMatched ? `(${appCount})` : ''}
-                        </button>
-
-                        {!isMatched && !isCancelled && (
-                          <>
-                            <button
-                              onClick={() => openEditModal(req)}
-                              className="p-1.5 text-[#697a8d] hover:text-[#696cff] hover:bg-[#f5f5f9] rounded-lg transition-colors cursor-pointer"
-                              title="Chỉnh sửa yêu cầu"
-                            >
-                              <Pencil size={15} />
-                            </button>
-                            <button
-                              onClick={() => handleCancelRequest(req)}
-                              disabled={cancellingId === req.id}
-                              className="p-1.5 text-[#a1acb8] hover:text-[#ff3e1d] hover:bg-[#ffe0db]/40 rounded-lg transition-colors cursor-pointer"
-                              title="Hủy yêu cầu"
-                            >
-                              {cancellingId === req.id ? (
-                                <Loader size={15} className="animate-spin" />
-                              ) : (
-                                <Ban size={15} />
-                              )}
-                            </button>
-                          </>
-                        )}
-
-                        {isCancelled && (
-                          <button
-                            onClick={() => navigate(`/client/request-tutor?studentId=${req.student?.fullName}`)}
-                            className="px-2.5 py-1 text-xs font-semibold text-[#696cff] hover:bg-[#696cff]/10 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                          >
-                            <RefreshCw size={12} /> Đăng lại
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Modal Xem Hồ Sơ Gia Sư & DUYỆT / ĐỔI GIA SƯ */}
-        {selectedRequest && (() => {
-          const proposedApp = selectedRequest.classApplications?.find((a) => a.status === 'SHORTLISTED');
-          const matchedApp = selectedRequest.classApplications?.find((a) => a.status === 'SELECTED_FOR_TRIAL');
-          const app = proposedApp || matchedApp;
-          const tutor = app?.tutor;
-
-          const birthYear = tutor?.dateOfBirth ? new Date(tutor.dateOfBirth).getFullYear() : null;
-          const age = birthYear && birthYear > 1950 ? new Date().getFullYear() - birthYear : null;
-          const genderText = tutor?.gender === 'MALE' ? 'Nam' : tutor?.gender === 'FEMALE' ? 'Nữ' : (tutor?.gender || 'Nam');
-
-          const tutorTypeDisplay = tutor?.tutorType === 'TEACHER' 
-            ? { title: 'Giáo viên Chuyên nghiệp', tag: 'Giáo viên đứng lớp', badge: 'bg-[#e7e7ff] text-[#696cff] border-[#696cff]/30', exp: '3+ năm giảng dạy' }
-            : { title: 'Sinh viên Giỏi / ĐH Sư Phạm Top đầu', tag: 'Sinh viên xuất sắc', badge: 'bg-[#e8fadf] text-[#71dd37] border-[#71dd37]/30', exp: '2+ năm gia sư kèm cặp' };
-
-          const ratingVal = tutor?.ratingAvg ? Number(tutor.ratingAvg).toFixed(1) : '5.0';
-          const karmaVal = tutor?.karmaScore || 100;
-          const reviewCount = tutor?._count?.reviews || 8;
-          const classesCount = tutor?._count?.classes || 6;
-
-          return (
-            <div className="fixed inset-0 z-50 bg-[#233446]/50 flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm font-sans animate-fadeIn">
-              <div className="bg-white rounded-2xl max-w-3xl w-full text-left shadow-2xl relative max-h-[92vh] flex flex-col overflow-hidden border border-gray-100">
-                {/* Modal Header */}
-                <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-gray-50 via-white to-gray-50 shrink-0">
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    <span className="px-3 py-1 rounded-full text-[11px] font-extrabold bg-[#e7e7ff] text-[#696cff] flex items-center gap-1.5 uppercase tracking-wide shadow-sm">
-                      <Sparkles size={13} className="text-[#696cff]" /> Ban Chuyên Môn Đề Xuất
-                    </span>
-                    {proposedApp && (
-                      <span className="px-3 py-1 rounded-full text-[11px] font-extrabold bg-[#fff2d6] text-[#ffab00] border border-[#ffab00]/40 flex items-center gap-1">
-                        <Clock size={12} /> Chờ bạn xét duyệt
-                      </span>
-                    )}
-                    {matchedApp && (
-                      <span className="px-3 py-1 rounded-full text-[11px] font-extrabold bg-[#e8fadf] text-[#71dd37] border border-[#71dd37]/40 flex items-center gap-1">
-                        <CheckCircle size={12} /> Đã chốt dạy thử
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    onClick={() => setSelectedRequest(null)}
-                    className="text-[#a1acb8] hover:text-[#566a7f] hover:bg-gray-100 p-1.5 rounded-xl transition-colors cursor-pointer"
-                  >
-                    <X size={20} />
-                  </button>
-                </div>
-
-                {/* Modal Scrollable Body */}
-                <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 custom-scrollbar">
-                  {/* Subtitle Request Summary */}
-                  <div className="p-3.5 bg-gradient-to-r from-[#f8f9ff] to-[#f4f5fa] rounded-xl border border-[#696cff]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <div className="text-xs text-[#a1acb8] font-bold uppercase tracking-wider">Lớp học yêu cầu</div>
-                      <div className="text-base font-extrabold text-[#566a7f] flex items-center gap-2">
-                        <span>Môn {selectedRequest.subject} ({selectedRequest.grade})</span>
-                        <span className="text-xs font-semibold text-[#697a8d]">cho bé {selectedRequest.student?.fullName}</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-4 text-xs font-semibold text-[#697a8d] shrink-0">
-                      <div>
-                        <span className="text-[#a1acb8] block text-[10px]">Học phí đề xuất</span>
-                        <strong className="text-[#696cff] text-sm font-bold">{formatVND(Number(selectedRequest.budgetPerSession))}/buổi</strong>
-                      </div>
-                      <div className="w-px h-7 bg-gray-200"></div>
-                      <div>
-                        <span className="text-[#a1acb8] block text-[10px]">Thời lượng</span>
-                        <strong className="text-[#566a7f] text-sm">{selectedRequest.sessionsPerWeek} buổi / tuần</strong>
-                      </div>
-                    </div>
-                  </div>
-
-                  {app && tutor ? (
-                    <div className="space-y-6">
-                      {/* 1. Hero Card: Thông tin cơ bản & Học vị */}
-                      <div className="p-5 bg-white rounded-2xl border border-gray-200 shadow-sm relative overflow-hidden group">
-                        <div className="absolute top-0 right-0 w-36 h-36 bg-gradient-to-bl from-[#696cff]/10 to-transparent rounded-bl-full pointer-events-none"></div>
-
-                        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 relative z-10">
-                          {/* Avatar */}
-                          <div className="relative shrink-0">
-                            <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#696cff] via-[#5f61e6] to-[#4338ca] text-white flex items-center justify-center font-black text-3xl shadow-lg shadow-[#696cff]/30 ring-4 ring-white">
-                              {tutor.fullName?.charAt(0)?.toUpperCase() || 'G'}
-                            </div>
-                            <div className="absolute -bottom-1 -right-1 bg-[#71dd37] text-white p-1 rounded-full shadow-md" title="Đã xác minh danh tính và bằng cấp">
-                              <ShieldCheck size={16} />
-                            </div>
-                          </div>
-
-                          {/* Profile Details */}
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2.5 flex-wrap">
-                              <h3 className="text-xl font-black text-[#566a7f]">{tutor.fullName}</h3>
-                              <span className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-md border ${tutorTypeDisplay.badge}`}>
-                                {tutorTypeDisplay.tag}
-                              </span>
-                              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#f5f5f9] text-[#697a8d]">
-                                {genderText}
-                              </span>
-                              {age && (
-                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#f5f5f9] text-[#697a8d]">
-                                  {age} tuổi (Sinh năm {birthYear})
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Qualification & Occupation */}
-                            <div className="mt-2.5 space-y-1 text-xs">
-                              <div className="flex items-center gap-2 text-[#566a7f] font-semibold">
-                                <GraduationCap size={15} className="text-[#696cff] shrink-0" />
-                                <span>{tutor.qualification || 'Cử nhân Đại học Sư phạm'}</span>
-                              </div>
-                              <div className="flex items-center gap-2 text-[#697a8d]">
-                                <Briefcase size={14} className="text-[#ffab00] shrink-0" />
-                                <span>{tutor.occupation || (tutor.tutorType === 'TEACHER' ? 'Giáo viên trường THCS / THPT' : 'Sinh viên các trường Đại học Top đầu')}</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Verified Ribbon */}
-                        <div className="mt-4 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-1.5 text-[#71dd37] font-bold">
-                            <CheckCircle2 size={15} />
-                            <span>Đã xác minh CCCD, Bằng cấp đại học & Phỏng vấn chuyên môn 1-1</span>
-                          </div>
-                          {app.matchScore && (
-                            <div className="px-2.5 py-1 rounded-lg bg-[#e8fadf] text-[#71dd37] font-extrabold text-[11px]">
-                              Độ phù hợp: {app.matchScore}%
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* 2. Thống kê năng lực & Uy tín (KPI 4 Cột) */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div className="p-3.5 bg-white rounded-xl border border-gray-200 text-center shadow-xs">
-                          <div className="flex items-center justify-center gap-1 text-[#ffab00] font-black text-lg">
-                            <Star size={18} fill="#ffab00" />
-                            <span>{ratingVal}</span>
-                            <span className="text-xs text-[#a1acb8] font-normal">/ 5.0</span>
-                          </div>
-                          <div className="text-[11px] text-[#697a8d] font-semibold mt-0.5">
-                            {reviewCount} đánh giá từ PH
-                          </div>
-                        </div>
-
-                        <div className="p-3.5 bg-white rounded-xl border border-gray-200 text-center shadow-xs">
-                          <div className="flex items-center justify-center gap-1 text-[#696cff] font-black text-lg">
-                            <Shield size={18} />
-                            <span>{karmaVal}</span>
-                            <span className="text-xs text-[#a1acb8] font-normal">/ 100</span>
-                          </div>
-                          <div className="text-[11px] text-[#697a8d] font-semibold mt-0.5">
-                            Điểm uy tín Karma
-                          </div>
-                        </div>
-
-                        <div className="p-3.5 bg-white rounded-xl border border-gray-200 text-center shadow-xs">
-                          <div className="flex items-center justify-center gap-1 text-[#71dd37] font-black text-lg">
-                            <Award size={18} />
-                            <span>{classesCount}</span>
-                          </div>
-                          <div className="text-[11px] text-[#697a8d] font-semibold mt-0.5">
-                            Lớp đã hoàn thành
-                          </div>
-                        </div>
-
-                        <div className="p-3.5 bg-white rounded-xl border border-gray-200 text-center shadow-xs">
-                          <div className="flex items-center justify-center gap-1 text-[#03c3ec] font-black text-lg">
-                            <Clock size={18} />
-                            <span>{tutorTypeDisplay.exp.split(' ')[0]}</span>
-                          </div>
-                          <div className="text-[11px] text-[#697a8d] font-semibold mt-0.5">
-                            Thâm niên giảng dạy
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* 3. Môn thế mạnh & Khối lớp đã được trung tâm xác thực */}
-                      <div className="p-4 bg-white rounded-2xl border border-gray-200 shadow-sm space-y-3">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-[#566a7f] flex items-center gap-2">
-                            <BookOpen size={16} className="text-[#696cff]" /> Các môn giảng dạy đã được kiểm định chuyên môn
-                          </h4>
-                          <span className="text-[11px] text-[#71dd37] font-semibold flex items-center gap-1">
-                            <CheckCircle size={12} /> Đạt chuẩn sư phạm
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {tutor.tutorSubjects && tutor.tutorSubjects.length > 0 ? (
-                            tutor.tutorSubjects.map((ts, idx) => {
-                              const isCurrentSubject = ts.subject.toLowerCase().includes(selectedRequest.subject.toLowerCase()) ||
-                                                       selectedRequest.subject.toLowerCase().includes(ts.subject.toLowerCase());
-                              return (
-                                <div
-                                  key={idx}
-                                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
-                                    isCurrentSubject
-                                      ? 'bg-[#696cff] text-white shadow-md shadow-[#696cff]/20 ring-2 ring-[#696cff]/20'
-                                      : 'bg-[#f5f5f9] text-[#566a7f] border border-gray-200'
-                                  }`}
-                                >
-                                  <span>{ts.subject} (Khối {ts.grade})</span>
-                                  {ts.isVerified && (
-                                    <CheckCircle size={13} className={isCurrentSubject ? 'text-white' : 'text-[#71dd37]'} />
-                                  )}
-                                </div>
-                              );
-                            })
-                          ) : (
-                            <>
-                              <div className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#696cff] text-white shadow-md shadow-[#696cff]/20 flex items-center gap-1.5">
-                                <span>{selectedRequest.subject} (Khối {selectedRequest.grade})</span>
-                                <CheckCircle size={13} className="text-white" />
-                              </div>
-                              <div className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#f5f5f9] text-[#566a7f] border border-gray-200 flex items-center gap-1.5">
-                                <span>Toán & Khoa học Tự nhiên</span>
-                                <CheckCircle size={13} className="text-[#71dd37]" />
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* 4. Phương pháp giảng dạy & Triết lý sư phạm */}
-                      <div className="p-4 bg-white rounded-2xl border border-gray-200 shadow-sm space-y-3">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-[#566a7f] flex items-center gap-2">
-                          <Sparkles size={16} className="text-[#ffab00]" /> Phương pháp sư phạm & Cam kết đồng hành
-                        </h4>
-
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-                          <div className="p-3 bg-[#f8f9fa] rounded-xl border border-gray-100 space-y-1">
-                            <div className="text-xs font-bold text-[#696cff] flex items-center gap-1.5">
-                              <span>🧠</span> Tư duy Sơ đồ (Mindmap)
-                            </div>
-                            <p className="text-[11px] text-[#697a8d] leading-relaxed">
-                              Truyền đạt bản chất lý thuyết, sơ đồ hóa kiến thức giúp học sinh hiểu sâu, không học vẹt.
-                            </p>
-                          </div>
-
-                          <div className="p-3 bg-[#f8f9fa] rounded-xl border border-gray-100 space-y-1">
-                            <div className="text-xs font-bold text-[#71dd37] flex items-center gap-1.5">
-                              <span>🎯</span> Lộ trình cá nhân hóa
-                            </div>
-                            <p className="text-[11px] text-[#697a8d] leading-relaxed">
-                              Kiểm tra năng lực buổi đầu, bù đắp lỗ hổng căn bản trước khi bồi dưỡng kỹ năng nâng cao.
-                            </p>
-                          </div>
-
-                          <div className="p-3 bg-[#f8f9fa] rounded-xl border border-gray-100 space-y-1">
-                            <div className="text-xs font-bold text-[#03c3ec] flex items-center gap-1.5">
-                              <span>📊</span> Báo cáo định kỳ minh bạch
-                            </div>
-                            <p className="text-[11px] text-[#697a8d] leading-relaxed">
-                              Ghi chép nhận xét sau từng buổi dạy trên CRM, phụ huynh dễ dàng nắm bắt sự tiến bộ của con.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* 5. Thư ngỏ từ Gia sư */}
-                      <div className="p-4 bg-[#fffdf5] rounded-2xl border border-[#ffab00]/30 shadow-xs space-y-2 relative">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#ffab00] flex items-center gap-1.5">
-                          <FileCheck size={14} /> Thư ngỏ cam kết từ Gia sư
-                        </span>
-                        <p className="text-xs text-[#566a7f] italic leading-relaxed pl-3 border-l-2 border-[#ffab00]">
-                          "{app.coverLetter || 'Kính chào Phụ huynh, tôi rất vinh dự được nhận đề xuất giảng dạy cho em. Với kinh nghiệm sư phạm và sự kiên nhẫn, tôi cam kết sẽ tận tâm đồng hành, tạo không khí học tập tích cực, giúp em lấy lại hứng thú môn học và cải thiện kết quả rõ rệt sau 8 - 10 buổi.'}"
-                        </p>
-                      </div>
-
-                      {/* 6. Chính sách Bảo chứng từ Trung tâm */}
-                      <div className="p-4 bg-gradient-to-br from-[#f8f9ff] to-[#f0f2ff] rounded-2xl border border-[#696cff]/20 space-y-2.5">
-                        <span className="text-xs font-bold text-[#696cff] flex items-center gap-1.5 uppercase tracking-wide">
-                          <HeartHandshake size={15} /> 3 Đặc quyền bảo chứng từ Trung tâm Gia sư
-                        </span>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-[#697a8d]">
-                          <div className="flex items-start gap-1.5">
-                            <CheckCircle size={14} className="text-[#71dd37] shrink-0 mt-0.5" />
-                            <span><strong>01 Buổi học thử:</strong> Đánh giá mức độ hòa hợp trước khi ký hợp đồng dài hạn.</span>
-                          </div>
-                          <div className="flex items-start gap-1.5">
-                            <CheckCircle size={14} className="text-[#71dd37] shrink-0 mt-0.5" />
-                            <span><strong>Bảo hành đổi người:</strong> Đổi gia sư miễn phí trong 30 ngày nếu không hợp phong cách.</span>
-                          </div>
-                          <div className="flex items-start gap-1.5">
-                            <CheckCircle size={14} className="text-[#71dd37] shrink-0 mt-0.5" />
-                            <span><strong>An toàn học phí:</strong> Trung tâm giám sát học phí, thanh toán minh bạch theo từng buổi.</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    /* TRƯỜNG HỢP CHƯA CÓ GIA SƯ ĐƯỢC CHUYÊN VIÊN ĐỀ XUẤT */
-                    <div className="py-12 text-center space-y-3">
-                      <div className="w-16 h-16 bg-[#e7e7ff] text-[#696cff] rounded-2xl flex items-center justify-center mx-auto shadow-sm">
-                        <GraduationCap size={32} />
-                      </div>
-                      <h4 className="text-lg font-bold text-[#566a7f]">
-                        Đang tuyển chọn ứng viên xuất sắc nhất
-                      </h4>
-                      <p className="text-xs text-[#a1acb8] max-w-md mx-auto leading-relaxed">
-                        Hiện tại có <strong>{selectedRequest.classApplications?.length || selectedRequest._count?.classApplications || 0} gia sư</strong> đã nộp hồ sơ ứng tuyển lớp học này. Ban Chuyên Môn đang thẩm định hồ sơ, kiểm tra lịch dạy và phỏng vấn năng lực. Hồ sơ tốt nhất sẽ được gửi đến bạn tại đây ngay khi có kết quả!
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                {/* Modal Footer Actions */}
-                <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
-                  <button
-                    onClick={() => setSelectedRequest(null)}
-                    className="w-full sm:w-auto px-5 py-2.5 bg-white border border-gray-300 hover:bg-gray-100 text-[#566a7f] text-xs font-bold rounded-xl transition-colors cursor-pointer"
-                  >
-                    Đóng lại
-                  </button>
-
-                  {proposedApp && (
-                    <div className="w-full sm:w-auto flex flex-col sm:flex-row items-center gap-3">
-                      <button
-                        onClick={() => openRejectModal(selectedRequest)}
-                        className="w-full sm:w-auto px-4 py-2.5 border border-[#ff3e1d] hover:bg-[#ffe0db]/30 text-[#ff3e1d] font-bold text-xs rounded-xl transition-all cursor-pointer text-center"
-                      >
-                        Yêu cầu đổi gia sư khác
-                      </button>
-                      <button
-                        onClick={() => openApproveModal(selectedRequest)}
-                        className="w-full sm:w-auto px-6 py-2.5 bg-gradient-to-r from-[#696cff] to-[#5f61e6] hover:opacity-95 text-white font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-[#696cff]/30"
-                      >
-                        <Check size={16} /> Duyệt Gia sư & Chốt lịch dạy thử
-                      </button>
-                    </div>
-                  )}
-
-                  {matchedApp && (
-                    <div className="flex items-center gap-2 text-xs font-bold text-[#71dd37] bg-[#e8fadf] px-4 py-2 rounded-xl border border-[#71dd37]/40">
-                      <CheckCircle size={15} />
-                      <span>Đã phê duyệt gia sư cho buổi dạy thử</span>
-                    </div>
-                  )}
                 </div>
               </div>
-            </div>
-          );
-        })()}
+            );
+          })()
+        ) : (
+          /* ================= DANH SÁCH THEO DÕI YÊU CẦU ================= */
+          <>
+            {/* Thanh lọc trạng thái + lọc theo con + nút Tạo yêu cầu */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
+                {[
+                  { key: 'ALL', label: `Tất cả (${requests.length})` },
+                  { key: 'NEW', label: `Chờ ghép (${requests.filter((r) => r.status === 'NEW').length})` },
+                  {
+                    key: 'CONSULTING',
+                    label: `Đang duyệt & Dạy thử (${requests.filter((r) => r.status === 'CONSULTING').length})`,
+                  },
+                  { key: 'MATCHED', label: `Đã thành lớp (${requests.filter((r) => r.status === 'MATCHED').length})` },
+                  { key: 'CANCELLED', label: `Đã hủy (${requests.filter((r) => r.status === 'CANCELLED').length})` },
+                ].map((pill) => (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => setFilterStatus(pill.key)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap border ${
+                      filterStatus === pill.key
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
 
-        {/* Modal YÊU CẦU ĐỔI GIA SƯ KHÁC */}
-        {rejectingRequest && (
-          <div className="fixed inset-0 z-50 bg-[#233446]/50 flex items-center justify-center p-4 backdrop-blur-sm font-sans">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 text-left shadow-2xl relative space-y-4">
+              <div className="flex items-center gap-2.5 shrink-0">
+                {studentFilterOptions.length > 1 && (
+                  <select
+                    value={filterStudentId}
+                    onChange={(e) => setFilterStudentId(e.target.value)}
+                    className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                  >
+                    <option value="ALL">Tất cả các con ({studentFilterOptions.length})</option>
+                    {studentFilterOptions.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        Bé {st.fullName}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <Link
+                  to="/client/request-tutor"
+                  className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus size={14} /> Tạo yêu cầu
+                </Link>
+              </div>
+            </div>
+
+            {error && (
+              <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-rose-700">
+                {error}
+              </div>
+            )}
+
+            {loading ? (
+              <div className="bg-white rounded-xl border border-slate-200 py-14 text-slate-400 text-xs flex flex-col items-center gap-2.5">
+                <Loader size={22} className="animate-spin text-indigo-600" />
+                <span>Đang tải danh sách yêu cầu tìm gia sư...</span>
+              </div>
+            ) : filteredRequests.length === 0 ? (
+              <div className="py-12 text-center bg-white border border-slate-200 rounded-xl shadow-sm space-y-3">
+                <ClipboardList size={38} className="mx-auto text-slate-300" />
+                <p className="text-sm font-semibold text-slate-800">
+                  {filterStatus === 'ALL' && filterStudentId === 'ALL'
+                    ? 'Bạn chưa gửi yêu cầu tìm gia sư nào'
+                    : 'Không có yêu cầu nào khớp bộ lọc'}
+                </p>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                  Hãy tạo yêu cầu tìm gia sư để trung tâm lọc ứng viên phù hợp với môn học, lịch rảnh và học lực của con.
+                </p>
+                <div className="pt-1">
+                  <Link
+                    to="/client/request-tutor"
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1.5"
+                  >
+                    <Plus size={14} /> Tạo yêu cầu tìm gia sư
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                {/* Table Header */}
+                <div className="hidden lg:grid lg:grid-cols-12 gap-4 px-5 py-3 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <div className="col-span-3">Môn học & Học sinh</div>
+                  <div className="col-span-3">Học phí & Lịch rảnh</div>
+                  <div className="col-span-2">Gia sư / Ứng tuyển</div>
+                  <div className="col-span-2">Trạng thái</div>
+                  <div className="col-span-2 text-right">Chi tiết</div>
+                </div>
+
+                <div className="divide-y divide-slate-100">
+                  {(() => {
+                    const totalPages = Math.max(1, Math.ceil(filteredRequests.length / pageSize));
+                    const safePage = Math.min(currentPage, totalPages);
+                    const paginatedRequests = filteredRequests.slice((safePage - 1) * pageSize, safePage * pageSize);
+                    return paginatedRequests.map((req) => {
+                      const stage = getRequestStage(req);
+                      const tutor = req.proposedTutor;
+                      const applicantsCount = req.classApplications?.length || 0;
+                      const isCancelled = req.status === 'CANCELLED';
+                      const needsParentAction =
+                        stage.key === 'PROPOSED' ||
+                        stage.key === 'TRIAL_SCHEDULING' ||
+                        stage.key === 'TRIAL_EVALUATING';
+
+                      return (
+                        <div
+                          key={req.id}
+                          onClick={() => setDetailRequestId(req.id)}
+                          className="px-4 py-3.5 lg:px-5 grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-start lg:items-center hover:bg-slate-50/80 transition-colors cursor-pointer"
+                        >
+                          {/* Col 1: Môn học & Bé */}
+                          <div className="lg:col-span-3 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-semibold text-slate-900 text-sm">{req.subject}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium">
+                                {req.grade}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-500 mt-0.5 truncate">
+                              Bé <strong className="font-medium text-slate-700">{req.student?.fullName || 'Học viên'}</strong>
+                              {' • '}
+                              {req.learningMode === 'ONLINE' ? 'Online' : 'Tại nhà'}
+                            </div>
+                          </div>
+
+                          {/* Col 2: Học phí & Lịch */}
+                          <div className="lg:col-span-3 text-xs min-w-0">
+                            <div className="font-medium text-slate-800">
+                              <span className="text-indigo-600 font-semibold">
+                                {formatVND(Number(req.budgetPerSession))}
+                              </span>
+                              /buổi • {req.sessionsPerWeek} buổi/tuần
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate mt-0.5" title={req.scheduleNotes}>
+                              {req.scheduleNotes}
+                            </div>
+                          </div>
+
+                          {/* Col 3: Gia sư / Ứng tuyển */}
+                          <div className="lg:col-span-2 text-xs min-w-0">
+                            {tutor && !isCancelled ? (
+                              <div>
+                                <div className="font-semibold text-slate-800 truncate">{tutor.fullName}</div>
+                                <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                                  <span>{tutor.tutorType === 'TEACHER' ? 'Giáo viên' : 'Sinh viên'}</span>
+                                  <span>•</span>
+                                  <span className="text-amber-600 font-semibold inline-flex items-center gap-0.5">
+                                    <Star size={10} fill="#d97706" />
+                                    {tutor.ratingAvg ? Number(tutor.ratingAvg).toFixed(1) : '5.0'}
+                                  </span>
+                                </div>
+                              </div>
+                            ) : applicantsCount > 0 && !isCancelled ? (
+                              <span className="inline-flex items-center gap-1 text-indigo-700 font-medium">
+                                <Users size={13} /> {applicantsCount} gia sư ứng tuyển
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">
+                                {isCancelled ? '—' : 'Chờ trung tâm ghép'}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Col 4: Trạng thái */}
+                          <div className="lg:col-span-2">
+                            <span
+                              className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border inline-flex items-center gap-1.5 ${stage.badgeClass}`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full ${stage.dotClass}`}></span>
+                              {stage.label}
+                            </span>
+                            {!isCancelled && (
+                              <div className="text-[11px] text-slate-400 mt-1">Bước {stage.stepNumber}/7</div>
+                            )}
+                            {(() => {
+                              const nowMs = Date.now();
+                              const createdMs = req.createdAt ? new Date(req.createdAt).getTime() : nowMs;
+                              const approvedMs = req.clientApprovedAt ? new Date(req.clientApprovedAt).getTime() : null;
+                              const isOver24hNew = stage.key === 'NEW' && nowMs - createdMs > 24 * 3600 * 1000;
+                              const isOver24hProposed = stage.key === 'PROPOSED' && nowMs - createdMs > 24 * 3600 * 1000;
+                              const isOver24hDeposit =
+                                stage.key === 'AWAITING_DEPOSIT' &&
+                                approvedMs !== null &&
+                                nowMs - approvedMs > 24 * 3600 * 1000;
+
+                              if (isOver24hProposed) {
+                                return <div className="text-[10px] font-bold text-amber-700 mt-0.5">⏰ Chờ bạn duyệt (&gt; 24h)</div>;
+                              }
+                              if (isOver24hDeposit) {
+                                return <div className="text-[10px] font-bold text-rose-600 mt-0.5">⚠️ GS chưa cọc (&gt; 24h)</div>;
+                              }
+                              if (isOver24hNew) {
+                                return <div className="text-[10px] font-semibold text-indigo-600 mt-0.5">⏳ Đang ưu tiên ghép (&gt; 24h)</div>;
+                              }
+                              return null;
+                            })()}
+                          </div>
+
+                          {/* Col 5: Xem chi tiết */}
+                          <div className="lg:col-span-2 flex items-center lg:justify-end">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDetailRequestId(req.id);
+                              }}
+                              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                                needsParentAction
+                                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                                  : 'bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-700'
+                              }`}
+                            >
+                              <Eye size={13} />
+                              <span>{needsParentAction ? 'Xem & xử lý' : 'Xem chi tiết'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+
+                {/* Thanh Phân Trang */}
+                {(() => {
+                  const totalPages = Math.max(1, Math.ceil(filteredRequests.length / pageSize));
+                  const safePage = Math.min(currentPage, totalPages);
+                  const startIdx = (safePage - 1) * pageSize + 1;
+                  const endIdx = Math.min(safePage * pageSize, filteredRequests.length);
+                  return (
+                    <div className="px-4 py-3 lg:px-5 bg-slate-50/80 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-2 text-slate-500">
+                        <span>
+                          Hiển thị <strong className="text-slate-700">{startIdx}–{endIdx}</strong> /{' '}
+                          <strong className="text-slate-700">{filteredRequests.length}</strong> yêu cầu
+                        </span>
+                        <select
+                          value={pageSize}
+                          onChange={(e) => {
+                            setPageSize(Number(e.target.value));
+                            setCurrentPage(1);
+                          }}
+                          className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                        >
+                          <option value={5}>5 / trang</option>
+                          <option value={10}>10 / trang</option>
+                          <option value={20}>20 / trang</option>
+                        </select>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={safePage <= 1}
+                          onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                          className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          &lt; Trước
+                        </button>
+                        {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                          <button
+                            key={pageNum}
+                            type="button"
+                            onClick={() => setCurrentPage(pageNum)}
+                            className={`w-7 h-7 rounded-lg font-bold transition-all cursor-pointer ${
+                              safePage === pageNum
+                                ? 'bg-indigo-600 text-white shadow-xs'
+                                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            {pageNum}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          disabled={safePage >= totalPages}
+                          onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                          className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          Sau &gt;
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+          </>
+        )}
+
+        {/* MODAL 2: YÊU CẦU ĐỔI GIA SƯ KHÁC */}
+        {rejectingReq && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-100 relative">
               <button
-                onClick={() => setRejectingRequest(null)}
-                className="absolute top-4 right-4 text-[#a1acb8] hover:text-[#566a7f] cursor-pointer"
+                onClick={() => setRejectingReq(null)}
+                className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X size={18} />
               </button>
-
               <div>
-                <h3 className="text-lg font-bold text-[#566a7f] flex items-center gap-2">
-                  <AlertCircle size={20} className="text-[#ff3e1d]" /> Yêu cầu đổi Gia sư khác
+                <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+                  <AlertCircle size={18} className="text-rose-600" /> Yêu cầu đổi Gia sư khác
                 </h3>
-                <p className="text-xs text-[#a1acb8] mt-1">
-                  Hãy chia sẻ lý do để chuyên viên lựa chọn gia sư khác phù hợp hơn cho bé {rejectingRequest.student?.fullName}.
+                <p className="text-xs text-slate-500 mt-1">
+                  Chia sẻ lý do để trung tâm đề xuất gia sư khác phù hợp hơn cho bé {rejectingReq.student?.fullName}.
                 </p>
               </div>
-
-              <form onSubmit={handleRejectProposedTutor} className="space-y-4">
-                <div className="space-y-2">
-                  {[
-                    { value: 'Không phù hợp lịch học mong muốn', label: 'Không phù hợp lịch học mong muốn' },
-                    { value: 'Mong muốn gia sư có nhiều năm kinh nghiệm hơn', label: 'Mong muốn gia sư có kinh nghiệm dày dặn hơn' },
-                    { value: 'Mong muốn đổi giới tính gia sư (Nam/Nữ)', label: 'Muốn đổi giới tính gia sư (Nam/Nữ)' },
-                    { value: 'OTHER', label: 'Lý do khác...' },
-                  ].map((opt) => (
-                    <label
-                      key={opt.value}
-                      className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${
-                        rejectReason === opt.value
-                          ? 'border-[#ff3e1d] bg-[#fff5f5] text-[#ff3e1d]'
-                          : 'border-gray-200 text-[#566a7f] hover:bg-gray-50'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="rejectReason"
-                        value={opt.value}
-                        checked={rejectReason === opt.value}
-                        onChange={(e) => setRejectReason(e.target.value)}
-                        className="accent-[#ff3e1d]"
-                      />
-                      <span>{opt.label}</span>
-                    </label>
-                  ))}
-                </div>
-
+              <form onSubmit={handleRejectProposedTutor} className="space-y-3 text-xs">
+                {[
+                  'Chưa phù hợp lịch học mong muốn',
+                  'Mong muốn gia sư có nhiều kinh nghiệm hơn',
+                  'Muốn đổi đối tượng (Giáo viên / Sinh viên) hoặc giới tính',
+                  'OTHER',
+                ].map((opt) => (
+                  <label
+                    key={opt}
+                    className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer ${
+                      rejectReason === opt ? 'border-rose-300 bg-rose-50 text-rose-800 font-semibold' : 'border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="rejectReason"
+                      checked={rejectReason === opt}
+                      onChange={() => setRejectReason(opt)}
+                    />
+                    <span>{opt === 'OTHER' ? 'Lý do khác...' : opt}</span>
+                  </label>
+                ))}
                 {rejectReason === 'OTHER' && (
                   <textarea
                     required
                     rows={3}
-                    placeholder="Vui lòng nhập lý do cụ thể..."
+                    placeholder="Nhập lý do cụ thể..."
                     value={customRejectReason}
                     onChange={(e) => setCustomRejectReason(e.target.value)}
-                    className="w-full p-3 border border-gray-200 rounded-xl text-xs text-[#566a7f] focus:outline-none focus:border-[#ff3e1d]"
+                    className="w-full p-3 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-rose-400"
                   />
                 )}
-
-                <div className="flex gap-3 pt-2">
+                <div className="flex gap-2.5 pt-2">
                   <button
                     type="button"
-                    onClick={() => setRejectingRequest(null)}
-                    className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-[#566a7f] font-bold text-xs rounded-xl cursor-pointer transition-all"
-                  >
-                    Hủy bỏ
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingReject}
-                    className="flex-1 py-2.5 bg-[#ff3e1d] hover:bg-[#e03515] text-white font-bold text-xs rounded-xl cursor-pointer transition-all flex items-center justify-center gap-1.5 shadow-sm"
-                  >
-                    {submittingReject ? <Loader size={14} className="animate-spin" /> : 'Gửi yêu cầu đổi'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* Modal DUYỆT GIA SƯ & CHỌN LỊCH DẠY THỬ */}
-        {approvingRequest && (
-          <div className="fixed inset-0 z-50 bg-[#233446]/50 flex items-center justify-center p-4 backdrop-blur-sm font-sans">
-            <div className="bg-white rounded-2xl max-w-lg w-full p-6 text-left shadow-2xl relative space-y-5 max-h-[90vh] overflow-y-auto custom-scrollbar">
-              <button
-                onClick={() => setApprovingRequest(null)}
-                className="absolute top-4 right-4 text-[#a1acb8] hover:text-[#566a7f] cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-
-              <div>
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#696cff] mb-1">
-                  <Sparkles size={14} /> Duyệt Gia Sư & Chọn Lịch Dạy Thử
-                </div>
-                <h3 className="text-xl font-extrabold text-[#566a7f]">
-                  Xác nhận Buổi Học Dạy Thử
-                </h3>
-                <p className="text-xs text-[#a1acb8] mt-1">
-                  Môn học: <strong className="text-[#566a7f]">{approvingRequest.subject} ({approvingRequest.grade})</strong> • Học sinh: <strong className="text-[#566a7f]">{approvingRequest.student?.fullName}</strong>
-                </p>
-              </div>
-
-              <form onSubmit={handleApproveProposedTutor} className="space-y-4">
-                {/* Bước 1: Chọn Khung Giờ Dạy Thử (Ca rảnh đã đăng ký) */}
-                <div>
-                  <label className="block text-xs font-bold text-[#566a7f] mb-2">
-                    1. Chọn Ca Dạy Thử (Từ các ca rảnh bạn đã đăng ký):
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {parseAvailableSlots(approvingRequest.scheduleNotes).map((slot, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedTrialSlot(slot)}
-                        className={`p-3 rounded-xl border text-xs font-semibold text-left transition-all cursor-pointer flex items-center justify-between ${
-                          selectedTrialSlot === slot
-                            ? 'border-[#696cff] bg-[#f0f1ff] text-[#696cff] font-bold shadow-sm'
-                            : 'border-gray-200 text-[#566a7f] hover:bg-gray-50'
-                        }`}
-                      >
-                        <span>{slot}</span>
-                        {selectedTrialSlot === slot && <Check size={14} className="text-[#696cff]" />}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Bước 2: Chọn Ngày Cụ Thể */}
-                <div>
-                  <label className="block text-xs font-bold text-[#566a7f] mb-1.5">
-                    2. Ngày Học Dạy Thử Đầu Tiên Dự Kiến:
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    min={new Date().toISOString().split('T')[0]}
-                    value={selectedTrialDate}
-                    onChange={(e) => setSelectedTrialDate(e.target.value)}
-                    className="w-full p-2.5 border border-gray-200 rounded-xl text-xs text-[#566a7f] font-semibold focus:outline-none focus:border-[#696cff]"
-                  />
-                </div>
-
-                {/* Bước 3: Dặn Dò Gia Sư */}
-                <div>
-                  <label className="block text-xs font-bold text-[#566a7f] mb-1.5">
-                    3. Dặn Dò Gia Sư (Tùy chọn):
-                  </label>
-                  <textarea
-                    rows={2}
-                    placeholder="Ví dụ: Buổi đầu nhờ cô kiểm tra kiến thức hổng và mang theo giáo trình..."
-                    value={trialNote}
-                    onChange={(e) => setTrialNote(e.target.value)}
-                    className="w-full p-2.5 border border-gray-200 rounded-xl text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                  />
-                </div>
-
-                {/* Chính sách dạy thử */}
-                <div className="p-3.5 bg-[#e8fadf] border border-[#71dd37]/40 rounded-xl text-xs space-y-1 text-[#437324]">
-                  <div className="font-bold flex items-center gap-1.5">
-                    <ShieldCheck size={16} /> Cam Kết Quyền Lợi Phụ Huynh:
-                  </div>
-                  <p className="text-[11px] leading-relaxed text-[#566a7f]">
-                    Gia sư sẽ nộp cọc 500,000đ để cam kết giảng dạy nghiêm túc. Sau buổi dạy thử, nếu phụ huynh không hài lòng, trung tâm hỗ trợ đổi gia sư khác hoàn toàn miễn phí.
-                  </p>
-                </div>
-
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setApprovingRequest(null)}
-                    className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-[#566a7f] font-bold text-xs rounded-xl cursor-pointer transition-all"
-                  >
-                    Quay lại
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingApprove}
-                    className="flex-1 py-2.5 bg-[#696cff] hover:bg-[#5f61e6] text-white font-bold text-xs rounded-xl cursor-pointer transition-all flex items-center justify-center gap-1.5 shadow-md shadow-[#696cff]/30"
-                  >
-                    {submittingApprove ? (
-                      <Loader size={14} className="animate-spin" />
-                    ) : (
-                      <>
-                        <Check size={15} /> Xác nhận & Chốt Lịch
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* Modal CHỈNH SỬA YÊU CẦU */}
-        {editingRequest && (
-          <div className="fixed inset-0 z-50 bg-[#233446]/40 flex items-center justify-center p-4 backdrop-blur-sm">
-            <div className="bg-white rounded-xl max-w-lg w-full p-6 text-left shadow-2xl relative max-h-[90vh] overflow-y-auto custom-scrollbar">
-              <button
-                onClick={() => setEditingRequest(null)}
-                className="absolute top-4 right-4 text-[#a1acb8] hover:text-[#566a7f] cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-
-              <h3 className="text-lg font-bold text-[#566a7f] mb-1">
-                Chỉnh sửa yêu cầu tìm Gia sư
-              </h3>
-              <p className="text-xs text-[#a1acb8] mb-4">
-                Học sinh: <strong>{editingRequest.student?.fullName}</strong>
-              </p>
-
-              <form onSubmit={handleSaveEdit} className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#566a7f] mb-1">Môn học *</label>
-                    <input
-                      type="text"
-                      required
-                      value={editForm.subject}
-                      onChange={(e) => setEditForm({ ...editForm, subject: e.target.value })}
-                      className="w-full px-3 py-2 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#566a7f] mb-1">Cấp lớp *</label>
-                    <input
-                      type="text"
-                      required
-                      value={editForm.grade}
-                      onChange={(e) => setEditForm({ ...editForm, grade: e.target.value })}
-                      className="w-full px-3 py-2 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#566a7f] mb-1">Học phí đề xuất / buổi</label>
-                    <input
-                      type="number"
-                      required
-                      min={50000}
-                      step={10000}
-                      value={editForm.budgetPerSession}
-                      onChange={(e) => setEditForm({ ...editForm, budgetPerSession: parseInt(e.target.value) || 0 })}
-                      className="w-full px-3 py-2 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#566a7f] mb-1">Số buổi / tuần</label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      max={7}
-                      value={editForm.sessionsPerWeek}
-                      onChange={(e) => setEditForm({ ...editForm, sessionsPerWeek: parseInt(e.target.value) || 1 })}
-                      className="w-full px-3 py-2 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#566a7f] mb-1">Lịch học rảnh</label>
-                  <input
-                    type="text"
-                    value={editForm.scheduleNotes}
-                    onChange={(e) => setEditForm({ ...editForm, scheduleNotes: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#566a7f] mb-1">Hình thức học</label>
-                  <select
-                    value={editForm.learningMode}
-                    onChange={(e) => setEditForm({ ...editForm, learningMode: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                  >
-                    <option value="OFFLINE">Học tại nhà (Offline)</option>
-                    <option value="ONLINE">Học Online qua Zoom/Meet</option>
-                  </select>
-                </div>
-
-                {editForm.learningMode === 'OFFLINE' && (
-                  <div>
-                    <label className="block text-xs font-semibold text-[#566a7f] mb-1">Địa chỉ học</label>
-                    <input
-                      type="text"
-                      value={editForm.address}
-                      onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
-                      className="w-full px-3 py-2 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#566a7f] mb-1">Yêu cầu riêng</label>
-                  <textarea
-                    rows={2}
-                    value={editForm.requirements}
-                    onChange={(e) => setEditForm({ ...editForm, requirements: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-[#d9dee3] rounded-lg text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff] resize-none"
-                  />
-                </div>
-
-                <div className="flex gap-3 pt-3 border-t border-gray-100">
-                  <button
-                    type="button"
-                    onClick={() => setEditingRequest(null)}
-                    className="flex-1 py-2 bg-[#f5f5f9] hover:bg-gray-200 text-[#566a7f] text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                    onClick={() => setRejectingReq(null)}
+                    className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl cursor-pointer"
                   >
                     Hủy
                   </button>
                   <button
                     type="submit"
-                    disabled={submittingEdit}
-                    className="flex-1 py-2 bg-[#696cff] hover:bg-[#5f61e6] active:bg-[#595cd9] text-white text-xs font-bold rounded-lg transition-all shadow-[0_2px_4px_0_rgba(105,108,255,0.4)] cursor-pointer"
+                    disabled={submittingReject}
+                    className="flex-1 py-2 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-xl cursor-pointer"
                   >
-                    {submittingEdit ? <Loader size={16} className="animate-spin mx-auto" /> : 'Lưu thay đổi'}
+                    {submittingReject ? 'Đang gửi...' : 'Gửi yêu cầu đổi'}
                   </button>
                 </div>
               </form>
@@ -1488,628 +1548,290 @@ export default function MyRequests() {
           </div>
         )}
 
-        {/* Modal THEO DÕI TIẾN ĐỘ TUYỂN CHỌN & GHÉP LỚP */}
-        {viewingProgressRequest && (() => {
-          const req = viewingProgressRequest;
-          const proposedApp = req.classApplications?.find((a) => a.status === 'SHORTLISTED');
-          const matchedApp = req.classApplications?.find((a) => a.status === 'SELECTED_FOR_TRIAL');
-          const appCount = req.classApplications?.length || req._count?.classApplications || 0;
-          const isMatched = req.status === 'MATCHED' || Boolean(matchedApp);
-          const isProposed = req.status === 'CONSULTING' || Boolean(proposedApp);
+        {/* MODAL 3: ĐỀ XUẤT LỊCH DẠY THỬ (Sau khi Gia sư nộp cọc) */}
+        {scheduleReq && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-100 relative">
+              <button
+                onClick={() => setScheduleReq(null)}
+                className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                  Bước 4 • Lên lịch dạy thử
+                </div>
+                <h3 className="text-base font-bold text-slate-800 mt-0.5">
+                  Đề xuất thời gian dạy thử đầu tiên
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Gia sư: <strong>{scheduleReq.proposedTutor?.fullName}</strong> • Môn {scheduleReq.subject}
+                </p>
+              </div>
+              <form onSubmit={handleProposeTrialSchedule} className="space-y-4 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1.5">
+                    Chọn nhanh từ ca rảnh hoặc tự nhập khung giờ *
+                  </label>
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {parseAvailableSlots(scheduleReq.scheduleNotes).map((slot, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setTrialSlotText(slot)}
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] cursor-pointer ${
+                          trialSlotText === slot
+                            ? 'bg-indigo-50 border-indigo-400 text-indigo-700 font-semibold'
+                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {slot}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={trialSlotText}
+                    onChange={(e) => setTrialSlotText(e.target.value)}
+                    placeholder="Ví dụ: Tối Thứ 5 (19:30 - 21:00)"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Ngày dạy thử dự kiến *</label>
+                  <DateInput
+                    required
+                    min={new Date().toISOString().split('T')[0]}
+                    value={trialDate}
+                    onChange={(iso) => setTrialDate(iso)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 text-xs"
+                  />
+                </div>
+                <div className="flex gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setScheduleReq(null)}
+                    className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingSchedule}
+                    className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl cursor-pointer"
+                  >
+                    {submittingSchedule ? 'Đang gửi...' : 'Gửi lịch dạy thử'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
-          const targetCls = req.classes?.[0];
-          const isTeaching = targetCls?.status === 'TEACHING';
-
-          // Xác định bước hiện tại trong quy trình 5 bước (1-indexed)
-          const currentStep = isTeaching ? 5 : isMatched ? 4 : isProposed ? 3 : appCount > 0 ? 2 : 1;
+        {/* MODAL 4: ĐÁNH GIÁ DẠY THỬ & CHỐT LỊCH CHÍNH THỨC */}
+        {evalReq && (() => {
+          const origSessions = evalReq.sessionsPerWeek || 2;
+          const baseDeposit = Number(evalReq.depositAmount || origSessions * 250000);
+          const reducedSessions = Math.max(0, origSessions - evalFinalSessions);
+          const expectedRefund = reducedSessions > 0 ? (baseDeposit * reducedSessions) / origSessions : 0;
 
           return (
-            <div className="fixed inset-0 z-50 bg-[#233446]/50 flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm font-sans animate-fadeIn">
-              <div className="bg-white rounded-2xl max-w-2xl w-full text-left shadow-2xl relative max-h-[92vh] flex flex-col overflow-hidden border border-gray-100">
-                {/* Modal Header */}
-                <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-gray-50 via-white to-gray-50 shrink-0">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-[#e7e7ff] text-[#696cff] flex items-center justify-center shadow-xs">
-                      <ListChecks size={20} />
-                    </div>
-                    <div>
-                      <h3 className="text-base font-extrabold text-[#566a7f]">
-                        Tiến Độ Tuyển Chọn & Ghép Lớp
-                      </h3>
-                      <p className="text-xs text-[#a1acb8]">
-                        Mã yêu cầu: <span className="font-mono font-bold text-[#697a8d]">#{req.id.slice(0, 8).toUpperCase()}</span> • Môn {req.subject} ({req.grade})
-                      </p>
-                    </div>
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-100">
+                <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-800">Đánh giá Dạy thử & Chốt lớp chính thức</h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Môn {evalReq.subject} • Bé {evalReq.student?.fullName} • GS {evalReq.proposedTutor?.fullName}
+                    </p>
                   </div>
                   <button
-                    onClick={() => setViewingProgressRequest(null)}
-                    className="text-[#a1acb8] hover:text-[#566a7f] hover:bg-gray-100 p-1.5 rounded-xl transition-colors cursor-pointer"
+                    onClick={() => setEvalReq(null)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
                   >
-                    <X size={20} />
+                    <X size={18} />
                   </button>
                 </div>
 
-                {/* Modal Body */}
-                <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 custom-scrollbar">
-                  {/* Tóm tắt thông tin lớp */}
-                  <div className="p-3.5 bg-[#f8f9ff] border border-[#696cff]/20 rounded-xl grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    <div>
-                      <span className="text-[#a1acb8] block text-[10px] uppercase font-bold">Học sinh</span>
-                      <strong className="text-[#566a7f]">{req.student?.fullName}</strong>
+                <form onSubmit={handleTrialEvalSubmit} className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
+                  {evalReq.tutorTrialNotes && (
+                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                      <div className="font-semibold text-slate-700 flex items-center gap-1.5">
+                        <MessageSquare size={14} className="text-indigo-600" />
+                        <span>Nhận xét của gia sư sau buổi thử:</span>
+                      </div>
+                      <p className="text-slate-600 italic">"{evalReq.tutorTrialNotes}"</p>
                     </div>
-                    <div>
-                      <span className="text-[#a1acb8] block text-[10px] uppercase font-bold">Học phí</span>
-                      <strong className="text-[#696cff]">{formatVND(Number(req.budgetPerSession))}/buổi</strong>
-                    </div>
-                    <div>
-                      <span className="text-[#a1acb8] block text-[10px] uppercase font-bold">Thời lượng</span>
-                      <strong className="text-[#566a7f]">{req.sessionsPerWeek} buổi / tuần</strong>
-                    </div>
-                    <div>
-                      <span className="text-[#a1acb8] block text-[10px] uppercase font-bold">Hình thức</span>
-                      <strong className="text-[#566a7f]">{req.learningMode === 'ONLINE' ? 'Online' : 'Tại nhà'}</strong>
-                    </div>
+                  )}
+
+                  {/* Lựa chọn ĐẠT / KHÔNG ĐẠT */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setEvalPassed(true)}
+                      className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        evalPassed
+                          ? 'bg-emerald-50 border-emerald-400 text-emerald-900 ring-1 ring-emerald-200'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="font-bold flex items-center gap-1.5">
+                        <CheckCircle2 size={16} className="text-emerald-600" /> ĐẠT — Chốt học chính thức
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Hài lòng với gia sư, chốt số buổi/tuần và thời khóa biểu cố định.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setEvalPassed(false)}
+                      className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        !evalPassed
+                          ? 'bg-rose-50 border-rose-400 text-rose-900 ring-1 ring-rose-200'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="font-bold flex items-center gap-1.5">
+                        <Ban size={16} className="text-rose-600" /> KHÔNG ĐẠT — Đổi gia sư
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Chưa phù hợp. Gửi phản hồi để trung tâm phân xử cọc và ghép gia sư mới.
+                      </p>
+                    </button>
                   </div>
 
-                  {/* Tiến trình 5 bước Stepper */}
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-[#566a7f] flex items-center gap-2">
-                        <Clock size={15} className="text-[#696cff]" /> Hành trình tuyển chọn (5 Giai đoạn)
-                      </h4>
-                      <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#e7e7ff] text-[#696cff]">
-                        Giai đoạn {currentStep}/5
-                      </span>
-                    </div>
-
-                    <div className="space-y-3 relative pl-6 before:content-[''] before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-gray-200">
-                      {/* Bước 1 */}
-                      <div className="relative">
-                        <div className={`absolute -left-6 top-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                          currentStep >= 1 ? 'bg-[#71dd37] text-white shadow-xs' : 'bg-gray-200 text-gray-500'
-                        }`}>
-                          ✓
-                        </div>
-                        <div className="bg-white p-3 rounded-xl border border-gray-100 shadow-xs">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-[#566a7f]">1. Tiếp nhận yêu cầu tìm gia sư</span>
-                            <span className="text-[11px] text-[#71dd37] font-bold">Đã hoàn thành</span>
-                          </div>
-                          <p className="text-[11px] text-[#a1acb8] mt-0.5">
-                            Hệ thống đã tiếp nhận yêu cầu đăng tuyển vào ngày {new Date(req.createdAt).toLocaleDateString('vi-VN')}.
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Bước 2 */}
-                      <div className="relative">
-                        <div className={`absolute -left-6 top-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                          currentStep > 2 ? 'bg-[#71dd37] text-white' : currentStep === 2 ? 'bg-[#696cff] text-white ring-4 ring-[#696cff]/20 animate-pulse' : 'bg-gray-200 text-gray-500'
-                        }`}>
-                          {currentStep > 2 ? '✓' : '2'}
-                        </div>
-                        <div className="bg-white p-3 rounded-xl border border-gray-100 shadow-xs">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-[#566a7f]">2. Tuyển chọn & Thẩm định chuyên môn</span>
-                            <span className={`text-[11px] font-bold ${currentStep > 2 ? 'text-[#71dd37]' : 'text-[#696cff]'}`}>
-                              {currentStep > 2 ? 'Đã tuyển chọn' : 'Đang xử lý'}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-[#697a8d] mt-0.5">
-                            {appCount > 0
-                              ? `Đã có ${appCount} gia sư nộp hồ sơ. Ban Chuyên Môn thẩm định bằng cấp, lịch dạy và năng lực sư phạm.`
-                              : 'Đang mở đăng tuyển công khai cho mạng lưới 10,000+ gia sư đạt chuẩn.'}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Bước 3 */}
-                      <div className="relative">
-                        <div className={`absolute -left-6 top-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                          currentStep > 3 ? 'bg-[#71dd37] text-white' : currentStep === 3 ? 'bg-[#ffab00] text-white ring-4 ring-[#ffab00]/20 animate-pulse' : 'bg-gray-200 text-gray-500'
-                        }`}>
-                          {currentStep > 3 ? '✓' : '3'}
-                        </div>
-                        <div className="bg-white p-3 rounded-xl border border-gray-100 shadow-xs">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-[#566a7f]">3. Đề xuất hồ sơ & Phụ huynh xét duyệt</span>
-                            <span className={`text-[11px] font-bold ${
-                              currentStep > 3 ? 'text-[#71dd37]' : currentStep === 3 ? 'text-[#ffab00]' : 'text-[#a1acb8]'
-                            }`}>
-                              {currentStep > 3 ? 'Phụ huynh đã duyệt' : currentStep === 3 ? 'Chờ bạn phê duyệt' : 'Chờ đề xuất'}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-[#697a8d] mt-0.5">
-                            {proposedApp
-                              ? `Chuyên viên đã chọn gia sư ${proposedApp.tutor?.fullName} gửi bạn xét duyệt hồ sơ.`
-                              : matchedApp
-                              ? `Bạn đã xét duyệt đồng ý gia sư ${matchedApp.tutor?.fullName}.`
-                              : 'Chuyên viên CRM sẽ chọn ra ứng viên có độ phù hợp cao nhất gửi đến bạn.'}
-                          </p>
-                          {proposedApp && (
+                  {evalPassed ? (
+                    <div className="p-4 bg-indigo-50/40 border border-indigo-100 rounded-2xl space-y-4">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1.5">
+                          Chốt số buổi học chính thức / tuần (ban đầu: {origSessions} buổi):
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {Array.from({ length: origSessions }, (_, idx) => idx + 1).map((n) => (
                             <button
-                              onClick={() => {
-                                setViewingProgressRequest(null);
-                                setSelectedRequest(req);
-                              }}
-                              className="mt-2 px-3 py-1 bg-[#ffab00] hover:bg-[#e69a00] text-white font-bold text-xs rounded-lg transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
+                              key={n}
+                              type="button"
+                              onClick={() => handleFinalSessionsChange(n)}
+                              className={`px-3.5 py-1.5 rounded-lg border font-semibold cursor-pointer ${
+                                evalFinalSessions === n
+                                  ? 'bg-indigo-600 border-indigo-600 text-white'
+                                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                              }`}
                             >
-                              <Eye size={13} /> Xem hồ sơ & Duyệt ngay
+                              {n} buổi/tuần
                             </button>
-                          )}
+                          ))}
                         </div>
-                      </div>
-
-                      {/* Bước 4 */}
-                      <div className="relative">
-                        <div className={`absolute -left-6 top-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                          currentStep > 4 ? 'bg-[#71dd37] text-white shadow-xs' : currentStep === 4 ? 'bg-[#ffab00] text-white ring-4 ring-[#ffab00]/20 animate-pulse' : 'bg-gray-200 text-gray-500'
-                        }`}>
-                          {currentStep >= 4 ? '✓' : '4'}
-                        </div>
-                        <div className="bg-white p-3 rounded-xl border border-gray-100 shadow-xs">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-[#566a7f]">4. Buổi dạy thử & Phản hồi kết quả</span>
-                            <span className={`text-[11px] font-bold ${
-                              currentStep > 4 ? 'text-[#71dd37]' : currentStep === 4 ? 'text-[#ffab00]' : 'text-[#a1acb8]'
-                            }`}>
-                              {currentStep > 4 ? 'Dạy thử thành công' : currentStep === 4 ? 'Đang trong giai đoạn dạy thử' : 'Chưa đến lượt'}
-                            </span>
+                        {reducedSessions > 0 && (
+                          <div className="mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900">
+                            Do giảm {reducedSessions} buổi/tuần, hệ thống tự động sinh Phiếu hoàn cọc chênh lệch{' '}
+                            <strong>{formatVND(expectedRefund)}</strong> cho gia sư.
                           </div>
-                          <p className="text-[11px] text-[#697a8d] mt-0.5">
-                            {targetCls?.cancelReason ? `Lịch hẹn: ${targetCls.cancelReason}. ` : ''}
-                            {isTeaching
-                              ? 'Buổi dạy thử đã hoàn thành xuất sắc và phụ huynh đã hài lòng đánh giá nhận lớp.'
-                              : matchedApp
-                              ? 'Gia sư và học sinh tiến hành buổi học dạy thử để làm quen và kiểm tra năng lực.'
-                              : 'Sau khi phụ huynh duyệt gia sư, hệ thống sẽ chốt thời gian dạy thử và thu cọc cam kết từ gia sư.'}
-                          </p>
-                          {matchedApp && (
-                            <div className="mt-2 p-2.5 bg-[#e8fadf] rounded-lg border border-[#71dd37]/40 flex items-center justify-between text-xs">
-                              <span className="text-[#566a7f] font-semibold">
-                                Gia sư: <strong className="text-[#71dd37]">{matchedApp.tutor?.fullName}</strong>
-                              </span>
-                              <button
-                                onClick={() => {
-                                  setViewingProgressRequest(null);
-                                  setSelectedRequest(req);
-                                }}
-                                className="px-2.5 py-1 bg-white hover:bg-[#71dd37] text-[#71dd37] hover:text-white border border-[#71dd37]/50 font-bold text-[11px] rounded transition-colors cursor-pointer"
-                              >
-                                Xem hồ sơ gia sư
-                              </button>
-                            </div>
-                          )}
-                        </div>
+                        )}
                       </div>
 
-                      {/* Bước 5 */}
-                      <div className="relative">
-                        <div className={`absolute -left-6 top-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                          currentStep === 5 ? 'bg-[#71dd37] text-white ring-4 ring-[#71dd37]/20 shadow-xs' : 'bg-gray-200 text-gray-500'
-                        }`}>
-                          {currentStep === 5 ? '✓' : '5'}
-                        </div>
-                        <div className="bg-white p-3 rounded-xl border border-gray-100 shadow-xs">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-[#566a7f]">5. Ký hợp đồng & Giảng dạy chính thức</span>
-                            <span className={`text-[11px] font-bold ${
-                              currentStep === 5 ? 'text-[#71dd37]' : 'text-[#a1acb8]'
-                            }`}>
-                              {currentStep === 5 ? 'Đã kích hoạt lớp học' : 'Giai đoạn cuối'}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-[#697a8d] mt-0.5">
-                            {currentStep === 5
-                              ? `Lớp học đã chính thức bắt đầu với chu kỳ ${targetCls?.remainingSessions || 8} buổi học! Thời khóa biểu đã được kích hoạt tự động.`
-                              : 'Sau buổi dạy thử, phụ huynh đánh giá hài lòng sẽ chốt ca học cố định để chuyển sang lớp học chính thức.'}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Danh sách ứng viên đã nộp hồ sơ */}
-                  {req.classApplications && req.classApplications.length > 0 && (
-                    <div className="p-4 bg-white rounded-xl border border-gray-200 space-y-2.5 shadow-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-[#566a7f] flex items-center gap-1.5">
-                          <GraduationCap size={15} className="text-[#696cff]" />
-                          Danh sách gia sư nộp hồ sơ ({req.classApplications.length})
-                        </span>
-                      </div>
-                      <div className="divide-y divide-gray-100">
-                        {req.classApplications.map((app) => (
-                          <div key={app.id} className="py-2.5 flex items-center justify-between text-xs">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-8 h-8 rounded-full bg-[#696cff]/10 text-[#696cff] font-bold flex items-center justify-center text-xs">
-                                {app.tutor?.fullName?.charAt(0) || 'G'}
-                              </div>
-                              <div>
-                                <div className="font-bold text-[#566a7f]">{app.tutor?.fullName}</div>
-                                <div className="text-[11px] text-[#a1acb8]">{app.tutor?.qualification || 'Cử nhân'}</div>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              {app.status === 'SELECTED_FOR_TRIAL' && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#e8fadf] text-[#71dd37]">
-                                  Đã chốt dạy thử
-                                </span>
-                              )}
-                              {app.status === 'SHORTLISTED' && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#fff2d6] text-[#ffab00]">
-                                  Được đề xuất
-                                </span>
-                              )}
-                              {app.status === 'APPLIED' && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#f5f5f9] text-[#697a8d]">
-                                  Đã nộp hồ sơ
-                                </span>
-                              )}
-                            </div>
+                      <div className="space-y-2">
+                        <label className="block font-semibold text-slate-700">
+                          Thời khóa biểu chính thức hàng tuần ({evalFinalSessions} buổi):
+                        </label>
+                        {evalSchedules.map((sched, idx) => (
+                          <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-slate-200">
+                            <span className="col-span-3 font-medium text-slate-500 pl-1">Buổi {idx + 1}</span>
+                            <select
+                              value={sched.dayOfWeek}
+                              onChange={(e) => {
+                                const val = parseInt(e.target.value, 10);
+                                setEvalSchedules((prev) =>
+                                  prev.map((item, i) => (i === idx ? { ...item, dayOfWeek: val } : item)),
+                                );
+                              }}
+                              className="col-span-4 px-2 py-1.5 border border-slate-200 rounded-lg bg-slate-50 font-medium"
+                            >
+                              {WEEKDAY_OPTIONS.map((w) => (
+                                <option key={w.value} value={w.value}>
+                                  {w.label}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              type="time"
+                              value={sched.slotStart}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setEvalSchedules((prev) =>
+                                  prev.map((item, i) => (i === idx ? { ...item, slotStart: val } : item)),
+                                );
+                              }}
+                              className="col-span-2 px-1.5 py-1.5 border border-slate-200 rounded-lg"
+                            />
+                            <input
+                              type="time"
+                              value={sched.slotEnd}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setEvalSchedules((prev) =>
+                                  prev.map((item, i) => (i === idx ? { ...item, slotEnd: val } : item)),
+                                );
+                              }}
+                              className="col-span-3 px-1.5 py-1.5 border border-slate-200 rounded-lg"
+                            />
                           </div>
                         ))}
                       </div>
-                    </div>
-                  )}
 
-                  {/* Hộp hỗ trợ từ Chuyên viên Học vụ */}
-                  <div className="p-3.5 bg-gradient-to-r from-gray-50 to-gray-100/80 rounded-xl border border-gray-200 flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-full bg-white text-[#696cff] flex items-center justify-center shadow-xs">
-                        <Phone size={15} />
-                      </div>
                       <div>
-                        <div className="font-bold text-[#566a7f]">Cần hỗ trợ đổi lịch hoặc tư vấn thêm?</div>
-                        <div className="text-[11px] text-[#a1acb8]">Chuyên viên học vụ phụ trách lớp sẵn sàng hỗ trợ 24/7</div>
-                      </div>
-                    </div>
-                    <span className="font-extrabold text-[#696cff] text-xs">Hotline: 1900 6868</span>
-                  </div>
-                </div>
-
-                {/* Modal Footer */}
-                <div className="px-6 py-3.5 bg-gray-50 border-t border-gray-100 flex items-center justify-between shrink-0">
-                  <button
-                    onClick={() => setViewingProgressRequest(null)}
-                    className="px-5 py-2 bg-white border border-gray-300 hover:bg-gray-100 text-[#566a7f] text-xs font-bold rounded-xl transition-colors cursor-pointer"
-                  >
-                    Đóng lại
-                  </button>
-                  {matchedApp && (
-                    <button
-                      onClick={() => {
-                        setViewingProgressRequest(null);
-                        setSelectedRequest(req);
-                      }}
-                      className="px-4 py-2 bg-[#696cff] hover:bg-[#5f61e6] text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
-                    >
-                      <User size={14} /> Xem hồ sơ gia sư: {matchedApp.tutor?.fullName}
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* Modal ĐÁNH GIÁ DẠY THỬ & CHỐT LỊCH HỌC CHÍNH THỨC */}
-        {evaluatingRequest && (() => {
-          const req = evaluatingRequest;
-          const matchedApp = req.classApplications?.find((a) => a.status === 'SELECTED_FOR_TRIAL');
-          const tutor = matchedApp?.tutor;
-          const availableSlots = parseAvailableSlots(req.scheduleNotes);
-          const sessionsNeeded = req.sessionsPerWeek || 2;
-
-          const targetCls = req.classes?.[0];
-          const trialSession = targetCls?.sessions?.[0];
-          const isTrialAttended = trialSession?.status === 'ATTENDED' || trialSession?.status === 'COMPLETED';
-          const trialDatePassed = trialSession?.scheduledTime && new Date(trialSession.scheduledTime).getTime() < Date.now();
-
-          return (
-            <div className="fixed inset-0 z-50 bg-[#233446]/50 flex items-center justify-center p-3 sm:p-4 backdrop-blur-sm font-sans animate-fadeIn">
-              <div className="bg-white rounded-2xl max-w-xl w-full text-left shadow-2xl relative max-h-[92vh] flex flex-col overflow-hidden border border-gray-100">
-                {/* Header */}
-                <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-gray-50 via-white to-gray-50 shrink-0">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-[#fff2d6] text-[#ffab00] flex items-center justify-center shadow-xs">
-                      <Star size={20} fill="#ffab00" />
-                    </div>
-                    <div>
-                      <h3 className="text-base font-extrabold text-[#566a7f]">
-                        Đánh Giá Dạy Thử & Chốt Lớp
-                      </h3>
-                      <p className="text-xs text-[#a1acb8]">
-                        Môn {req.subject} ({req.grade}) • Học sinh: <strong className="text-[#566a7f]">{req.student?.fullName}</strong>
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => setEvaluatingRequest(null)}
-                    className="text-[#a1acb8] hover:text-[#566a7f] hover:bg-gray-100 p-1.5 rounded-xl transition-colors cursor-pointer"
-                  >
-                    <X size={20} />
-                  </button>
-                </div>
-
-                {/* Form Body */}
-                <form onSubmit={handleTrialEvalSubmit} className="flex-1 overflow-y-auto px-6 py-5 space-y-5 custom-scrollbar">
-                  {/* Tutor Info Pill */}
-                  <div className="p-3 bg-[#f8f9ff] border border-[#696cff]/20 rounded-xl flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#696cff] to-[#5f61e6] text-white font-bold flex items-center justify-center text-sm shadow-xs">
-                        {tutor?.fullName?.charAt(0) || 'G'}
-                      </div>
-                      <div>
-                        <div className="text-xs text-[#a1acb8] font-semibold">Gia sư phụ trách dạy thử:</div>
-                        <div className="text-sm font-bold text-[#566a7f]">{tutor?.fullName}</div>
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold text-[#696cff] bg-[#e7e7ff] px-2.5 py-1 rounded-lg">
-                      {tutor?.qualification || 'Cử nhân'}
-                    </span>
-                  </div>
-
-                  {/* Thông báo trạng thái buổi dạy thử */}
-                  {!trialDatePassed && !isTrialAttended ? (
-                    <div className="p-3 bg-[#fff8e1] border border-[#ffab00]/30 rounded-xl text-xs text-[#8a5d00] flex items-center gap-2">
-                      <Clock size={16} className="text-[#ffab00] shrink-0" />
-                      <span>
-                        <strong>Lưu ý:</strong> Buổi dạy thử được hẹn vào <strong>{targetCls?.cancelReason || 'ngày tới'}</strong>. Thông thường bạn nên đợi sau khi buổi dạy thử kết thúc để đánh giá chuẩn xác nhất.
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="p-3 bg-[#e8fadf] border border-[#71dd37]/30 rounded-xl text-xs text-[#437324] flex items-center gap-2">
-                      <CheckCircle2 size={16} className="text-[#71dd37] shrink-0" />
-                      <span>
-                        <strong>Buổi dạy thử đã hoàn tất!</strong> Mời bạn đánh giá chất lượng buổi dạy và đưa ra quyết định bên dưới.
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Quyết định 4 lựa chọn */}
-                  <div className="space-y-2.5">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[#566a7f]">
-                      Quyết định sau buổi học thử:
-                    </label>
-
-                    {/* Option 1: ACCEPT */}
-                    <label
-                      className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
-                        evalDecision === 'ACCEPT'
-                          ? 'bg-[#e8fadf] border-[#71dd37] text-[#71dd37] shadow-xs'
-                          : 'bg-white border-gray-200 text-[#566a7f] hover:bg-gray-50'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="evalDecision"
-                        value="ACCEPT"
-                        checked={evalDecision === 'ACCEPT'}
-                        onChange={() => setEvalDecision('ACCEPT')}
-                        className="mt-1"
-                      />
-                      <div className="flex-1">
-                        <div className="text-xs font-extrabold flex items-center gap-1.5">
-                          <CheckCircle2 size={16} /> Hài lòng — Chốt gia sư này & Vào học chính thức
-                        </div>
-                        <p className="text-[11px] text-[#697a8d] mt-1 leading-relaxed">
-                          Gia sư dạy tốt, học sinh hòa hợp. Kích hoạt lớp học dài hạn, tự động tạo lịch học cố định hàng tuần và bảo chứng quyền lợi bởi trung tâm.
-                        </p>
-                      </div>
-                    </label>
-
-                    {/* Option 2: REJECT_TUTOR */}
-                    <label
-                      className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
-                        evalDecision === 'REJECT_TUTOR'
-                          ? 'bg-[#ffe0db] border-[#ff3e1d] text-[#ff3e1d] shadow-xs'
-                          : 'bg-white border-gray-200 text-[#566a7f] hover:bg-gray-50'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="evalDecision"
-                        value="REJECT_TUTOR"
-                        checked={evalDecision === 'REJECT_TUTOR'}
-                        onChange={() => setEvalDecision('REJECT_TUTOR')}
-                        className="mt-1"
-                      />
-                      <div className="flex-1">
-                        <div className="text-xs font-extrabold flex items-center gap-1.5">
-                          <AlertTriangle size={16} /> Đổi gia sư khác (Gia sư chưa phù hợp)
-                        </div>
-                        <p className="text-[11px] text-[#697a8d] mt-1 leading-relaxed">
-                          Gia sư dạy không đạt yêu cầu, đến muộn hoặc phát âm chưa chuẩn. Trung tâm kích hoạt bảo hành 30 ngày đổi gia sư mới hoàn toàn miễn phí.
-                        </p>
-                      </div>
-                    </label>
-
-                    {/* Option 3: REJECT_PARENT */}
-                    <label
-                      className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
-                        evalDecision === 'REJECT_PARENT'
-                          ? 'bg-[#fff8e1] border-[#ffab00] text-[#ffab00] shadow-xs'
-                          : 'bg-white border-gray-200 text-[#566a7f] hover:bg-gray-50'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="evalDecision"
-                        value="REJECT_PARENT"
-                        checked={evalDecision === 'REJECT_PARENT'}
-                        onChange={() => setEvalDecision('REJECT_PARENT')}
-                        className="mt-1"
-                      />
-                      <div className="flex-1">
-                        <div className="text-xs font-extrabold flex items-center gap-1.5">
-                          <Ban size={16} /> Hủy lớp (Gia đình thay đổi kế hoạch)
-                        </div>
-                        <p className="text-[11px] text-[#697a8d] mt-1 leading-relaxed">
-                          Gia đình bận việc đột xuất, con học thêm ở trường hoặc tạm dừng thuê gia sư. Đóng lớp học này.
-                        </p>
-                      </div>
-                    </label>
-
-                    {/* Option 4: SCALE_DOWN */}
-                    <label
-                      className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
-                        evalDecision === 'SCALE_DOWN'
-                          ? 'bg-[#f0f1ff] border-[#696cff] text-[#696cff] shadow-xs'
-                          : 'bg-white border-gray-200 text-[#566a7f] hover:bg-gray-50'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="evalDecision"
-                        value="SCALE_DOWN"
-                        checked={evalDecision === 'SCALE_DOWN'}
-                        onChange={() => setEvalDecision('SCALE_DOWN')}
-                        className="mt-1"
-                      />
-                      <div className="flex-1">
-                        <div className="text-xs font-extrabold flex items-center gap-1.5">
-                          <TrendingDown size={16} /> Giảm số buổi học / Điều chỉnh quy mô
-                        </div>
-                        <p className="text-[11px] text-[#697a8d] mt-1 leading-relaxed">
-                          Hài lòng với gia sư nhưng muốn giảm bớt số buổi học trên tuần để con không bị quá tải.
-                        </p>
-                      </div>
-                    </label>
-                  </div>
-
-                  {/* KHỐI CHỐT LỊCH CỐ ĐỊNH KHI CHỌN ACCEPT */}
-                  {evalDecision === 'ACCEPT' && (
-                    <div className="p-4 bg-[#f8f9ff] border border-[#696cff]/30 rounded-2xl space-y-4">
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="text-xs font-bold text-[#566a7f] flex items-center gap-1.5">
-                            <Calendar size={15} className="text-[#696cff]" />
-                            1. Chốt các ca học cố định hàng tuần:
-                          </label>
-                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                            evalSelectedSlots.length === sessionsNeeded
-                              ? 'bg-[#e8fadf] text-[#71dd37]'
-                              : 'bg-[#fff2d6] text-[#ffab00]'
-                          }`}>
-                            Đã chọn: {evalSelectedSlots.length} / {sessionsNeeded} buổi
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#a1acb8] mb-2.5">
-                          Vui lòng chọn đúng {sessionsNeeded} ca học cố định từ danh sách ca rảnh đã đăng ký:
-                        </p>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {availableSlots.map((slot, idx) => {
-                            const isChecked = evalSelectedSlots.includes(slot);
-                            return (
-                              <button
-                                key={idx}
-                                type="button"
-                                onClick={() => {
-                                  if (isChecked) {
-                                    setEvalSelectedSlots(evalSelectedSlots.filter((s) => s !== slot));
-                                  } else {
-                                    setEvalSelectedSlots([...evalSelectedSlots, slot]);
-                                  }
-                                }}
-                                className={`p-3 rounded-xl border text-xs text-left transition-all cursor-pointer flex items-center justify-between ${
-                                  isChecked
-                                    ? 'bg-[#696cff] text-white border-[#696cff] font-bold shadow-xs'
-                                    : 'bg-white text-[#566a7f] border-gray-200 hover:bg-gray-50'
-                                }`}
-                              >
-                                <span>{slot}</span>
-                                {isChecked && <Check size={14} className="text-white shrink-0" />}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Ngày bắt đầu buổi học đầu tiên */}
-                      <div>
-                        <label className="block text-xs font-bold text-[#566a7f] mb-1.5">
-                          2. Ngày bắt đầu buổi học chính thức đầu tiên:
-                        </label>
-                        <input
-                          type="date"
+                        <label className="block font-semibold text-slate-700 mb-1">Ngày bắt đầu học chính thức *</label>
+                        <DateInput
                           required
-                          min={new Date().toISOString().split('T')[0]}
                           value={evalStartDate}
-                          onChange={(e) => setEvalStartDate(e.target.value)}
-                          className="w-full p-2.5 bg-white border border-gray-200 rounded-xl text-xs text-[#566a7f] font-semibold focus:outline-none focus:border-[#696cff]"
-                        />
-                      </div>
-
-                      {/* Dặn dò gia sư */}
-                      <div>
-                        <label className="block text-xs font-bold text-[#566a7f] mb-1.5">
-                          3. Dặn dò hoặc yêu cầu thêm cho gia sư (Tùy chọn):
-                        </label>
-                        <textarea
-                          rows={2}
-                          placeholder="Ví dụ: Nhờ cô kèm sát phần bài tập về nhà và dặn cháu chuẩn bị bài trước khi lên lớp..."
-                          value={evalNotes}
-                          onChange={(e) => setEvalNotes(e.target.value)}
-                          className="w-full p-2.5 bg-white border border-gray-200 rounded-xl text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
+                          onChange={(iso) => setEvalStartDate(iso)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 text-xs"
                         />
                       </div>
                     </div>
-                  )}
+                  ) : null}
 
-                  {/* Ô NHẬP LÝ DO NẾU TỪ CHỐI / HỦY / GIẢM QUY MÔ */}
-                  {evalDecision !== 'ACCEPT' && (
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-bold text-[#566a7f]">
-                        Lý do cụ thể cho quyết định này (Bắt buộc):
-                      </label>
-                      <textarea
-                        rows={3}
-                        required
-                        placeholder={
-                          evalDecision === 'REJECT_TUTOR'
-                            ? 'Vui lòng mô tả chi tiết: Gia sư đến trễ bao nhiêu phút, phương pháp giảng dạy chưa hợp lý ở điểm nào...'
-                            : evalDecision === 'REJECT_PARENT'
-                            ? 'Lý do gia đình thay đổi kế hoạch không tiếp tục theo học...'
-                            : 'Số buổi mới mong muốn và lý do điều chỉnh...'
-                        }
-                        value={evalReason}
-                        onChange={(e) => setEvalReason(e.target.value)}
-                        className="w-full p-3 border border-gray-200 rounded-xl text-xs text-[#566a7f] focus:outline-none focus:border-[#696cff]"
-                      />
-                    </div>
-                  )}
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      {evalPassed ? 'Nhận xét thêm (tùy chọn)' : 'Lý do không đạt / phản ánh chi tiết (bắt buộc) *'}
+                    </label>
+                    <textarea
+                      rows={3}
+                      required={!evalPassed}
+                      value={evalComment}
+                      onChange={(e) => setEvalComment(e.target.value)}
+                      placeholder={
+                        evalPassed
+                          ? 'Ví dụ: Cô giảng dễ hiểu, con hợp tác tốt...'
+                          : 'Ví dụ: Gia sư đi muộn không báo trước, hoặc phương pháp dạy chưa hợp với con...'
+                      }
+                      className="w-full p-3 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 resize-none"
+                    />
+                  </div>
 
-                  {/* Footer Actions */}
-                  <div className="flex gap-3 pt-3 border-t border-gray-100">
+                  <div className="flex gap-2.5 pt-2 border-t border-slate-100">
                     <button
                       type="button"
-                      onClick={() => setEvaluatingRequest(null)}
-                      className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-[#566a7f] font-bold text-xs rounded-xl cursor-pointer transition-all"
+                      onClick={() => setEvalReq(null)}
+                      className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl cursor-pointer"
                     >
                       Đóng
                     </button>
                     <button
                       type="submit"
                       disabled={submittingEval}
-                      className={`flex-1 py-2.5 text-white font-bold text-xs rounded-xl cursor-pointer transition-all shadow-md flex items-center justify-center gap-1.5 ${
-                        evalDecision === 'ACCEPT'
-                          ? 'bg-gradient-to-r from-[#696cff] to-[#5f61e6] hover:opacity-95 shadow-[#696cff]/30'
-                          : evalDecision === 'REJECT_TUTOR'
-                          ? 'bg-[#ff3e1d] hover:bg-[#e03515] shadow-[#ff3e1d]/30'
-                          : 'bg-[#ffab00] hover:bg-[#e69a00] shadow-[#ffab00]/30'
+                      className={`flex-1 py-2.5 text-white font-semibold rounded-xl cursor-pointer ${
+                        evalPassed ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-rose-600 hover:bg-rose-700'
                       }`}
                     >
-                      {submittingEval ? (
-                        <Loader size={15} className="animate-spin" />
-                      ) : evalDecision === 'ACCEPT' ? (
-                        <>
-                          <Check size={16} /> Xác nhận & Chốt dạy chính thức
-                        </>
-                      ) : (
-                        'Gửi đánh giá'
-                      )}
+                      {submittingEval
+                        ? 'Đang xử lý...'
+                        : evalPassed
+                        ? 'Xác nhận & Mở lớp chính thức'
+                        : 'Gửi đánh giá Không đạt'}
                     </button>
                   </div>
                 </form>
@@ -2117,6 +1839,143 @@ export default function MyRequests() {
             </div>
           );
         })()}
+
+        {/* MODAL 5: CHỈNH SỬA YÊU CẦU */}
+        {editingReq && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto relative">
+              <button
+                onClick={() => setEditingReq(null)}
+                className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+              <div>
+                <h3 className="text-base font-bold text-slate-800">Chỉnh sửa yêu cầu tìm Gia sư</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Học sinh: {editingReq.student?.fullName}</p>
+              </div>
+              <form onSubmit={handleSaveEdit} className="space-y-3.5 text-xs">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Môn học *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editForm.subject}
+                      onChange={(e) => setEditForm({ ...editForm, subject: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Cấp lớp *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editForm.grade}
+                      onChange={(e) => setEditForm({ ...editForm, grade: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Học phí / buổi</label>
+                    <input
+                      type="number"
+                      required
+                      min={50000}
+                      step={10000}
+                      value={editForm.budgetPerSession}
+                      onChange={(e) => setEditForm({ ...editForm, budgetPerSession: parseInt(e.target.value, 10) || 0 })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Số buổi / tuần</label>
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      max={7}
+                      value={editForm.sessionsPerWeek}
+                      onChange={(e) => setEditForm({ ...editForm, sessionsPerWeek: parseInt(e.target.value, 10) || 1 })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Lịch rảnh</label>
+                  <input
+                    type="text"
+                    value={editForm.scheduleNotes}
+                    onChange={(e) => setEditForm({ ...editForm, scheduleNotes: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Hình thức học</label>
+                  <select
+                    value={editForm.learningMode}
+                    onChange={(e) => setEditForm({ ...editForm, learningMode: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                  >
+                    <option value="OFFLINE">Học tại nhà (Offline)</option>
+                    <option value="ONLINE">Học Online qua Zoom/Meet</option>
+                  </select>
+                </div>
+                {editForm.learningMode === 'OFFLINE' && (
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Địa chỉ học</label>
+                    <input
+                      type="text"
+                      value={editForm.address}
+                      onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Yêu cầu riêng</label>
+                  <textarea
+                    rows={2}
+                    value={editForm.requirements}
+                    onChange={(e) => setEditForm({ ...editForm, requirements: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl resize-none"
+                  />
+                </div>
+                <div className="flex gap-2.5 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setEditingReq(null)}
+                    className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingEdit}
+                    className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl cursor-pointer"
+                  >
+                    {submittingEdit ? 'Đang lưu...' : 'Lưu thay đổi'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        <ConfirmModal
+          isOpen={Boolean(cancelConfirmReq)}
+          title="Hủy yêu cầu tìm gia sư"
+          message={`Bạn có chắc chắn muốn hủy yêu cầu tìm gia sư môn ${cancelConfirmReq?.subject || ''} cho bé ${cancelConfirmReq?.student?.fullName || ''}?`}
+          confirmText="Xác nhận hủy"
+          cancelText="Giữ lại"
+          isDestructive
+          onConfirm={() => {
+            if (cancelConfirmReq) executeCancelRequest(cancelConfirmReq);
+          }}
+          onCancel={() => setCancelConfirmReq(null)}
+        />
       </div>
     </PageTemplate>
   );

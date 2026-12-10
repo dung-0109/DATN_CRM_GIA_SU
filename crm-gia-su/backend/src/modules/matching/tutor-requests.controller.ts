@@ -89,7 +89,14 @@ export class TutorRequestsController {
   async evaluateTrial(
     @CurrentUser('profileId') parentId: string,
     @Param('id') id: string,
-    @Body() body: { passed: boolean; comment?: string; finalSessionsPerWeek?: number },
+    @Body()
+    body: {
+      passed: boolean;
+      comment?: string;
+      finalSessionsPerWeek?: number;
+      schedules?: Array<{ dayOfWeek: number; slotStart: string; slotEnd: string }>;
+      startDate?: string;
+    },
   ) {
     return this.matchingService.evaluateTrialClient(parentId, id, body);
   }

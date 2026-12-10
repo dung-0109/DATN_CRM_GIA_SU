@@ -208,25 +208,119 @@ export class CrmService {
       identityNumber?: string;
       occupation?: string;
       qualification?: string;
+      tutorType?: 'TEACHER' | 'STUDENT';
+      publicProfile?: any;
       certificatesJson?: any;
     },
   ) {
-    const updateData: any = {};
-    if (data.fullName !== undefined) updateData.fullName = data.fullName;
-    if (data.gender !== undefined) updateData.gender = data.gender;
-    if (data.dateOfBirth !== undefined) updateData.dateOfBirth = new Date(data.dateOfBirth);
-    if (data.identityNumber !== undefined) {
-      updateData.identityNumber = data.identityNumber;
-      updateData.identityNumberHash = crypto.createHash('sha256').update(data.identityNumber).digest('hex');
+    const current = await this.prisma.tutor.findUnique({ where: { id: tutorId } });
+    if (!current) {
+      throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
     }
-    if (data.occupation !== undefined) updateData.occupation = data.occupation;
-    if (data.qualification !== undefined) updateData.qualification = data.qualification;
-    if (data.certificatesJson !== undefined) updateData.certificatesJson = data.certificatesJson;
 
-    return this.prisma.tutor.update({
+    const updateData: any = {};
+    if (data.fullName !== undefined) {
+      const trimmedName = data.fullName.trim();
+      if (trimmedName.length < 2) {
+        throw new BadRequestException('Họ và tên phải có ít nhất 2 ký tự');
+      }
+      updateData.fullName = trimmedName;
+    }
+    if (data.gender !== undefined) updateData.gender = data.gender;
+    if (data.dateOfBirth !== undefined) {
+      const dob = new Date(data.dateOfBirth);
+      if (isNaN(dob.getTime())) {
+        throw new BadRequestException('Ngày sinh không hợp lệ');
+      }
+      const today = new Date();
+      let age = today.getFullYear() - dob.getFullYear();
+      const m = today.getMonth() - dob.getMonth();
+      if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
+        age--;
+      }
+      if (age < 18 || age > 80) {
+        throw new BadRequestException('Gia sư phải từ đủ 18 tuổi trở lên');
+      }
+      updateData.dateOfBirth = dob;
+    }
+    if (data.identityNumber !== undefined) {
+      const cleanedId = data.identityNumber.replace(/\s+/g, '').trim();
+      if (cleanedId && cleanedId !== 'Chưa cập nhật') {
+        if (!/^(\d{9}|\d{12})$/.test(cleanedId)) {
+          throw new BadRequestException('Số CCCD/CMND phải gồm đúng 9 hoặc 12 chữ số');
+        }
+        const hash = crypto.createHash('sha256').update(cleanedId).digest('hex');
+        const duplicate = await this.prisma.tutor.findFirst({
+          where: {
+            identityNumberHash: hash,
+            id: { not: tutorId },
+            deletedAt: null,
+          },
+        });
+        if (duplicate) {
+          throw new BadRequestException('Số CCCD/CMND này đã được sử dụng cho một hồ sơ gia sư khác');
+        }
+        updateData.identityNumber = cleanedId;
+        updateData.identityNumberHash = hash;
+      }
+    }
+    if (data.occupation !== undefined) updateData.occupation = data.occupation.trim();
+    if (data.qualification !== undefined) updateData.qualification = data.qualification.trim();
+    if (data.tutorType !== undefined) {
+      if (data.tutorType !== 'TEACHER' && data.tutorType !== 'STUDENT') {
+        throw new BadRequestException('Phân loại gia sư không hợp lệ (STUDENT hoặc TEACHER)');
+      }
+      updateData.tutorType = data.tutorType;
+    }
+    if (data.publicProfile !== undefined && data.publicProfile && typeof data.publicProfile === 'object') {
+      const existingPub = (current.publicProfile as any) || {};
+      updateData.publicProfile = {
+        ...existingPub,
+        ...data.publicProfile,
+      };
+    }
+    if (data.certificatesJson !== undefined) {
+      const existingCerts = (current.certificatesJson as any) || {};
+      updateData.certificatesJson = {
+        ...existingCerts,
+        ...data.certificatesJson,
+      };
+    }
+
+    // Kiểm tra nhóm thông tin nhạy cảm / định danh (Họ tên, Số CCCD, Phân loại, Bằng cấp/Học vị, Ảnh KYC)
+    const fullNameChanged =
+      updateData.fullName !== undefined && updateData.fullName !== (current.fullName || '').trim();
+    const identityChanged =
+      updateData.identityNumber !== undefined && updateData.identityNumber !== (current.identityNumber || '').trim();
+    const qualificationChanged =
+      updateData.qualification !== undefined && updateData.qualification !== (current.qualification || '').trim();
+    const tutorTypeChanged =
+      updateData.tutorType !== undefined && updateData.tutorType !== current.tutorType;
+    const kycDocsChanged =
+      updateData.certificatesJson !== undefined &&
+      JSON.stringify(updateData.certificatesJson) !== JSON.stringify(current.certificatesJson);
+
+    const sensitiveChanged =
+      fullNameChanged || identityChanged || qualificationChanged || tutorTypeChanged || kycDocsChanged;
+    const requiresReApproval = current.approvalStatus === 'APPROVED' && sensitiveChanged;
+
+    if (requiresReApproval) {
+      updateData.approvalStatus = 'PENDING_REVIEW';
+      updateData.approvalNotes = 'Gia sư vừa cập nhật thông tin định danh/bằng cấp/KYC (Cần Admin thẩm định lại)';
+    }
+
+    const updated = await this.prisma.tutor.update({
       where: { id: tutorId },
       data: updateData,
     });
+
+    return {
+      ...updated,
+      requiresReApproval,
+      message: requiresReApproval
+        ? 'Đã lưu hồ sơ. Do bạn thay đổi thông tin định danh/bằng cấp/KYC, hồ sơ đã chuyển sang Chờ Admin duyệt lại!'
+        : 'Đã cập nhật thông tin hồ sơ thành công!',
+    };
   }
 
   async addTutorSubject(tutorId: string, subject: string, grade: string) {
@@ -257,10 +351,50 @@ export class CrmService {
   }
 
   async requestTutorApproval(tutorId: string) {
+    const tutor = await this.prisma.tutor.findUnique({
+      where: { id: tutorId },
+      include: { tutorSubjects: { where: { deletedAt: null } } },
+    });
+    if (!tutor) {
+      throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
+    }
+
+    if (!tutor.fullName || tutor.fullName.trim().length < 2 || tutor.fullName === 'Gia sư chưa đặt tên') {
+      throw new BadRequestException('Vui lòng cập nhật đầy đủ Họ và tên thật trước khi gửi thẩm định');
+    }
+    if (!/^(\d{9}|\d{12})$/.test((tutor.identityNumber || '').trim())) {
+      throw new BadRequestException('Vui lòng cập nhật số CCCD/CMND hợp lệ (9 hoặc 12 chữ số)');
+    }
+    if (
+      !tutor.qualification ||
+      tutor.qualification === 'Chưa cập nhật' ||
+      !tutor.occupation ||
+      tutor.occupation === 'Chưa cập nhật'
+    ) {
+      throw new BadRequestException('Vui lòng điền đầy đủ Học vị/Trình độ và Nghề nghiệp hiện tại');
+    }
+
+    const docs = (tutor.certificatesJson as any) || {};
+    if (!docs.idFront || !docs.idBack) {
+      throw new BadRequestException('Vui lòng tải lên đầy đủ ảnh CCCD mặt trước và mặt sau');
+    }
+    if (!docs.selfieWithId) {
+      throw new BadRequestException('Vui lòng tải lên ảnh chân dung cầm CCCD (Selfie KYC) để đối chiếu danh tính');
+    }
+    const hasDegree = Boolean(docs.degree) || (Array.isArray(docs.extraDocs) && docs.extraDocs.length > 0);
+    if (!hasDegree) {
+      throw new BadRequestException('Vui lòng tải lên tối thiểu 1 ảnh Thẻ sinh viên, Bằng tốt nghiệp hoặc Chứng chỉ');
+    }
+
+    if (!tutor.tutorSubjects || tutor.tutorSubjects.length === 0) {
+      throw new BadRequestException('Vui lòng đăng ký ít nhất 1 môn dạy và khối lớp');
+    }
+
     return this.prisma.tutor.update({
       where: { id: tutorId },
       data: {
         approvalStatus: 'PENDING_REVIEW',
+        approvalNotes: null,
       },
     });
   }
@@ -340,12 +474,116 @@ export class CrmService {
     return this.prisma.class.findMany({
       where: { parentId, deletedAt: null },
       include: {
-        student: { select: { fullName: true, grade: true } },
-        tutor: { select: { id: true, fullName: true, ratingAvg: true } },
-        tutorRequest: { select: { subject: true, grade: true, scheduleNotes: true, learningMode: true, address: true } },
+        student: { select: { id: true, fullName: true, grade: true, school: true } },
+        tutor: {
+          select: {
+            id: true,
+            fullName: true,
+            ratingAvg: true,
+            qualification: true,
+            user: { select: { phone: true } },
+          },
+        },
+        tutorRequest: {
+          select: {
+            subject: true,
+            grade: true,
+            scheduleNotes: true,
+            learningMode: true,
+            address: true,
+            sessionsPerWeek: true,
+            finalSessionsPerWeek: true,
+          },
+        },
+        classSchedules: { where: { deletedAt: null, isActive: true }, orderBy: { dayOfWeek: 'asc' } },
+        sessions: { where: { deletedAt: null }, orderBy: { scheduledTime: 'desc' } },
         _count: { select: { sessions: true } },
       },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createParentReview(
+    parentId: string,
+    body: {
+      classId: string;
+      rating?: number;
+      comment?: string;
+      isComplaint?: boolean;
+    },
+  ) {
+    if (!body?.classId) {
+      throw new BadRequestException('Thiếu mã lớp học cần đánh giá/khiếu nại');
+    }
+    const targetClass = await this.prisma.class.findFirst({
+      where: { id: body.classId, parentId, deletedAt: null },
+    });
+    if (!targetClass) {
+      throw new NotFoundException('Không tìm thấy lớp học của bạn');
+    }
+    if (!targetClass.tutorId) {
+      throw new BadRequestException('Lớp học chưa có gia sư phụ trách');
+    }
+
+    const isComplaint = Boolean(body.isComplaint);
+    if (isComplaint && (!body.comment || !body.comment.trim())) {
+      throw new BadRequestException('Vui lòng nhập nội dung khiếu nại chi tiết');
+    }
+
+    const ratingNum = isComplaint
+      ? Math.min(5, Math.max(1, Number(body.rating ?? 1)))
+      : Math.min(5, Math.max(1, Number(body.rating ?? 5)));
+
+    return this.prisma.$transaction(async (tx) => {
+      const review = await tx.review.create({
+        data: {
+          classId: targetClass.id,
+          tutorId: targetClass.tutorId!,
+          parentId,
+          rating: ratingNum,
+          comment: body.comment?.trim() || null,
+          status: 'VISIBLE',
+          isComplaint,
+          complaintStatus: isComplaint ? 'PENDING' : 'NONE',
+        },
+      });
+
+      if (!isComplaint) {
+        const agg = await tx.review.aggregate({
+          where: { tutorId: targetClass.tutorId!, isComplaint: false, status: 'VISIBLE' },
+          _avg: { rating: true },
+        });
+        if (agg._avg.rating !== null) {
+          await tx.tutor.update({
+            where: { id: targetClass.tutorId! },
+            data: { ratingAvg: Number(agg._avg.rating.toFixed(2)) },
+          });
+        }
+      }
+
+      return {
+        message: isComplaint
+          ? 'Đã gửi khiếu nại tới trung tâm. Bộ phận Quản trị sẽ xác minh và phản hồi sớm nhất!'
+          : 'Cảm ơn phụ huynh! Đánh giá chất lượng gia sư đã được ghi nhận.',
+        review,
+      };
+    });
+  }
+
+  async getParentReviews(parentId: string) {
+    return this.prisma.review.findMany({
+      where: { parentId },
+      include: {
+        tutor: { select: { id: true, fullName: true } },
+        class: {
+          select: {
+            id: true,
+            student: { select: { fullName: true } },
+            tutorRequest: { select: { subject: true, grade: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
     });
   }
 

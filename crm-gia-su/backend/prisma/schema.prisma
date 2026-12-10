@@ -272,6 +272,7 @@ model TutorRequest {
   parentId              String        @map("parent_id") @db.Uuid
   studentId             String        @map("student_id") @db.Uuid
   proposedTutorId       String?       @map("proposed_tutor_id") @db.Uuid
+  clientApprovedAt      DateTime?     @map("client_approved_at")
   subject               String        @db.VarChar(100)
   grade                 String        @db.VarChar(20)
   scheduleNotes         String        @map("schedule_notes") @db.Text

@@ -18,8 +18,16 @@ export class AuthService {
   ) {}
 
   async login(loginDto: LoginDto) {
+    const rawIdentifier = (loginDto.identifier || loginDto.phone || '').trim();
+    if (!rawIdentifier) {
+      throw new BadRequestException('Vui lòng nhập Email hoặc Số điện thoại');
+    }
+
+    const isEmail = rawIdentifier.includes('@');
     const user = await this.prisma.user.findUnique({
-      where: { phone: loginDto.phone },
+      where: isEmail
+        ? { email: rawIdentifier.toLowerCase() }
+        : { phone: rawIdentifier },
       include: {
         parentProfile: true,
         tutorProfile: true,
@@ -28,7 +36,7 @@ export class AuthService {
     });
 
     if (!user) {
-      throw new BadRequestException('Số điện thoại hoặc mật khẩu không chính xác');
+      throw new BadRequestException('Email/Số điện thoại hoặc mật khẩu không chính xác');
     }
 
     if (!user.isActive) {
@@ -121,8 +129,17 @@ export class AuthService {
 
     const hashedPassword = await bcrypt.hash(registerDto.password, 10);
 
+    const normalizedEmail = registerDto.email.trim().toLowerCase();
+    const existingEmail = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+    });
+    if (existingEmail) {
+      throw new BadRequestException('Email này đã được đăng ký');
+    }
+
     const user = await this.prisma.user.create({
       data: {
+        email: normalizedEmail,
         phone: registerDto.phone,
         fullName: registerDto.fullName,
         passwordHash: hashedPassword,

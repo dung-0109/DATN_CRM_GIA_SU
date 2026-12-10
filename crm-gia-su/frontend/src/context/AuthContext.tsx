@@ -79,9 +79,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const portal = resolvePortal(pathname);
   const session = sessions[portal];
 
-  const login = async (phone: string, password: string) => {
+  const login = async (identifier: string, password: string) => {
     try {
-      const response = await api.post('/api/v1/auth/login', { phone, password });
+      const response = await api.post('/api/v1/auth/login', { identifier, password });
       const { accessToken, user: userData, profiles: userProfiles } = response.data;
 
       const primaryProfile =

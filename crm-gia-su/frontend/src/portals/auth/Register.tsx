@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { 
-  Phone, Lock, User, CheckCircle, ArrowRight, Loader, Eye, EyeOff,
-  GraduationCap, Sparkles, ShieldCheck, Award, HeartHandshake, Check,
-  BookOpen, Sparkle
+import {
+  Phone, Lock, User, Mail, CheckCircle, ArrowRight, Loader, Eye, EyeOff,
+  GraduationCap, Sparkles, ShieldCheck, Award, HeartHandshake, Briefcase
 } from 'lucide-react';
 import { validatePhone, validatePassword, sanitizePhone, MAX_PASSWORD_LENGTH } from '../../utils/validation';
 import toast from 'react-hot-toast';
@@ -16,12 +15,15 @@ export default function Register() {
 
   const [role, setRole] = useState<'PARENT' | 'TUTOR'>(initialRole);
   const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
   const [phoneTouched, setPhoneTouched] = useState(false);
   const [passwordTouched, setPasswordTouched] = useState(false);
   const { register } = useAuth();
@@ -34,15 +36,24 @@ export default function Register() {
     }
   }, [location.search]);
 
+  const emailError =
+    emailTouched && email.length > 0 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+      ? 'Email không hợp lệ'
+      : null;
   const phoneError = phoneTouched && phone.length > 0 ? validatePhone(phone) : null;
   const passwordError = passwordTouched && password.length > 0 ? validatePassword(password) : null;
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setEmailTouched(true);
     setPhoneTouched(true);
     setPasswordTouched(true);
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Email không hợp lệ');
+      return;
+    }
     const pErr = validatePhone(phone);
     if (pErr) {
       setError(pErr);
@@ -53,17 +64,20 @@ export default function Register() {
       setError(passErr);
       return;
     }
+    if (password !== confirmPassword) {
+      setError('Mật khẩu xác nhận không khớp');
+      return;
+    }
 
     setLoading(true);
 
     try {
-      const res = await register({ phone, password, fullName, role });
+      const res = await register({ email: email.trim(), phone, password, fullName, role });
       setSuccess(res.message || 'Đăng ký thành công! Đang chuyển hướng sang đăng nhập...');
       toast.success('Đăng ký tài khoản ' + (role === 'PARENT' ? 'Phụ huynh' : 'Gia sư') + ' thành công!');
-      
-      // Chuyển hướng sang trang Đăng nhập chung và số điện thoại điền sẵn
+
       setTimeout(() => {
-        navigate(`/login?phone=${phone}`);
+        navigate(`/login?identifier=${encodeURIComponent(email.trim())}`);
       }, 1200);
     } catch (err: any) {
       setError(err);
@@ -74,90 +88,91 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f5f9] font-sans text-[#566a7f] flex flex-col justify-center">
-      <div className="w-full max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
-        <div className="bg-white rounded-2xl shadow-[0_4px_24px_0_rgba(67,89,113,0.12)] border border-gray-100 overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[640px]">
-          
-          {/* CỘT TRÁI: Brand Showcase & Quyền lợi theo phân hệ */}
-          <div className={`lg:col-span-5 text-white p-8 lg:p-10 flex flex-col justify-between relative overflow-hidden transition-all duration-300 ${
-            role === 'PARENT'
-              ? 'bg-gradient-to-br from-[#696cff] via-[#5f61e6] to-[#4f52d9]'
-              : 'bg-gradient-to-br from-[#03c3ec] via-[#02a9cd] to-[#028ba8]'
-          }`}>
-            <div className="absolute -top-16 -left-16 w-48 h-48 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-            <div className="absolute -bottom-16 -right-16 w-56 h-56 bg-white/15 rounded-full blur-3xl pointer-events-none" />
+    <div className="min-h-screen bg-[#f8fafc] font-sans text-slate-700 flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+      {/* Animated Background */}
+      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+        <div className="absolute inset-0 bg-dot-grid opacity-45" />
+        <div className="absolute -top-24 -left-24 w-96 h-96 bg-indigo-300/25 rounded-full blur-3xl animate-blob" />
+        <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-cyan-300/25 rounded-full blur-3xl animate-blob-delayed" />
+      </div>
+
+      <div className="w-full max-w-6xl mx-auto relative z-10">
+        <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl border border-slate-200/80 overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[540px]">
+          {/* CỘT TRÁI: Ảnh nền + Quyền lợi ngắn gọn */}
+          <div className="lg:col-span-5 text-white p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+            <img
+              src="/images/benefit-visual.jpg"
+              alt=""
+              className="absolute inset-0 w-full h-full object-cover animate-ken-burns"
+            />
+            <div
+              className={`absolute inset-0 transition-colors duration-500 ${
+                role === 'PARENT'
+                  ? 'bg-gradient-to-br from-indigo-950/90 via-indigo-900/85 to-slate-950/90'
+                  : 'bg-gradient-to-br from-slate-950/90 via-cyan-950/85 to-indigo-950/90'
+              }`}
+            />
 
             <div className="relative z-10 space-y-6">
-              <div className="inline-flex items-center gap-2.5 bg-white/15 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/20">
-                <Sparkles size={15} className="text-amber-300" />
+              <div className="inline-flex items-center gap-2 bg-white/15 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/15">
+                <Sparkles size={14} className="text-amber-300" />
                 <span className="text-xs font-semibold tracking-wide text-white uppercase">
-                  {role === 'PARENT' ? 'Đăng ký Cổng Phụ Huynh' : 'Đăng ký Cổng Gia Sư'}
+                  {role === 'PARENT' ? 'Cổng Phụ Huynh' : 'Cổng Gia Sư'}
                 </span>
               </div>
 
               <div>
-                <h1 className="text-2xl lg:text-3xl font-extrabold text-white leading-tight">
-                  {role === 'PARENT' 
-                    ? 'Tìm gia sư giỏi, theo sát từng bước tiến của con!' 
-                    : 'Gia nhập cộng đồng gia sư chất lượng cao toàn quốc!'}
-                </h1>
-                <p className="text-white/80 text-xs lg:text-sm mt-3 leading-relaxed">
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-white leading-tight">
                   {role === 'PARENT'
-                    ? 'Đăng ký miễn phí, tạo hồ sơ con và gửi yêu cầu tìm gia sư. Được duyệt gia sư đề xuất và học thử 1 buổi trước khi chốt chính thức.'
-                    : 'Cập nhật bằng cấp, thẩm định năng lực và nhận lớp giảng dạy phù hợp. Tiền cọc được hoàn 100% nếu dạy thử không đạt không do lỗi.'}
+                    ? 'Tìm Gia Sư Giỏi, Theo Sát Từng Buổi Học'
+                    : 'Nhận Lớp Uy Tín, Bảo Vệ Tiền Cọc 100%'}
+                </h1>
+                <p className="text-indigo-100/80 text-xs sm:text-sm mt-2.5 leading-relaxed">
+                  {role === 'PARENT'
+                    ? 'Đăng ký miễn phí, duyệt hồ sơ gia sư KYC và học thử 1 buổi trước khi chốt lớp.'
+                    : 'Cập nhật hồ sơ năng lực, nhận lớp phù hợp và hoàn cọc minh bạch.'}
                 </p>
               </div>
 
-              {/* Lợi ích cụ thể theo phân hệ */}
-              <div className="space-y-3.5 pt-2">
+              <div className="space-y-3 pt-2">
                 {role === 'PARENT' ? (
                   <>
-                    <div className="flex items-start gap-3 bg-white/10 backdrop-blur-sm p-3 rounded-xl border border-white/10">
-                      <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
-                        <GraduationCap size={18} className="text-amber-300" />
-                      </div>
+                    <div className="p-3.5 bg-white/10 backdrop-blur-sm rounded-2xl border border-white/15 flex items-start gap-3">
+                      <GraduationCap size={18} className="text-amber-300 shrink-0 mt-0.5" />
                       <div>
-                        <h2 className="text-xs font-bold text-white">Dạy Thử 1 Buổi</h2>
-                        <p className="text-[11px] text-white/75 mt-0.5">
-                          Đánh giá trực tiếp phương pháp dạy trước khi quyết định ký hợp đồng học chính thức.
+                        <div className="text-xs font-bold text-white">Dạy Thử 1 Buổi</div>
+                        <p className="text-[11px] text-indigo-100/80 mt-0.5">
+                          Kiểm tra năng lực thực tế trước khi học chính thức.
                         </p>
                       </div>
                     </div>
-
-                    <div className="flex items-start gap-3 bg-white/10 backdrop-blur-sm p-3 rounded-xl border border-white/10">
-                      <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
-                        <ShieldCheck size={18} className="text-emerald-300" />
-                      </div>
+                    <div className="p-3.5 bg-white/10 backdrop-blur-sm rounded-2xl border border-white/15 flex items-start gap-3">
+                      <ShieldCheck size={18} className="text-emerald-300 shrink-0 mt-0.5" />
                       <div>
-                        <h2 className="text-xs font-bold text-white">Đổi Gia Sư Miễn Phí</h2>
-                        <p className="text-[11px] text-white/75 mt-0.5">
-                          Trung tâm hỗ trợ điều phối đổi gia sư khác ngay lập tức nếu buổi dạy thử chưa đạt yêu cầu.
+                        <div className="text-xs font-bold text-white">Đổi Gia Sư Miễn Phí</div>
+                        <p className="text-[11px] text-indigo-100/80 mt-0.5">
+                          Hỗ trợ điều phối người mới ngay nếu chưa phù hợp.
                         </p>
                       </div>
                     </div>
                   </>
                 ) : (
                   <>
-                    <div className="flex items-start gap-3 bg-white/10 backdrop-blur-sm p-3 rounded-xl border border-white/10">
-                      <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
-                        <ShieldCheck size={18} className="text-emerald-300" />
-                      </div>
+                    <div className="p-3.5 bg-white/10 backdrop-blur-sm rounded-2xl border border-white/15 flex items-start gap-3">
+                      <ShieldCheck size={18} className="text-emerald-300 shrink-0 mt-0.5" />
                       <div>
-                        <h2 className="text-xs font-bold text-white">Chính Sách Hoàn Cọc 100%</h2>
-                        <p className="text-[11px] text-white/75 mt-0.5">
-                          Nếu buổi dạy thử không đạt mà không do lỗi gia sư, hệ thống sẽ tự động hoàn trả 100% tiền cọc.
+                        <div className="text-xs font-bold text-white">Hoàn Cọc 100%</div>
+                        <p className="text-[11px] text-indigo-100/80 mt-0.5">
+                          Bảo vệ cọc nếu dạy thử không đạt không do lỗi gia sư.
                         </p>
                       </div>
                     </div>
-
-                    <div className="flex items-start gap-3 bg-white/10 backdrop-blur-sm p-3 rounded-xl border border-white/10">
-                      <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
-                        <Award size={18} className="text-amber-300" />
-                      </div>
+                    <div className="p-3.5 bg-white/10 backdrop-blur-sm rounded-2xl border border-white/15 flex items-start gap-3">
+                      <Award size={18} className="text-amber-300 shrink-0 mt-0.5" />
                       <div>
-                        <h2 className="text-xs font-bold text-white">Hồ Sơ Năng Lực & Tín Nhiệm</h2>
-                        <p className="text-[11px] text-white/75 mt-0.5">
-                          Được cấp điểm uy tín Karma, xác minh bằng cấp và ưu tiên nhận các lớp học phí cao.
+                        <div className="text-xs font-bold text-white">Tích Điểm Uy Tín</div>
+                        <p className="text-[11px] text-indigo-100/80 mt-0.5">
+                          Ưu tiên ghép các lớp học phí cao khi đạt đánh giá tốt.
                         </p>
                       </div>
                     </div>
@@ -166,81 +181,79 @@ export default function Register() {
               </div>
             </div>
 
-            <div className="relative z-10 pt-6 mt-6 border-t border-white/15 text-xs text-white/75 flex items-center justify-between">
-              <span>Sneat Tutor CRM v2.0</span>
-              <Link to="/" className="text-white hover:underline font-semibold">← Về trang chủ</Link>
+            <div className="relative z-10 pt-6 mt-6 border-t border-white/15 text-xs text-indigo-200/80 flex items-center justify-between">
+              <span>Sneat Tutor CRM</span>
+              <Link to="/" className="text-white hover:underline font-semibold">
+                ← Về trang chủ
+              </Link>
             </div>
           </div>
 
-          {/* CỘT PHẢI: Form Đăng Ký Phân Hệ */}
-          <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-center">
+          {/* CỘT PHẢI: Form Đăng Ký */}
+          <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center bg-white">
             <div className="max-w-md mx-auto w-full space-y-5">
-              
               <div>
                 <div className="inline-flex items-center gap-2 mb-1.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#696cff] flex items-center justify-center text-white font-extrabold text-sm shadow-[0_2px_4px_0_rgba(105,108,255,0.4)]">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center text-white font-extrabold text-sm shadow-sm">
                     S
                   </div>
-                  <span className="text-xl font-bold text-[#566a7f] tracking-tight">Sneat Tutor CRM</span>
+                  <span className="text-lg font-extrabold text-slate-800 tracking-tight">Sneat Tutor CRM</span>
                 </div>
-                <h2 className="text-xl font-bold text-[#566a7f]">Tạo tài khoản theo Phân hệ 👋</h2>
-                <p className="text-xs text-[#a1acb8] mt-1">
-                  Chọn phân hệ bạn muốn tham gia để thiết lập quyền truy cập chính xác
+                <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Tạo Tài Khoản Mới</h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Chọn vai trò tham gia để thiết lập cổng làm việc phù hợp.
                 </p>
               </div>
 
-              {/* Tab Selector Phân Hệ */}
-              <div className="grid grid-cols-2 gap-2 bg-[#f5f5f9] p-1.5 rounded-xl border border-gray-200">
+              {/* Tab Selector */}
+              <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
                 <button
                   type="button"
                   onClick={() => { setRole('PARENT'); setError(null); }}
-                  className={`py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                  className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                     role === 'PARENT'
-                      ? 'bg-white text-[#696cff] shadow-sm border border-gray-100 ring-2 ring-[#696cff]/20'
-                      : 'text-[#697a8d] hover:text-[#566a7f]'
+                      ? 'bg-white text-indigo-600 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <span className="text-base">👩</span>
-                  <span>Tôi là Phụ huynh (Tìm gia sư)</span>
+                  <GraduationCap size={15} />
+                  <span>Phụ Huynh</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => { setRole('TUTOR'); setError(null); }}
-                  className={`py-2.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                  className={`py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                     role === 'TUTOR'
-                      ? 'bg-white text-[#03c3ec] shadow-sm border border-gray-100 ring-2 ring-[#03c3ec]/20'
-                      : 'text-[#697a8d] hover:text-[#566a7f]'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <span className="text-base">👨‍🏫</span>
-                  <span>Tôi là Gia sư (Nhận lớp)</span>
+                  <Briefcase size={15} />
+                  <span>Gia Sư</span>
                 </button>
               </div>
 
-              {/* Alert Messages */}
               {error && (
-                <div className="p-3 bg-[#ffe0db] border border-[#ff3e1d]/40 rounded-xl text-xs font-semibold text-[#ff3e1d] text-center">
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-rose-700 text-center">
                   {error}
                 </div>
               )}
 
               {success && (
-                <div className="p-3.5 bg-[#e8fadf] border border-[#71dd37]/40 rounded-xl text-xs font-semibold text-[#71dd37] flex items-start gap-2">
-                  <CheckCircle className="shrink-0 text-[#71dd37] mt-0.5" size={16} />
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-700 flex items-start gap-2">
+                  <CheckCircle className="shrink-0 text-emerald-600 mt-0.5" size={16} />
                   <span>{success}</span>
                 </div>
               )}
 
               <form onSubmit={handleRegister} className="space-y-4">
-                
-                {/* 1. Họ và tên */}
                 <div>
-                  <label className="block text-xs font-bold text-[#566a7f] uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                     Họ và tên {role === 'PARENT' ? 'Phụ huynh' : 'Gia sư'}
                   </label>
                   <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-[#a1acb8]">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
                       <User size={16} />
                     </span>
                     <input
@@ -249,85 +262,127 @@ export default function Register() {
                       placeholder="Nhập họ và tên"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-[#566a7f] placeholder-[#a1acb8] focus:outline-none focus:border-[#696cff] focus:ring-2 focus:ring-[#696cff]/20 transition-all text-sm"
+                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 transition-all text-sm"
                     />
                   </div>
                 </div>
 
-                {/* 2. Số điện thoại */}
                 <div>
-                  <label className="block text-xs font-bold text-[#566a7f] uppercase tracking-wider mb-1.5">
-                    Số điện thoại đăng nhập
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Email
                   </label>
                   <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-[#a1acb8]">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                      <Mail size={16} />
+                    </span>
+                    <input
+                      type="email"
+                      required
+                      placeholder="VD: email@gmail.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      onBlur={() => setEmailTouched(true)}
+                      className={`w-full pl-10 pr-4 py-2.5 bg-slate-50 border rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none transition-all text-sm ${
+                        emailError
+                          ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
+                          : 'border-slate-200 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20'
+                      }`}
+                    />
+                  </div>
+                  {emailError && (
+                    <p className="mt-1 text-[11px] text-rose-600 font-medium">{emailError}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Số điện thoại
+                  </label>
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
                       <Phone size={16} />
                     </span>
                     <input
                       type="tel"
                       required
-                      placeholder="Nhập số điện thoại"
+                      placeholder="VD: 0912345678"
                       value={phone}
                       onChange={(e) => setPhone(sanitizePhone(e.target.value))}
                       onBlur={() => setPhoneTouched(true)}
-                      className={`w-full pl-10 pr-4 py-2.5 bg-white border rounded-lg text-[#566a7f] placeholder-[#a1acb8] focus:outline-none transition-all text-sm ${
+                      className={`w-full pl-10 pr-4 py-2.5 bg-slate-50 border rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none transition-all text-sm ${
                         phoneError
-                          ? 'border-[#ff3e1d] focus:border-[#ff3e1d] focus:ring-2 focus:ring-[#ff3e1d]/20'
-                          : 'border-[#d9dee3] focus:border-[#696cff] focus:ring-2 focus:ring-[#696cff]/20'
+                          ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
+                          : 'border-slate-200 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20'
                       }`}
                     />
                   </div>
-                  {phoneError ? (
-                    <p className="mt-1 text-[11px] text-[#ff3e1d] font-medium">{phoneError}</p>
-                  ) : (
-                    <p className="mt-1 text-[11px] text-[#a1acb8]">Dùng để đăng nhập trực tiếp vào Cổng {role === 'PARENT' ? 'Phụ huynh' : 'Gia sư'}</p>
+                  {phoneError && (
+                    <p className="mt-1 text-[11px] text-rose-600 font-medium">{phoneError}</p>
                   )}
                 </div>
 
-                {/* 3. Mật khẩu */}
                 <div>
-                  <label className="block text-xs font-bold text-[#566a7f] uppercase tracking-wider mb-1.5">
-                    Mật khẩu khởi tạo
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Mật khẩu
                   </label>
                   <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-[#a1acb8]">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
                       <Lock size={16} />
                     </span>
                     <input
                       type={showPassword ? 'text' : 'password'}
                       required
                       maxLength={MAX_PASSWORD_LENGTH}
-                      placeholder="Nhập mật khẩu (tối thiểu 6 ký tự)"
+                      placeholder="Tối thiểu 6 ký tự"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       onBlur={() => setPasswordTouched(true)}
-                      className={`w-full pl-10 pr-11 py-2.5 bg-white border rounded-lg text-[#566a7f] placeholder-[#a1acb8] focus:outline-none transition-all text-sm ${
+                      className={`w-full pl-10 pr-11 py-2.5 bg-slate-50 border rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none transition-all text-sm ${
                         passwordError
-                          ? 'border-[#ff3e1d] focus:border-[#ff3e1d] focus:ring-2 focus:ring-[#ff3e1d]/20'
-                          : 'border-[#d9dee3] focus:border-[#696cff] focus:ring-2 focus:ring-[#696cff]/20'
+                          ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
+                          : 'border-slate-200 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20'
                       }`}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#a1acb8] hover:text-[#566a7f] transition-colors cursor-pointer"
+                      className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
                     >
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
                   {passwordError && (
-                    <p className="mt-1 text-[11px] text-[#ff3e1d] font-medium">{passwordError}</p>
+                    <p className="mt-1 text-[11px] text-rose-600 font-medium">{passwordError}</p>
                   )}
                 </div>
 
-                {/* Nút Đăng ký */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Xác nhận mật khẩu
+                  </label>
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                      <Lock size={16} />
+                    </span>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      maxLength={MAX_PASSWORD_LENGTH}
+                      placeholder="Nhập lại mật khẩu"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/20 transition-all text-sm"
+                    />
+                  </div>
+                </div>
+
                 <button
                   type="submit"
                   disabled={loading}
                   className={`w-full py-3 mt-2 font-bold rounded-xl text-white shadow-sm transition-all flex items-center justify-center gap-2 text-sm cursor-pointer disabled:opacity-50 ${
-                    role === 'PARENT' 
-                      ? 'bg-[#696cff] hover:bg-[#5f61e6]' 
-                      : 'bg-[#03c3ec] hover:bg-[#02a9cd]'
+                    role === 'PARENT'
+                      ? 'bg-indigo-600 hover:bg-indigo-700'
+                      : 'bg-slate-900 hover:bg-slate-800'
                   }`}
                 >
                   {loading ? (
@@ -341,23 +396,17 @@ export default function Register() {
                 </button>
               </form>
 
-              <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#a1acb8] pt-1">
-                <HeartHandshake size={13} className="text-[#696cff]" />
-                <span>Miễn phí 100% • Tự động kích hoạt tài khoản</span>
-              </div>
-
-              <div className="text-center pt-2 text-xs text-[#697a8d] border-t border-gray-100">
-                Đã có tài khoản {role === 'PARENT' ? 'Phụ huynh' : 'Gia sư'}?{' '}
+              <div className="text-center pt-4 text-xs text-slate-600 border-t border-slate-100">
+                Đã có tài khoản?{' '}
                 <Link
-                  to={`/login?portal=${role === 'PARENT' ? 'client' : 'tutor'}`}
-                  className="font-bold text-[#696cff] hover:text-[#5f61e6] transition-colors"
+                  to="/login"
+                  className="font-bold text-indigo-600 hover:text-indigo-700 transition-colors"
                 >
                   Đăng nhập ngay
                 </Link>
               </div>
             </div>
           </div>
-
         </div>
       </div>
     </div>

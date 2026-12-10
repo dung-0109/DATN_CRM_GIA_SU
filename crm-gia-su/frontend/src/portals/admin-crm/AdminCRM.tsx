@@ -5,18 +5,24 @@ import {
   ShieldAlert, LogOut, Search, Bell, Menu, User, LayoutGrid, List,
   FileCheck, CheckCircle2, XCircle, AlertTriangle, ExternalLink, Lock, Unlock,
   DollarSign, ArrowDownRight, ShieldCheck, Check, Star, MessageSquareQuote, 
-  Download, Eye, Clock, Sparkles, Plus, AlertCircle, X, ChevronRight, HelpCircle,
-  Edit, Filter, ArrowRight, UserCheck, Calendar, MapPin, Award, Phone, Mail, GraduationCap
+  Download, Eye, Clock, Sparkles, Plus, AlertCircle, X, ChevronRight, ChevronLeft, HelpCircle,
+  Edit, Filter, ArrowRight, UserCheck, Calendar, MapPin, Award, Phone, Mail, GraduationCap,
+  Building2, ClipboardList, Layers
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import toast from 'react-hot-toast';
 import ConfirmModal from '../../components/ConfirmModal';
+import { formatDate } from '../../utils/date';
 
 export default function AdminCRM() {
   const location = useLocation();
   const navigate = useNavigate();
-  const isDashboard = location.pathname === '/admin-crm' || location.pathname === '/admin-crm/';
+  const isDashboard =
+    location.pathname === '/admin' ||
+    location.pathname === '/admin/' ||
+    location.pathname === '/admin-crm' ||
+    location.pathname === '/admin-crm/';
 
   const { activeProfile, logout } = useAuth();
 
@@ -42,6 +48,7 @@ export default function AdminCRM() {
   const [stats, setStats] = useState<any>(null);
   const [escrowStats, setEscrowStats] = useState<any>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   
   // Pagination & Filtering States
@@ -289,7 +296,7 @@ export default function AdminCRM() {
     setRequestPage(1);
     setClassPage(1);
     if (!isDashboard) {
-      navigate('/admin-crm');
+      navigate('/admin');
     }
   };
 
@@ -307,8 +314,26 @@ export default function AdminCRM() {
     }
   };
 
+  const fetchOverviewSnapshot = async () => {
+    setLoading(true);
+    try {
+      await Promise.all([
+        fetchStats(),
+        api.get('/api/v1/crm/tutors').then((r) => setTutors(r.data || [])).catch(() => {}),
+        api.get('/api/v1/crm/tutors/pending?status=PENDING_REVIEW').then((r) => setPendingTutors(r.data || [])).catch(() => {}),
+        api.get('/api/v1/crm/parents').then((r) => setParents(r.data || [])).catch(() => {}),
+        api.get('/api/v1/matching/requests').then((r) => setTutorRequests(r.data || [])).catch(() => {}),
+        api.get('/api/v1/crm/classes').then((r) => setClasses(r.data || [])).catch(() => {}),
+        api.get('/api/v1/finance/refund-slips').then((r) => setRefundSlips(r.data || [])).catch(() => {}),
+        api.get('/api/v1/sessions/disputes').then((r) => setDisputesList(r.data || [])).catch(() => {}),
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    fetchStats();
+    fetchOverviewSnapshot();
   }, []);
 
   const fetchUsers = async () => {
@@ -730,7 +755,7 @@ export default function AdminCRM() {
   const handleExportCSV = () => {
     const csvRows = [
       ['BÁO CÁO THỐNG KÊ TỔNG HỢP HỆ THỐNG CRM GIA SƯ', ''],
-      ['Ngày xuất báo cáo', new Date().toLocaleDateString('vi-VN')],
+      ['Ngày xuất báo cáo', formatDate(new Date())],
       ['Người xuất', activeProfile?.name || 'Administrator'],
       ['', ''],
       ['1. CHỈ SỐ DOANH THU & DÒNG TIỀN KÝ QUỸ (ESCROW)', 'GIÁ TRỊ (VNĐ)'],
@@ -759,18 +784,87 @@ export default function AdminCRM() {
   };
 
   // --- SIDEBAR NAVIGATION (CHUẨN HÓA 6 PHÂN HỆ CỐT LÕI) ---
-  const navItems = [
-    { id: 'overview', label: 'Tổng quan điều hành', icon: TrendingUp },
-    { id: 'users', label: 'Quản lý người dùng', icon: Users },
-    { id: 'pending-tutors', label: 'Duyệt hồ sơ Gia sư', icon: FileCheck },
-    { id: 'matching', label: 'Điều phối ghép lớp', icon: RefreshCw },
-    { id: 'classes', label: 'Quản lý lớp học', icon: BookOpen },
-    { id: 'disputes', label: 'Quản lý đánh giá', icon: Star },
-    { id: 'reports', label: 'Báo cáo thống kê', icon: DollarSign },
+  const kycWaitingCount = tutors.filter(
+    (t) => t.approvalStatus === 'PENDING_REVIEW' || t.approvalStatus === 'NEED_UPDATE',
+  ).length;
+  const newRequestsCount = tutorRequests.filter((r) => r.status === 'NEW').length;
+  const pendingRefundsCount = refundSlips.filter((s) => s.status === 'PENDING_TRANSFER' || s.status === 'DISPUTED').length;
+
+  const navGroups = [
+    {
+      title: 'Điều hành',
+      items: [{ id: 'overview', label: 'Tổng quan điều hành', icon: TrendingUp, badge: 0, badgeCls: '' }],
+    },
+    {
+      title: 'Nghiệp vụ cốt lõi',
+      items: [
+        { id: 'users', label: 'Quản lý người dùng', icon: Users, badge: 0, badgeCls: '' },
+        {
+          id: 'pending-tutors',
+          label: 'Duyệt hồ sơ KYC',
+          icon: FileCheck,
+          badge: kycWaitingCount,
+          badgeCls: 'bg-amber-500 text-white',
+        },
+        {
+          id: 'matching',
+          label: 'Điều phối ghép lớp',
+          icon: RefreshCw,
+          badge: newRequestsCount + pendingRefundsCount,
+          badgeCls: 'bg-indigo-500 text-white',
+        },
+        { id: 'classes', label: 'Quản lý lớp học', icon: BookOpen, badge: 0, badgeCls: '' },
+      ],
+    },
+    {
+      title: 'Chất lượng & Tài chính',
+      items: [
+        {
+          id: 'disputes',
+          label: 'Đánh giá & Khiếu nại',
+          icon: Star,
+          badge: disputesList.length,
+          badgeCls: 'bg-rose-500 text-white',
+        },
+        { id: 'reports', label: 'Báo cáo & Ký quỹ', icon: DollarSign, badge: 0, badgeCls: '' },
+      ],
+    },
   ];
 
+  const activeNavLabel =
+    navGroups.flatMap((g) => g.items).find((i) => i.id === activeTab)?.label || 'Tổng quan điều hành';
+
+  const renderPagination = (currentPage: number, totalPages: number, totalItems: number, onChange: (p: number) => void) => {
+    if (totalPages <= 1) return null;
+    return (
+      <div className="flex items-center justify-between pt-3 border-t border-slate-100 text-xs text-slate-500">
+        <span>
+          Trang <strong className="text-slate-700">{currentPage}</strong> / {totalPages} • Tổng {totalItems} mục
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={currentPage <= 1}
+            onClick={() => onChange(currentPage - 1)}
+            className="px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg font-semibold text-slate-700 disabled:opacity-40 cursor-pointer flex items-center gap-1"
+          >
+            <ChevronLeft size={13} /> Trước
+          </button>
+          <button
+            type="button"
+            disabled={currentPage >= totalPages}
+            onClick={() => onChange(currentPage + 1)}
+            className="px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg font-semibold text-slate-700 disabled:opacity-40 cursor-pointer flex items-center gap-1"
+          >
+            Sau <ChevronRight size={13} />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="flex h-screen bg-slate-50 font-sans text-slate-700 antialiased overflow-hidden">
+    <div className="flex h-screen bg-[#f8fafc] font-sans text-slate-700 antialiased overflow-hidden selection:bg-indigo-500/20 selection:text-indigo-600">
       <ConfirmModal
         isOpen={confirmModal.isOpen}
         title={confirmModal.title}
@@ -780,271 +874,564 @@ export default function AdminCRM() {
         onCancel={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}
       />
 
-      {/* MODERN DARK NAVY SIDEBAR */}
-      <aside className={`bg-slate-900 border-r border-slate-800 transition-all duration-300 z-30 flex flex-col ${sidebarOpen ? 'w-64' : 'w-0 overflow-hidden'}`}>
-        <div className="h-16 flex items-center px-6 border-b border-slate-800/80 shrink-0 justify-between">
-          <Link to="/admin-crm" className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold shadow-xs">
+      {/* Mobile Drawer Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 bg-slate-900/40 z-40 lg:hidden backdrop-blur-sm transition-opacity"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* LIGHT APP SHELL SIDEBAR (ĐỒNG BỘ CỔNG PHỤ HUYNH & GIA SƯ) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 bg-white border-r border-slate-200/80 flex flex-col shrink-0 transition-all duration-200 ease-in-out lg:static lg:z-20 ${
+          mobileMenuOpen ? 'translate-x-0 w-64 shadow-xl' : '-translate-x-full lg:translate-x-0'
+        } ${sidebarOpen ? 'lg:w-64' : 'lg:w-20'}`}
+      >
+        {/* Brand & Logo Header + Toggle thu gọn */}
+        <div
+          className={`h-16 flex items-center border-b border-slate-100 shrink-0 ${
+            sidebarOpen ? 'justify-between px-4 sm:px-5' : 'justify-between px-2.5'
+          }`}
+        >
+          <Link to="/admin" className="flex items-center gap-3 overflow-hidden group">
+            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-sm group-hover:bg-indigo-700 transition-colors shrink-0">
               S
             </div>
-            <span className="text-base font-bold text-white tracking-tight">Sneat CRM Admin</span>
+            {sidebarOpen && (
+              <div className="flex flex-col min-w-0">
+                <span className="text-base font-bold text-slate-800 tracking-tight leading-none truncate">
+                  Sneat Tutor
+                </span>
+                <span className="text-[10px] text-indigo-600 font-semibold tracking-wider uppercase mt-1 truncate">
+                  Cổng Quản Trị
+                </span>
+              </div>
+            )}
           </Link>
+
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((v) => !v)}
+            className="hidden lg:flex p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer shrink-0"
+            title={sidebarOpen ? 'Thu gọn menu' : 'Mở rộng menu'}
+          >
+            {sidebarOpen ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+          >
+            <X size={18} />
+          </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto py-5 px-3 space-y-6">
-          <div>
-            <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Phân Hệ Quản Trị Hệ Thống
+        {/* Identity Pill in Sidebar */}
+        {sidebarOpen && (
+          <div className="p-3.5 mx-3 mt-3 bg-slate-50 border border-slate-200/70 rounded-xl flex items-center gap-3 shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-xs shrink-0">
+              {(activeProfile?.name || 'AD').slice(0, 2).toUpperCase()}
             </div>
-            <nav className="space-y-1">
-              {navItems.map((item) => {
+            <div className="overflow-hidden min-w-0 text-left">
+              <div className="text-xs font-semibold text-slate-800 truncate">
+                {activeProfile?.name || 'Quản Trị Viên'}
+              </div>
+              <div className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                <span>Ban quản trị CRM</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Navigation Links */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 space-y-5">
+          {navGroups.map((group) => (
+            <div key={group.title} className="space-y-1">
+              {sidebarOpen && (
+                <div className="px-3 mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 text-left">
+                  {group.title}
+                </div>
+              )}
+              {group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = isDashboard && activeTab === item.id;
                 return (
                   <button
                     key={item.id}
-                    onClick={() => handleTabClick(item.id as any)}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                      isActive 
-                        ? 'bg-indigo-600 text-white font-bold shadow-xs' 
-                        : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
-                    }`}
+                    type="button"
+                    title={!sidebarOpen ? item.label : undefined}
+                    onClick={() => {
+                      handleTabClick(item.id as any);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-all group cursor-pointer ${
+                      isActive
+                        ? 'bg-indigo-600 text-white font-semibold shadow-sm'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    } ${!sidebarOpen ? 'justify-center px-0' : ''}`}
                   >
-                    <div className="flex items-center gap-3">
-                      <Icon size={16} className={isActive ? 'text-white' : 'text-slate-400'} />
-                      <span>{item.label}</span>
-                    </div>
+                    <Icon
+                      size={17}
+                      className={`shrink-0 ${
+                        isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-600'
+                      }`}
+                    />
+                    {sidebarOpen && <span className="truncate flex-1 text-left">{item.label}</span>}
+                    {sidebarOpen && item.badge > 0 && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none shrink-0 ${
+                          isActive ? 'bg-white text-indigo-700' : item.badgeCls
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                    {sidebarOpen && isActive && item.badge === 0 && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+                    )}
                   </button>
                 );
               })}
-            </nav>
-          </div>
+            </div>
+          ))}
         </div>
 
-        {/* Admin User Footer in Sidebar */}
-        <div className="p-4 border-t border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-xs">
-              A
-            </div>
-            <div className="text-left text-xs">
-              <div className="font-bold text-white leading-tight">{activeProfile?.name || 'Quản Trị Viên'}</div>
-              <div className="text-[10px] text-slate-400">ADMIN CONTROL</div>
-            </div>
-          </div>
-          <button
-            onClick={logout}
-            className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-            title="Đăng xuất"
-          >
-            <LogOut size={16} />
-          </button>
+        {/* Fixed Compact Sidebar Bottom Bar */}
+        <div className="h-[42px] px-4 border-t border-slate-100 shrink-0 flex items-center justify-center text-[11px] text-slate-400 bg-slate-50/40">
+          {sidebarOpen ? (
+            <span className="truncate">Sneat Tutor • Quản trị vận hành</span>
+          ) : (
+            <span className="font-semibold text-slate-400">CRM</span>
+          )}
         </div>
       </aside>
 
       {/* MAIN CONTENT AREA */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* TOPBAR */}
-        <header className="h-16 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between shrink-0 z-20">
-          <div className="flex items-center gap-4">
+      <div className="flex-1 flex flex-col h-screen overflow-hidden min-w-0">
+        {/* TOPBAR (ĐỒNG BỘ PAGETEMPLATE) */}
+        <header className="h-16 shrink-0 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between shadow-sm z-20 gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="p-2 text-slate-500 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
             >
-              <Menu size={18} />
+              <Menu size={20} />
             </button>
-            <div className="relative max-w-md hidden sm:block">
-              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Tra cứu người dùng, lớp học, mã yêu cầu..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 pr-4 py-2 bg-slate-50 border border-slate-200/80 rounded-xl text-xs text-slate-700 placeholder-slate-400 w-80 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
-              />
+
+            <div className="flex flex-col justify-center min-w-0 text-left">
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-semibold text-slate-800 leading-tight truncate">{activeNavLabel}</h1>
+                <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0">
+                  Ban Quản Trị
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 hidden md:block truncate mt-0.5">
+                Điều hành hồ sơ KYC, ghép lớp gia sư, đối soát ký quỹ và giám sát chất lượng dạy học
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="relative hidden xl:block">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Tìm tên, SĐT, mã lớp, môn..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl text-xs text-slate-700 placeholder-slate-400 w-56 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+              />
+            </div>
+
             <button
-              onClick={fetchStats}
-              className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50/50 rounded-xl transition-colors cursor-pointer"
+              type="button"
+              onClick={fetchOverviewSnapshot}
+              className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors cursor-pointer"
               title="Làm mới dữ liệu"
             >
-              <RefreshCw size={17} className={loading ? 'animate-spin text-indigo-600' : ''} />
+              <RefreshCw size={16} className={loading ? 'animate-spin text-indigo-600' : ''} />
             </button>
+
             <Link
               to="/portals"
-              className="px-3.5 py-1.5 border border-slate-200 hover:bg-slate-50 rounded-xl text-xs font-bold text-slate-600 transition-colors flex items-center gap-1.5"
+              className="hidden sm:inline-flex px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 rounded-xl text-xs font-semibold text-slate-600 transition-colors items-center gap-1.5"
             >
               <ExternalLink size={13} /> Chuyển Cổng
             </Link>
+
+            <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+              <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center font-semibold text-xs border border-indigo-100 relative">
+                <User size={15} />
+                <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 border border-white rounded-full"></span>
+              </div>
+              <button
+                type="button"
+                onClick={logout}
+                className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
+                title="Đăng xuất"
+              >
+                <LogOut size={16} />
+              </button>
+            </div>
           </div>
         </header>
 
         {/* WORKSPACE CONTENT */}
-        <main className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="max-w-7xl mx-auto space-y-6">
             
             {isDashboard ? (
               <>
                 {/* 📊 TAB 0: TỔNG QUAN ĐIỀU HÀNH */}
-                {activeTab === 'overview' && (
-                  <div className="space-y-6">
-                    {/* STAT CARDS */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                      <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 text-left space-y-2">
-                        <div className="flex justify-between items-center text-slate-400">
-                          <span className="text-[11px] font-bold uppercase tracking-wider">Doanh Thu Học Phí</span>
-                          <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-                            <DollarSign size={16} />
+                {activeTab === 'overview' && (() => {
+                  const totalCollected = Number(escrowStats?.totalDepositCollected ?? escrowStats?.totalHeldDeposit ?? 0);
+                  const totalRefunded = Number(escrowStats?.totalDepositRefunded ?? escrowStats?.totalRefundedDeposit ?? 0);
+                  const totalCenterRev = Number(escrowStats?.totalCenterRevenue ?? escrowStats?.netEscrowRevenue ?? escrowStats?.totalForfeitedDeposit ?? stats?.totalRevenue ?? 0);
+                  const approvedTutorsCount = tutors.filter((t) => t.approvalStatus === 'APPROVED').length;
+                  const teachingClassesCount = classes.filter((c) => c.status === 'TEACHING').length;
+                  const trialClassesCount = classes.filter((c) => c.status === 'TRIAL').length;
+                  const depositClassesCount = classes.filter((c) => c.status === 'DEPOSIT').length;
+                  const closedClassesCount = classes.filter((c) => c.status === 'CLOSED').length;
+
+                  const reqNew = tutorRequests.filter((r) => r.status === 'NEW').length;
+                  const reqConsulting = tutorRequests.filter((r) => r.status === 'CONSULTING').length;
+                  const reqMatched = tutorRequests.filter((r) => r.status === 'MATCHED').length;
+                  const reqCancelled = tutorRequests.filter((r) => r.status === 'CANCELLED').length;
+                  const reqTotal = Math.max(tutorRequests.length, 1);
+
+                  const escrowDenominator = Math.max(totalCollected, totalRefunded + totalCenterRev, 1);
+
+                  return (
+                    <div className="space-y-6">
+                      {/* HERO CARD ĐỒNG BỘ PHONG CÁCH SÁNG CỔNG PHỤ HUYNH & GIA SƯ */}
+                      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                        <div className="p-5 sm:p-6 bg-gradient-to-r from-indigo-50/90 via-slate-50 to-white flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                          <div className="space-y-1 text-left">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-100/80 text-indigo-700 text-[11px] font-bold">
+                              <Sparkles size={12} /> Bảng điều hành vận hành trung tâm
+                            </div>
+                            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
+                              Xin chào, {activeProfile?.name || 'Quản trị viên'}
+                            </h2>
+                            <p className="text-xs text-slate-500">
+                              Theo dõi hồ sơ KYC chờ duyệt, điều phối yêu cầu ghép lớp, đối soát ký quỹ và phản hồi phụ huynh.
+                            </p>
                           </div>
-                        </div>
-                        <div className="text-2xl font-black text-slate-800 font-mono">
-                          {Number(stats?.totalRevenue || 0).toLocaleString('vi-VN')} đ
-                        </div>
-                        <div className="text-[11px] text-emerald-600 font-bold flex items-center gap-1">
-                          <CheckCircle2 size={13} /> Đã hoàn tất & đối soát
+                          <div className="flex flex-wrap gap-2.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleTabClick('pending-tutors')}
+                              className="px-4 py-2 bg-white hover:bg-amber-50 border border-amber-200 text-amber-800 font-bold text-xs rounded-xl cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs"
+                            >
+                              <FileCheck size={14} className="text-amber-600" /> Duyệt KYC ({kycWaitingCount})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleTabClick('matching')}
+                              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs"
+                            >
+                              <RefreshCw size={14} /> Điều phối lớp ({newRequestsCount} mới)
+                            </button>
+                          </div>
                         </div>
                       </div>
 
-                      <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 text-left space-y-2">
-                        <div className="flex justify-between items-center text-slate-400">
-                          <span className="text-[11px] font-bold uppercase tracking-wider">Lớp Đang Hoạt Động</span>
-                          <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-                            <BookOpen size={16} />
+                      {/* 4 STAT CARDS */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 text-left space-y-2.5 hover:border-emerald-200 transition-colors">
+                          <div className="flex justify-between items-center text-slate-400">
+                            <span className="text-[11px] font-bold uppercase tracking-wider">Doanh Thu Trung Tâm (Phí & Cọc)</span>
+                            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                              <DollarSign size={17} />
+                            </div>
+                          </div>
+                          <div className="text-2xl font-black text-slate-900 font-mono">
+                            {totalCenterRev.toLocaleString('vi-VN')} đ
+                          </div>
+                          <div className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
+                            <CheckCircle2 size={13} /> Phí kết nối & cọc giữ lại
                           </div>
                         </div>
-                        <div className="text-2xl font-black text-slate-800 font-mono">
-                          {stats?.activeClasses || classes.filter(c => c.status === 'TEACHING').length}
+
+                        <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 text-left space-y-2.5 hover:border-indigo-200 transition-colors">
+                          <div className="flex justify-between items-center text-slate-400">
+                            <span className="text-[11px] font-bold uppercase tracking-wider">Lớp Đang Vận Hành</span>
+                            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                              <BookOpen size={17} />
+                            </div>
+                          </div>
+                          <div className="text-2xl font-black text-slate-900 font-mono">
+                            {teachingClassesCount}
+                          </div>
+                          <div className="text-[11px] text-indigo-600 font-semibold flex items-center gap-1">
+                            <Clock size={13} /> {trialClassesCount} lớp đang dạy thử • {depositClassesCount} chờ cọc
+                          </div>
                         </div>
-                        <div className="text-[11px] text-indigo-600 font-bold flex items-center gap-1">
-                          <Clock size={13} /> Dạy chính thức
+
+                        <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 text-left space-y-2.5 hover:border-violet-200 transition-colors">
+                          <div className="flex justify-between items-center text-slate-400">
+                            <span className="text-[11px] font-bold uppercase tracking-wider">Đội Ngũ Gia Sư</span>
+                            <div className="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center">
+                              <GraduationCap size={17} />
+                            </div>
+                          </div>
+                          <div className="text-2xl font-black text-slate-900 font-mono">
+                            {tutors.length}
+                          </div>
+                          <div className="text-[11px] text-violet-700 font-semibold flex items-center gap-1">
+                            <Award size={13} /> {approvedTutorsCount} đã xác thực KYC • {kycWaitingCount} chờ duyệt
+                          </div>
+                        </div>
+
+                        <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 text-left space-y-2.5 hover:border-amber-200 transition-colors">
+                          <div className="flex justify-between items-center text-slate-400">
+                            <span className="text-[11px] font-bold uppercase tracking-wider">Phụ Huynh & Yêu Cầu</span>
+                            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                              <Users size={17} />
+                            </div>
+                          </div>
+                          <div className="text-2xl font-black text-slate-900 font-mono">
+                            {parents.length}
+                          </div>
+                          <div className="text-[11px] text-amber-700 font-semibold flex items-center gap-1">
+                            <Sparkles size={13} /> {tutorRequests.length} yêu cầu ({reqNew} mới tạo)
+                          </div>
                         </div>
                       </div>
 
-                      <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 text-left space-y-2">
-                        <div className="flex justify-between items-center text-slate-400">
-                          <span className="text-[11px] font-bold uppercase tracking-wider">Tổng Gia Sư</span>
-                          <div className="w-8 h-8 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center font-bold">
-                            <GraduationCap size={16} />
+                      {/* PHỄU YÊU CẦU + CÂN ĐỐI KÝ QUỸ */}
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        {/* Trái: Phễu điều phối & Phân bổ lớp */}
+                        <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-4 text-left">
+                          <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+                            <div>
+                              <h4 className="text-sm font-bold text-slate-800">Tiến Độ Ghép Lớp & Trạng Thái Lớp</h4>
+                              <p className="text-[11px] text-slate-400">Phân bổ các yêu cầu tìm gia sư và hợp đồng lớp</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleTabClick('matching')}
+                              className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                            >
+                              Mở điều phối &rarr;
+                            </button>
+                          </div>
+
+                          <div className="space-y-3 text-xs">
+                            {[
+                              { label: 'Mới tiếp nhận (NEW)', count: reqNew, cls: 'bg-sky-500' },
+                              { label: 'Đang ghép / Đã đề xuất (CONSULTING)', count: reqConsulting, cls: 'bg-amber-500' },
+                              { label: 'Đã chốt lớp chính thức (MATCHED)', count: reqMatched, cls: 'bg-emerald-500' },
+                              { label: 'Đã hủy (CANCELLED)', count: reqCancelled, cls: 'bg-slate-400' },
+                            ].map((bar) => (
+                              <div key={bar.label} className="space-y-1">
+                                <div className="flex justify-between font-semibold text-slate-600">
+                                  <span>{bar.label}</span>
+                                  <span className="font-mono text-slate-800">{bar.count}</span>
+                                </div>
+                                <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full ${bar.cls} transition-all duration-500`}
+                                    style={{ width: `${Math.round((bar.count / reqTotal) * 100)}%` }}
+                                  />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="pt-2 border-t border-slate-100 grid grid-cols-4 gap-2 text-center text-[11px]">
+                            <div className="p-2 rounded-xl bg-amber-50/70 border border-amber-100">
+                              <div className="font-black text-amber-700 text-sm">{depositClassesCount}</div>
+                              <div className="text-slate-500 font-medium">Chờ cọc</div>
+                            </div>
+                            <div className="p-2 rounded-xl bg-indigo-50/70 border border-indigo-100">
+                              <div className="font-black text-indigo-700 text-sm">{trialClassesCount}</div>
+                              <div className="text-slate-500 font-medium">Dạy thử</div>
+                            </div>
+                            <div className="p-2 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                              <div className="font-black text-emerald-700 text-sm">{teachingClassesCount}</div>
+                              <div className="text-slate-500 font-medium">Chính thức</div>
+                            </div>
+                            <div className="p-2 rounded-xl bg-slate-100 border border-slate-200/70">
+                              <div className="font-black text-slate-700 text-sm">{closedClassesCount}</div>
+                              <div className="text-slate-500 font-medium">Đã đóng</div>
+                            </div>
                           </div>
                         </div>
-                        <div className="text-2xl font-black text-slate-800 font-mono">
-                          {tutors.length}
-                        </div>
-                        <div className="text-[11px] text-violet-600 font-bold flex items-center gap-1">
-                          <Award size={13} /> {tutors.filter(t => t.approvalStatus === 'APPROVED').length} đã xác thực KYC
+
+                        {/* Phải: Cân đối quỹ cọc + Lối tắt */}
+                        <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-4 text-left">
+                          <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+                            <div>
+                              <h4 className="text-sm font-bold text-slate-800">Cân Đối Quỹ Cọc Ký Quỹ (Escrow Balance)</h4>
+                              <p className="text-[11px] text-slate-400">Mức cọc chuẩn: 250.000đ × Số buổi/tuần</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleTabClick('reports')}
+                              className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                            >
+                              Báo cáo &rarr;
+                            </button>
+                          </div>
+
+                          <div className="space-y-2.5 text-xs">
+                            <div className="p-3 bg-amber-50/60 border border-amber-100 rounded-xl flex justify-between items-center">
+                              <span className="font-semibold text-amber-900">Tổng cọc đã tiếp nhận (Escrow):</span>
+                              <span className="font-bold font-mono text-sm text-amber-700">
+                                {totalCollected.toLocaleString('vi-VN')} đ
+                              </span>
+                            </div>
+
+                            <div className="p-3 bg-emerald-50/60 border border-emerald-100 rounded-xl flex justify-between items-center">
+                              <span className="font-semibold text-emerald-900">Cọc đã hoàn trả Gia sư:</span>
+                              <span className="font-bold font-mono text-sm text-emerald-700">
+                                {totalRefunded.toLocaleString('vi-VN')} đ
+                              </span>
+                            </div>
+
+                            <div className="p-3 bg-indigo-50/60 border border-indigo-100 rounded-xl flex justify-between items-center">
+                              <span className="font-semibold text-indigo-900">Doanh thu trung tâm (Phí xác nhận & Phạt cọc):</span>
+                              <span className="font-bold font-mono text-sm text-indigo-700">
+                                {totalCenterRev.toLocaleString('vi-VN')} đ
+                              </span>
+                            </div>
+
+                            <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
+                              <div
+                                className="bg-emerald-500 h-full"
+                                title="Hoàn trả GS"
+                                style={{ width: `${Math.min(100, Math.round((totalRefunded / escrowDenominator) * 100))}%` }}
+                              />
+                              <div
+                                className="bg-indigo-600 h-full"
+                                title="Doanh thu TT"
+                                style={{ width: `${Math.min(100, Math.round((totalCenterRev / escrowDenominator) * 100))}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-xs">
+                            {[
+                              { id: 'users', label: 'Người dùng', icon: Users },
+                              { id: 'pending-tutors', label: 'Duyệt KYC', icon: FileCheck },
+                              { id: 'matching', label: 'Ghép lớp', icon: RefreshCw },
+                              { id: 'classes', label: 'Lớp học', icon: BookOpen },
+                              { id: 'disputes', label: 'Khiếu nại', icon: Star },
+                              { id: 'reports', label: 'Thống kê', icon: DollarSign },
+                            ].map((sc) => {
+                              const Icon = sc.icon;
+                              return (
+                                <button
+                                  key={sc.id}
+                                  type="button"
+                                  onClick={() => handleTabClick(sc.id as any)}
+                                  className="p-2.5 bg-slate-50 hover:bg-indigo-50 border border-slate-200/70 rounded-xl text-left font-semibold text-slate-700 flex items-center gap-2 transition-colors cursor-pointer"
+                                >
+                                  <Icon size={14} className="text-indigo-600 shrink-0" />
+                                  <span className="truncate">{sc.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
 
-                      <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 text-left space-y-2">
-                        <div className="flex justify-between items-center text-slate-400">
-                          <span className="text-[11px] font-bold uppercase tracking-wider">Tổng Phụ Huynh</span>
-                          <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-                            <Users size={16} />
+                      {/* VIỆC CẦN XỬ LÝ NGAY */}
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-5 space-y-3 text-left">
+                          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                            <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                              <FileCheck size={16} className="text-amber-500" />
+                              Hồ sơ KYC chờ duyệt ({kycWaitingCount})
+                            </h4>
+                            <button
+                              type="button"
+                              onClick={() => handleTabClick('pending-tutors')}
+                              className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                            >
+                              Xem tất cả &rarr;
+                            </button>
                           </div>
+                          {pendingTutors.length === 0 ? (
+                            <p className="text-xs text-slate-400 py-4 text-center">Không có hồ sơ KYC tồn đọng.</p>
+                          ) : (
+                            <div className="space-y-2">
+                              {pendingTutors.slice(0, 4).map((t) => (
+                                <div key={t.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-slate-800 truncate">{t.fullName}</div>
+                                    <div className="text-[11px] text-slate-500 truncate">
+                                      {t.qualification} • {t.user?.phone}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setTutorDetailModal({ isOpen: true, tutor: t })}
+                                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-lg cursor-pointer shrink-0"
+                                  >
+                                    Kiểm tra
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
-                        <div className="text-2xl font-black text-slate-800 font-mono">
-                          {parents.length}
-                        </div>
-                        <div className="text-[11px] text-amber-600 font-bold flex items-center gap-1">
-                          <Sparkles size={13} /> {tutorRequests.length} yêu cầu tìm gia sư
+
+                        <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-5 space-y-3 text-left">
+                          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                            <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                              <ClipboardList size={16} className="text-indigo-600" />
+                              Yêu cầu tìm gia sư mới ({reqNew})
+                            </h4>
+                            <button
+                              type="button"
+                              onClick={() => handleTabClick('matching')}
+                              className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                            >
+                              Điều phối ngay &rarr;
+                            </button>
+                          </div>
+                          {tutorRequests.filter((r) => r.status === 'NEW').length === 0 ? (
+                            <p className="text-xs text-slate-400 py-4 text-center">Tất cả yêu cầu mới đã được tiếp nhận điều phối.</p>
+                          ) : (
+                            <div className="space-y-2">
+                              {tutorRequests
+                                .filter((r) => r.status === 'NEW')
+                                .slice(0, 4)
+                                .map((req) => (
+                                  <div key={req.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-3">
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-bold text-slate-800 truncate">
+                                        {req.subject} ({req.grade}) • Bé {req.student?.fullName}
+                                      </div>
+                                      <div className="text-[11px] text-slate-500 truncate">
+                                        {req.sessionsPerWeek}b/tuần • {Number(req.budgetPerSession || 0).toLocaleString()}đ/b
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        handleTabClick('matching');
+                                        handleOpenSuggestModal(req);
+                                      }}
+                                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-lg cursor-pointer shrink-0"
+                                    >
+                                      Ghép gia sư
+                                    </button>
+                                  </div>
+                                ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
-
-                    {/* ESCROW BREAKDOWN & SYSTEM SHORTCUTS */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                      <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-4 text-left">
-                        <div className="flex justify-between items-center pb-2 border-b border-slate-100">
-                          <h4 className="text-sm font-bold text-slate-800">Cân Đối Quỹ Cọc Ký Quỹ (Escrow Balance)</h4>
-                          <span className="text-[11px] font-semibold text-slate-400">Công thức: 250k × Buổi/tuần</span>
-                        </div>
-
-                        <div className="space-y-3 text-xs">
-                          <div className="p-3.5 bg-amber-50/60 border border-amber-100 rounded-xl flex justify-between items-center">
-                            <span className="font-semibold text-amber-900">Tổng tiền cọc đang giữ (Dạy thử):</span>
-                            <span className="font-bold font-mono text-sm text-amber-600">
-                              {Number(escrowStats?.totalHeldDeposit || 0).toLocaleString('vi-VN')} đ
-                            </span>
-                          </div>
-
-                          <div className="p-3.5 bg-emerald-50/60 border border-emerald-100 rounded-xl flex justify-between items-center">
-                            <span className="font-semibold text-emerald-900">Tổng tiền cọc đã hoàn cho GS:</span>
-                            <span className="font-bold font-mono text-sm text-emerald-600">
-                              {Number(escrowStats?.totalRefundedDeposit || 0).toLocaleString('vi-VN')} đ
-                            </span>
-                          </div>
-
-                          <div className="p-3.5 bg-rose-50/60 border border-rose-100 rounded-xl flex justify-between items-center">
-                            <span className="font-semibold text-rose-900">Tổng cọc phạt giữ lại (Doanh thu trung tâm):</span>
-                            <span className="font-bold font-mono text-sm text-rose-600">
-                              {Number(escrowStats?.totalForfeitedDeposit || 0).toLocaleString('vi-VN')} đ
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Lối tắt 6 Phân Hệ */}
-                      <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-3 text-left">
-                        <h4 className="text-sm font-bold text-slate-800 pb-2 border-b border-slate-100">
-                          Lối Tắt 6 Phân Hệ Nghiệp Vụ
-                        </h4>
-
-                        <div className="grid grid-cols-2 gap-2.5 pt-1 text-xs">
-                          <button
-                            onClick={() => handleTabClick('users')}
-                            className="p-3 bg-slate-50 hover:bg-indigo-50/50 border border-slate-200/70 rounded-xl text-left font-bold text-slate-800 flex items-center justify-between transition-colors cursor-pointer"
-                          >
-                            <span>1. Quản lý Người Dùng</span>
-                            <ChevronRight size={14} className="text-slate-400" />
-                          </button>
-
-                          <button
-                            onClick={() => handleTabClick('pending-tutors')}
-                            className="p-3 bg-slate-50 hover:bg-indigo-50/50 border border-slate-200/70 rounded-xl text-left font-bold text-slate-800 flex items-center justify-between transition-colors cursor-pointer"
-                          >
-                            <span>2. Duyệt Hồ Sơ KYC</span>
-                            <ChevronRight size={14} className="text-slate-400" />
-                          </button>
-
-                          <button
-                            onClick={() => handleTabClick('matching')}
-                            className="p-3 bg-slate-50 hover:bg-indigo-50/50 border border-slate-200/70 rounded-xl text-left font-bold text-slate-800 flex items-center justify-between transition-colors cursor-pointer"
-                          >
-                            <span>3. Điều Phối Ghép Lớp</span>
-                            <ChevronRight size={14} className="text-slate-400" />
-                          </button>
-
-                          <button
-                            onClick={() => handleTabClick('classes')}
-                            className="p-3 bg-slate-50 hover:bg-indigo-50/50 border border-slate-200/70 rounded-xl text-left font-bold text-slate-800 flex items-center justify-between transition-colors cursor-pointer"
-                          >
-                            <span>4. Quản Lý Lớp Học</span>
-                            <ChevronRight size={14} className="text-slate-400" />
-                          </button>
-
-                          <button
-                            onClick={() => handleTabClick('disputes')}
-                            className="p-3 bg-slate-50 hover:bg-indigo-50/50 border border-slate-200/70 rounded-xl text-left font-bold text-slate-800 flex items-center justify-between transition-colors cursor-pointer"
-                          >
-                            <span>5. Quản Lý Đánh Giá</span>
-                            <ChevronRight size={14} className="text-slate-400" />
-                          </button>
-
-                          <button
-                            onClick={() => handleTabClick('reports')}
-                            className="p-3 bg-slate-50 hover:bg-indigo-50/50 border border-slate-200/70 rounded-xl text-left font-bold text-slate-800 flex items-center justify-between transition-colors cursor-pointer"
-                          >
-                            <span>6. Báo Cáo Thống Kê</span>
-                            <ChevronRight size={14} className="text-slate-400" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* 👥 TAB 1: QUẢN LÝ NGƯỜI DÙNG (UC-ADM-01..05) */}
                 {activeTab === 'users' && (
@@ -1069,7 +1456,7 @@ export default function AdminCRM() {
 
                     {/* Filter Bar & Sub-tabs */}
                     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                      <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold">
+                      <div className="flex flex-wrap bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold">
                         <button
                           onClick={() => { setUserSubTab('all'); setUserPage(1); }}
                           className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${userSubTab === 'all' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
@@ -1078,21 +1465,21 @@ export default function AdminCRM() {
                         </button>
                         <button
                           onClick={() => { setUserSubTab('tutors'); setTutorPage(1); }}
-                          className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${userSubTab === 'tutors' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
+                          className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${userSubTab === 'tutors' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
                         >
-                          👨‍🏫 Gia Sư ({tutors.length})
+                          <GraduationCap size={13} /> Gia Sư ({tutors.length})
                         </button>
                         <button
                           onClick={() => { setUserSubTab('parents'); setParentPage(1); }}
-                          className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${userSubTab === 'parents' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
+                          className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${userSubTab === 'parents' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
                         >
-                          👨‍👩‍👧 Phụ Huynh ({parents.length})
+                          <Users size={13} /> Phụ Huynh ({parents.length})
                         </button>
                         <button
                           onClick={() => { setUserSubTab('staff'); setUserPage(1); }}
-                          className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${userSubTab === 'staff' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
+                          className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${userSubTab === 'staff' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
                         >
-                          🛡️ Nhân Viên / Admin ({allUsers.filter(u => ['ADMIN', 'SALES', 'ACADEMIC', 'ACCOUNTANT'].includes(u.role)).length})
+                          <ShieldCheck size={13} /> Nhân Viên / Admin ({allUsers.filter(u => ['ADMIN', 'SALES', 'ACADEMIC', 'ACCOUNTANT'].includes(u.role)).length})
                         </button>
                       </div>
 
@@ -1194,6 +1581,7 @@ export default function AdminCRM() {
                             </tbody>
                           </table>
                         </div>
+                        {userSubTab === 'all' && renderPagination(userPage, totalUserPages, filteredUsers.length, setUserPage)}
                       </div>
                     ) : userSubTab === 'tutors' ? (
                       /* Table View: Tutors */
@@ -1406,12 +1794,16 @@ export default function AdminCRM() {
                       <div className="grid grid-cols-1 gap-4">
                         {pendingTutors.map((t) => {
                           const docs = t.certificatesJson || {};
+                          const pub = t.publicProfile || {};
                           return (
                             <div key={t.id} className="p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-4">
                               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pb-3 border-b border-slate-200">
                                 <div>
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
                                     <h4 className="text-base font-bold text-slate-800">{t.fullName}</h4>
+                                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-700">
+                                      {t.tutorType === 'TEACHER' ? 'Giáo viên' : 'Sinh viên'}
+                                    </span>
                                     <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
                                       t.approvalStatus === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' :
                                       t.approvalStatus === 'NEED_UPDATE' ? 'bg-amber-100 text-amber-800' :
@@ -1426,12 +1818,21 @@ export default function AdminCRM() {
                                       </span>
                                     )}
                                   </div>
-                                  <div className="text-xs text-slate-500 mt-0.5">
-                                    SĐT: <strong className="text-slate-700 font-mono">{t.user?.phone || 'Chưa rõ'}</strong> | Trình độ: {t.qualification} | Nghề nghiệp: {t.occupation}
+                                  <div className="text-xs text-slate-500 mt-1 space-y-0.5">
+                                    <div>
+                                      SĐT: <strong className="text-slate-700 font-mono">{t.user?.phone || 'Chưa rõ'}</strong> | CCCD: <strong className="font-mono text-slate-700">{t.identityNumber}</strong> | Trình độ: {t.qualification} | Nghề nghiệp: {t.occupation}
+                                    </div>
+                                    {(pub.university || pub.major || pub.teachingAreas?.length > 0) && (
+                                      <div className="text-[11px] text-indigo-700">
+                                        {pub.university ? `🎓 ${pub.university}` : ''}{pub.major ? ` (${pub.major})` : ''}
+                                        {pub.experienceYears ? ` • ${pub.experienceYears} năm KN` : ''}
+                                        {pub.teachingAreas?.length ? ` • 📍 ${pub.teachingAreas.join(', ')}` : ''}
+                                      </div>
+                                    )}
                                   </div>
                                 </div>
 
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 shrink-0">
                                   <button
                                     onClick={() => setTutorDetailModal({ isOpen: true, tutor: t })}
                                     className="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs rounded-xl cursor-pointer transition-colors"
@@ -1459,43 +1860,46 @@ export default function AdminCRM() {
                                 </div>
                               </div>
 
-                              {/* Ảnh minh chứng CCCD & Bằng cấp */}
+                              {/* Ảnh minh chứng CCCD, Selfie & Bằng cấp */}
                               <div>
                                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">Ảnh Minh Chứng KYC Đã Nộp:</span>
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                  <div className="p-2.5 bg-white border border-slate-200 rounded-xl space-y-1.5 text-center">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase block">CCCD Mặt Trước</span>
-                                    {docs.idFront ? (
-                                      <div className="h-28 flex items-center justify-center overflow-hidden rounded-lg bg-slate-100 cursor-pointer" onClick={() => setPreviewImage({ url: docs.idFront, title: 'CCCD Mặt Trước' })}>
-                                        <img src={docs.idFront} alt="CCCD Trước" className="max-h-full object-contain hover:scale-105 transition-transform" />
-                                      </div>
-                                    ) : (
-                                      <div className="h-28 flex items-center justify-center text-slate-300 text-xs italic">Chưa tải ảnh</div>
-                                    )}
-                                  </div>
-
-                                  <div className="p-2.5 bg-white border border-slate-200 rounded-xl space-y-1.5 text-center">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase block">CCCD Mặt Sau</span>
-                                    {docs.idBack ? (
-                                      <div className="h-28 flex items-center justify-center overflow-hidden rounded-lg bg-slate-100 cursor-pointer" onClick={() => setPreviewImage({ url: docs.idBack, title: 'CCCD Mặt Sau' })}>
-                                        <img src={docs.idBack} alt="CCCD Sau" className="max-h-full object-contain hover:scale-105 transition-transform" />
-                                      </div>
-                                    ) : (
-                                      <div className="h-28 flex items-center justify-center text-slate-300 text-xs italic">Chưa tải ảnh</div>
-                                    )}
-                                  </div>
-
-                                  <div className="p-2.5 bg-white border border-slate-200 rounded-xl space-y-1.5 text-center">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase block">Thẻ SV / Bằng Tốt Nghiệp</span>
-                                    {docs.degree ? (
-                                      <div className="h-28 flex items-center justify-center overflow-hidden rounded-lg bg-slate-100 cursor-pointer" onClick={() => setPreviewImage({ url: docs.degree, title: 'Bằng cấp / Thẻ SV' })}>
-                                        <img src={docs.degree} alt="Bằng cấp" className="max-h-full object-contain hover:scale-105 transition-transform" />
-                                      </div>
-                                    ) : (
-                                      <div className="h-28 flex items-center justify-center text-slate-300 text-xs italic">Chưa tải ảnh</div>
-                                    )}
-                                  </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                  {[
+                                    { key: 'idFront', title: 'CCCD Mặt Trước' },
+                                    { key: 'idBack', title: 'CCCD Mặt Sau' },
+                                    { key: 'selfieWithId', title: 'Selfie Cầm CCCD' },
+                                    { key: 'degree', title: 'Thẻ SV / Bằng Tốt Nghiệp' },
+                                  ].map((slot) => (
+                                    <div key={slot.key} className="p-2.5 bg-white border border-slate-200 rounded-xl space-y-1.5 text-center">
+                                      <span className="text-[10px] font-bold text-slate-500 uppercase block">{slot.title}</span>
+                                      {docs[slot.key] ? (
+                                        <div
+                                          className="h-28 flex items-center justify-center overflow-hidden rounded-lg bg-slate-100 cursor-pointer"
+                                          onClick={() => setPreviewImage({ url: docs[slot.key], title: slot.title })}
+                                        >
+                                          <img src={docs[slot.key]} alt={slot.title} className="max-h-full object-contain hover:scale-105 transition-transform" />
+                                        </div>
+                                      ) : (
+                                        <div className="h-28 flex items-center justify-center text-slate-300 text-xs italic">Chưa tải ảnh</div>
+                                      )}
+                                    </div>
+                                  ))}
                                 </div>
+
+                                {Array.isArray(docs.extraDocs) && docs.extraDocs.length > 0 && (
+                                  <div className="mt-3 flex flex-wrap gap-2">
+                                    {docs.extraDocs.map((ed: any, idx: number) => (
+                                      <button
+                                        key={idx}
+                                        type="button"
+                                        onClick={() => setPreviewImage({ url: ed.url, title: ed.title || 'Chứng chỉ bổ sung' })}
+                                        className="px-3 py-1.5 bg-white border border-indigo-200 rounded-xl text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 cursor-pointer flex items-center gap-1.5"
+                                      >
+                                        <Eye size={12} /> {ed.title || `Chứng chỉ #${idx + 1}`}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             </div>
                           );
@@ -1527,24 +1931,24 @@ export default function AdminCRM() {
                     </div>
 
                     {/* Sub-tabs: Requests vs Refund Slips vs Payouts */}
-                    <div className="flex bg-slate-100 p-1 rounded-xl w-fit border border-slate-200/80 text-xs font-bold">
+                    <div className="flex flex-wrap bg-slate-100 p-1 rounded-xl w-fit border border-slate-200/80 text-xs font-bold">
                       <button
                         onClick={() => { setMatchingSubTab('requests'); setRequestPage(1); }}
-                        className={`px-4 py-2 rounded-lg transition-all cursor-pointer ${matchingSubTab === 'requests' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
+                        className={`px-4 py-2 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${matchingSubTab === 'requests' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
                       >
-                        📋 Yêu Cầu Ghép Lớp ({tutorRequests.length})
+                        <ClipboardList size={14} /> Yêu Cầu Ghép Lớp ({tutorRequests.length})
                       </button>
                       <button
                         onClick={() => setMatchingSubTab('refund-slips')}
-                        className={`px-4 py-2 rounded-lg transition-all cursor-pointer ${matchingSubTab === 'refund-slips' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
+                        className={`px-4 py-2 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${matchingSubTab === 'refund-slips' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
                       >
-                        💸 Phiếu Hoàn Cọc ({refundSlips.length})
+                        <Wallet size={14} /> Phiếu Hoàn Cọc ({refundSlips.length})
                       </button>
                       <button
                         onClick={() => setMatchingSubTab('payouts')}
-                        className={`px-4 py-2 rounded-lg transition-all cursor-pointer ${matchingSubTab === 'payouts' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
+                        className={`px-4 py-2 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${matchingSubTab === 'payouts' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
                       >
-                        💰 Quyết Toán Ví Gia Sư ({tutors.filter(t => Number(t.walletBalance || 0) > 0).length})
+                        <DollarSign size={14} /> Quyết Toán Ví Gia Sư ({tutors.filter(t => Number(t.walletBalance || 0) > 0).length})
                       </button>
                     </div>
 
@@ -1584,11 +1988,25 @@ export default function AdminCRM() {
                             <tbody className="divide-y divide-slate-100">
                               {paginatedRequests.map((req) => {
                                 const escrowDeposit = Number(req.depositAmount || req.sessionsPerWeek * 250000);
+                                const appliedCount = req.classApplications?.length || 0;
+                                const nowMs = Date.now();
+                                const createdMs = req.createdAt ? new Date(req.createdAt).getTime() : nowMs;
+                                const approvedMs = req.clientApprovedAt ? new Date(req.clientApprovedAt).getTime() : null;
+                                const updatedMs = req.updatedAt ? new Date(req.updatedAt).getTime() : createdMs;
+                                const isNewOver24h = req.status === 'NEW' && !req.proposedTutorId && nowMs - createdMs > 24 * 3600 * 1000;
+                                const isParentOver24h = Boolean(req.proposedTutorId) && !req.clientApprovedAt && req.status !== 'CANCELLED' && nowMs - updatedMs > 24 * 3600 * 1000;
+                                const isDepositOver24h = Boolean(approvedMs) && !req.depositPaid && req.status !== 'CANCELLED' && nowMs - (approvedMs || nowMs) > 24 * 3600 * 1000;
+
                                 return (
                                   <tr key={req.id} className="hover:bg-slate-50/70">
                                     <td className="px-5 py-3.5">
                                       <div className="font-bold text-slate-800">{req.subject} - {req.grade}</div>
                                       <div className="font-mono text-[10px] text-indigo-600">#{req.id.slice(0, 8)}</div>
+                                      {appliedCount > 0 && !req.proposedTutorId && (
+                                        <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                          ✋ {appliedCount} GS ứng tuyển
+                                        </span>
+                                      )}
                                     </td>
                                     <td className="px-5 py-3.5">
                                       <div className="font-bold text-slate-800">{req.student?.fullName || 'Học sinh'}</div>
@@ -1615,6 +2033,15 @@ export default function AdminCRM() {
                                          req.status === 'CONSULTING' ? 'Đang ghép' :
                                          req.status === 'MATCHED' ? 'Đã đề xuất' : req.status}
                                       </span>
+                                      {isNewOver24h && (
+                                        <div className="mt-1 text-[10px] font-bold text-rose-600">⚠️ Chờ ghép &gt; 24h</div>
+                                      )}
+                                      {isParentOver24h && (
+                                        <div className="mt-1 text-[10px] font-bold text-amber-700">⏰ PH chưa duyệt &gt; 24h</div>
+                                      )}
+                                      {isDepositOver24h && (
+                                        <div className="mt-1 text-[10px] font-bold text-rose-600">⚠️ GS chưa cọc &gt; 24h</div>
+                                      )}
                                     </td>
                                     <td className="px-5 py-3.5 text-center">
                                       <button
@@ -1783,64 +2210,124 @@ export default function AdminCRM() {
                       </div>
                     </div>
 
-                    <div className="overflow-x-auto rounded-xl border border-slate-200">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                          <tr>
-                            <th className="px-5 py-3.5">Mã Lớp / Môn</th>
-                            <th className="px-5 py-3.5">Học Sinh</th>
-                            <th className="px-5 py-3.5">Gia Sư Đảm Nhiệm</th>
-                            <th className="px-5 py-3.5">Thù Lao / Buổi</th>
-                            <th className="px-5 py-3.5">Trạng Thái</th>
-                            <th className="px-5 py-3.5 text-center">Buổi Đã Dạy</th>
-                            <th className="px-5 py-3.5 text-center">Thao Tác</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {paginatedClasses.map((cls) => (
-                            <tr key={cls.id} className="hover:bg-slate-50/70">
-                              <td className="px-5 py-3.5">
-                                <div className="font-bold text-slate-800">
-                                  {cls.tutorRequest?.subject || 'Lớp học'} - {cls.tutorRequest?.grade || cls.student?.grade}
+                        {classViewMode === 'kanban' ? (
+                          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                            {[
+                              { status: 'DEPOSIT', title: 'Chờ nộp cọc', badgeCls: 'bg-amber-100 text-amber-800', borderCls: 'border-amber-200' },
+                              { status: 'TRIAL', title: 'Đang dạy thử', badgeCls: 'bg-indigo-100 text-indigo-800', borderCls: 'border-indigo-200' },
+                              { status: 'TEACHING', title: 'Dạy chính thức', badgeCls: 'bg-emerald-100 text-emerald-800', borderCls: 'border-emerald-200' },
+                              { status: 'CLOSED', title: 'Đã kết thúc / Hủy', badgeCls: 'bg-slate-200 text-slate-700', borderCls: 'border-slate-200' },
+                            ].map((col) => {
+                              const colItems = filteredClasses.filter((c) => c.status === col.status);
+                              return (
+                                <div key={col.status} className={`bg-slate-50/90 rounded-2xl border ${col.borderCls} p-3 space-y-3`}>
+                                  <div className="flex items-center justify-between px-1">
+                                    <span className="text-xs font-extrabold text-slate-800">{col.title}</span>
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${col.badgeCls}`}>
+                                      {colItems.length}
+                                    </span>
+                                  </div>
+                                  <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-0.5">
+                                    {colItems.length === 0 ? (
+                                      <div className="p-4 text-center text-[11px] text-slate-400 bg-white/70 rounded-xl border border-dashed border-slate-200">
+                                        Chưa có lớp
+                                      </div>
+                                    ) : (
+                                      colItems.map((cls) => (
+                                        <div key={cls.id} className="bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-xs space-y-2 hover:border-indigo-300 transition-colors">
+                                          <div className="flex items-start justify-between gap-2">
+                                            <div className="font-bold text-xs text-slate-800">
+                                              {cls.tutorRequest?.subject || 'Lớp'} • {cls.tutorRequest?.grade || cls.student?.grade}
+                                            </div>
+                                            <span className="font-mono text-[10px] text-slate-400">#{cls.id.slice(0, 6)}</span>
+                                          </div>
+                                          <div className="text-[11px] text-slate-600 space-y-0.5">
+                                            <div>HS: <strong className="text-slate-800">{cls.student?.fullName || '—'}</strong></div>
+                                            <div>GS: <strong className="text-indigo-700">{cls.tutor?.fullName || 'Chưa phân công'}</strong></div>
+                                          </div>
+                                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                                            <span className="font-mono font-bold text-emerald-600">
+                                              {Number(cls.tutorWageRate || cls.hourlyRate || 0).toLocaleString()}đ/b
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleOpenClassDetail(cls.id)}
+                                              className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-lg font-bold cursor-pointer inline-flex items-center gap-1"
+                                            >
+                                              <Eye size={12} /> 360°
+                                            </button>
+                                          </div>
+                                        </div>
+                                      ))
+                                    )}
+                                  </div>
                                 </div>
-                                <div className="font-mono text-[10px] text-indigo-600">#{cls.id.slice(0, 8)}</div>
-                              </td>
-                              <td className="px-5 py-3.5">
-                                <div className="font-bold text-slate-800">{cls.student?.fullName || 'Chưa rõ'}</div>
-                                <div className="text-[11px] text-slate-400">PH: {cls.parent?.fullName}</div>
-                              </td>
-                              <td className="px-5 py-3.5">
-                                <div className="font-bold text-slate-800">{cls.tutor?.fullName || 'Chưa phân công'}</div>
-                              </td>
-                              <td className="px-5 py-3.5 font-mono font-bold text-emerald-600">
-                                {Number(cls.tutorWageRate || cls.hourlyRate || 0).toLocaleString()} đ/b
-                              </td>
-                              <td className="px-5 py-3.5">
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  cls.status === 'TEACHING' ? 'bg-emerald-100 text-emerald-800' :
-                                  cls.status === 'TRIAL' ? 'bg-indigo-100 text-indigo-800' :
-                                  cls.status === 'DEPOSIT' ? 'bg-amber-100 text-amber-800' :
-                                  'bg-slate-100 text-slate-600'
-                                }`}>
-                                  {cls.status}
-                                </span>
-                              </td>
-                              <td className="px-5 py-3.5 text-center font-bold text-slate-700">
-                                {cls._count?.sessions || 0} buổi
-                              </td>
-                              <td className="px-5 py-3.5 text-center">
-                                <button
-                                  onClick={() => handleOpenClassDetail(cls.id)}
-                                  className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                                >
-                                  👁️ Xem Chi Tiết 360°
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="overflow-x-auto rounded-xl border border-slate-200">
+                              <table className="w-full text-left text-xs">
+                                <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                                  <tr>
+                                    <th className="px-5 py-3.5">Mã Lớp / Môn</th>
+                                    <th className="px-5 py-3.5">Học Sinh</th>
+                                    <th className="px-5 py-3.5">Gia Sư Đảm Nhiệm</th>
+                                    <th className="px-5 py-3.5">Thù Lao / Buổi</th>
+                                    <th className="px-5 py-3.5">Trạng Thái</th>
+                                    <th className="px-5 py-3.5 text-center">Buổi Đã Dạy</th>
+                                    <th className="px-5 py-3.5 text-center">Thao Tác</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {paginatedClasses.map((cls) => (
+                                    <tr key={cls.id} className="hover:bg-slate-50/70">
+                                      <td className="px-5 py-3.5">
+                                        <div className="font-bold text-slate-800">
+                                          {cls.tutorRequest?.subject || 'Lớp học'} - {cls.tutorRequest?.grade || cls.student?.grade}
+                                        </div>
+                                        <div className="font-mono text-[10px] text-indigo-600">#{cls.id.slice(0, 8)}</div>
+                                      </td>
+                                      <td className="px-5 py-3.5">
+                                        <div className="font-bold text-slate-800">{cls.student?.fullName || 'Chưa rõ'}</div>
+                                        <div className="text-[11px] text-slate-400">PH: {cls.parent?.fullName}</div>
+                                      </td>
+                                      <td className="px-5 py-3.5">
+                                        <div className="font-bold text-slate-800">{cls.tutor?.fullName || 'Chưa phân công'}</div>
+                                      </td>
+                                      <td className="px-5 py-3.5 font-mono font-bold text-emerald-600">
+                                        {Number(cls.tutorWageRate || cls.hourlyRate || 0).toLocaleString()} đ/b
+                                      </td>
+                                      <td className="px-5 py-3.5">
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                          cls.status === 'TEACHING' ? 'bg-emerald-100 text-emerald-800' :
+                                          cls.status === 'TRIAL' ? 'bg-indigo-100 text-indigo-800' :
+                                          cls.status === 'DEPOSIT' ? 'bg-amber-100 text-amber-800' :
+                                          'bg-slate-100 text-slate-600'
+                                        }`}>
+                                          {cls.status}
+                                        </span>
+                                      </td>
+                                      <td className="px-5 py-3.5 text-center font-bold text-slate-700">
+                                        {cls._count?.sessions || 0} buổi
+                                      </td>
+                                      <td className="px-5 py-3.5 text-center">
+                                        <button
+                                          onClick={() => handleOpenClassDetail(cls.id)}
+                                          className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
+                                        >
+                                          <Eye size={13} /> Xem Chi Tiết 360°
+                                        </button>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                            {renderPagination(classPage, totalClassPages, filteredClasses.length, setClassPage)}
+                          </div>
+                        )}
                   </div>
                 )}
 
@@ -1954,7 +2441,7 @@ export default function AdminCRM() {
                                     Lớp: {dis.session?.class?.student?.fullName} ({dis.session?.class?.tutorRequest?.subject})
                                   </div>
                                   <span className="text-xs text-slate-400">
-                                    {new Date(dis.createdAt).toLocaleDateString('vi-VN')}
+                                    {formatDate(dis.createdAt)}
                                   </span>
                                 </div>
                                 <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800">
@@ -2003,25 +2490,25 @@ export default function AdminCRM() {
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div className="p-5 bg-amber-50/60 border border-amber-200 rounded-2xl space-y-1">
-                        <span className="text-[11px] font-bold text-amber-800 uppercase block">Tiền Cọc Đang Giữ (Escrow Held)</span>
+                        <span className="text-[11px] font-bold text-amber-800 uppercase block">Tổng Cọc Đã Tiếp Nhận (Escrow)</span>
                         <div className="text-2xl font-black text-amber-600 font-mono">
-                          {Number(escrowStats?.totalHeldDeposit || 0).toLocaleString()} đ
+                          {Number(escrowStats?.totalDepositCollected ?? escrowStats?.totalHeldDeposit ?? 0).toLocaleString('vi-VN')} đ
                         </div>
-                        <p className="text-[11px] text-slate-500">Khoản ký quỹ chờ kết quả dạy thử</p>
+                        <p className="text-[11px] text-slate-500">Tổng tiền cọc cam kết các lớp đã nộp qua hệ thống</p>
                       </div>
 
-                      <div className="p-5 bg-rose-50/60 border border-rose-200 rounded-2xl space-y-1">
-                        <span className="text-[11px] font-bold text-rose-800 uppercase block">Doanh Thu Giữ Cọc (Thu Nhập TT)</span>
-                        <div className="text-2xl font-black text-rose-600 font-mono">
-                          {Number(escrowStats?.totalForfeitedDeposit || 0).toLocaleString()} đ
+                      <div className="p-5 bg-indigo-50/60 border border-indigo-200 rounded-2xl space-y-1">
+                        <span className="text-[11px] font-bold text-indigo-800 uppercase block">Doanh Thu Trung Tâm (Phí & Phạt Cọc)</span>
+                        <div className="text-2xl font-black text-indigo-600 font-mono">
+                          {Number(escrowStats?.totalCenterRevenue ?? escrowStats?.netEscrowRevenue ?? escrowStats?.totalForfeitedDeposit ?? 0).toLocaleString('vi-VN')} đ
                         </div>
-                        <p className="text-[11px] text-slate-500">Thu nhập trung tâm thu từ phí dịch vụ / lỗi GS</p>
+                        <p className="text-[11px] text-slate-500">Thu nhập trung tâm từ phí kết nối & cọc giữ lại</p>
                       </div>
 
                       <div className="p-5 bg-emerald-50/60 border border-emerald-200 rounded-2xl space-y-1">
                         <span className="text-[11px] font-bold text-emerald-800 uppercase block">Cọc Đã Hoàn Cho Gia Sư</span>
                         <div className="text-2xl font-black text-emerald-600 font-mono">
-                          {Number(escrowStats?.totalRefundedDeposit || 0).toLocaleString()} đ
+                          {Number(escrowStats?.totalDepositRefunded ?? escrowStats?.totalRefundedDeposit ?? 0).toLocaleString('vi-VN')} đ
                         </div>
                         <p className="text-[11px] text-slate-500">Hoàn trả 100% hoặc hoàn chênh lệch giảm buổi</p>
                       </div>
@@ -2035,6 +2522,10 @@ export default function AdminCRM() {
 
           </div>
         </main>
+
+        <footer className="py-2.5 px-6 border-t border-slate-200/80 bg-white text-center text-[11px] text-slate-400 shrink-0">
+          © 2026 DATN CRM Gia Sư — Hệ thống Quản lý Gia Sư
+        </footer>
       </div>
 
       {/* MODAL 1: THÊM TÀI KHOẢN MỚI (UC-ADM-03) */}
@@ -2302,10 +2793,23 @@ export default function AdminCRM() {
             <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200">
               <div><strong>Số điện thoại:</strong> {tutorDetailModal.tutor.user?.phone || '—'}</div>
               <div><strong>Email:</strong> {tutorDetailModal.tutor.user?.email || '—'}</div>
+              <div><strong>Phân loại:</strong> {tutorDetailModal.tutor.tutorType === 'TEACHER' ? 'Giáo viên' : 'Sinh viên'}</div>
               <div><strong>Trình độ:</strong> {tutorDetailModal.tutor.qualification || '—'}</div>
               <div><strong>Nghề nghiệp:</strong> {tutorDetailModal.tutor.occupation || '—'}</div>
+              <div><strong>Trường / Nơi công tác:</strong> {tutorDetailModal.tutor.publicProfile?.university || '—'}</div>
+              <div><strong>Chuyên ngành:</strong> {tutorDetailModal.tutor.publicProfile?.major || '—'}</div>
+              <div><strong>Kinh nghiệm:</strong> {tutorDetailModal.tutor.publicProfile?.experienceYears ? `${tutorDetailModal.tutor.publicProfile.experienceYears} năm` : '—'}</div>
               <div><strong>Trạng thái KYC:</strong> <span className="font-bold text-indigo-600">{tutorDetailModal.tutor.approvalStatus}</span></div>
               <div><strong>Số dư ví:</strong> <span className="font-mono font-bold text-emerald-600">{Number(tutorDetailModal.tutor.walletBalance || 0).toLocaleString()} đ</span></div>
+              {tutorDetailModal.tutor.publicProfile?.achievements && (
+                <div className="col-span-2"><strong>Thành tích:</strong> {tutorDetailModal.tutor.publicProfile.achievements}</div>
+              )}
+              {tutorDetailModal.tutor.publicProfile?.bio && (
+                <div className="col-span-2"><strong>Giới thiệu & Phương pháp:</strong> {tutorDetailModal.tutor.publicProfile.bio}</div>
+              )}
+              {tutorDetailModal.tutor.publicProfile?.teachingAreas?.length > 0 && (
+                <div className="col-span-2"><strong>Khu vực dạy:</strong> {tutorDetailModal.tutor.publicProfile.teachingAreas.join(', ')}</div>
+              )}
             </div>
 
             {/* Môn đăng ký dạy */}
@@ -2322,11 +2826,15 @@ export default function AdminCRM() {
 
             {/* Tài liệu KYC */}
             <div>
-              <h5 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Tài Liệu Chứng Minh Năng Lực:</h5>
-              <div className="grid grid-cols-3 gap-3">
-                {['idFront', 'idBack', 'degree'].map((key) => {
+              <h5 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Tài Liệu Chứng Minh Năng Lực & KYC:</h5>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[
+                  { key: 'idFront', label: 'CCCD Trước' },
+                  { key: 'idBack', label: 'CCCD Sau' },
+                  { key: 'selfieWithId', label: 'Selfie Cầm CCCD' },
+                  { key: 'degree', label: 'Bằng cấp / Thẻ SV' },
+                ].map(({ key, label }) => {
                   const url = tutorDetailModal.tutor.certificatesJson?.[key];
-                  const label = key === 'idFront' ? 'CCCD Trước' : key === 'idBack' ? 'CCCD Sau' : 'Bằng cấp / Thẻ SV';
                   return (
                     <div key={key} className="p-2 border border-slate-200 rounded-xl text-center bg-white">
                       <span className="text-[10px] font-bold text-slate-500 uppercase block mb-1">{label}</span>
@@ -2341,6 +2849,21 @@ export default function AdminCRM() {
                   );
                 })}
               </div>
+              {Array.isArray(tutorDetailModal.tutor.certificatesJson?.extraDocs) &&
+                tutorDetailModal.tutor.certificatesJson.extraDocs.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {tutorDetailModal.tutor.certificatesJson.extraDocs.map((ed: any, idx: number) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setPreviewImage({ url: ed.url, title: ed.title || 'Chứng chỉ' })}
+                        className="px-3 py-1 bg-indigo-50 border border-indigo-200 rounded-lg text-[11px] font-semibold text-indigo-700 cursor-pointer"
+                      >
+                        📄 {ed.title || `Chứng chỉ #${idx + 1}`}
+                      </button>
+                    ))}
+                  </div>
+                )}
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
@@ -2458,26 +2981,46 @@ export default function AdminCRM() {
               </div>
             ) : (
               <div className="space-y-3">
-                {suggestModal.candidates.map((cand: any) => (
-                  <div key={cand.id || cand.tutorId} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between">
-                    <div>
-                      <div className="font-bold text-slate-800 text-sm">{cand.fullName || cand.tutor?.fullName}</div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        {cand.qualification || cand.tutor?.qualification} | Điểm đánh giá: ⭐ {Number(cand.ratingAvg || cand.tutor?.ratingAvg || 5).toFixed(1)}
-                      </div>
-                      <div className="text-[11px] text-indigo-600 font-semibold mt-0.5">
-                        Độ tương thích môn học & lịch rảnh: 95%
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => handleProposeTutorSubmit(cand.id || cand.tutorId, cand.fullName || cand.tutor?.fullName)}
-                      disabled={suggestModal.proposingId === (cand.id || cand.tutorId)}
-                      className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
+                {suggestModal.candidates.map((cand: any) => {
+                  const candName = cand.tutorName || cand.fullName || cand.tutor?.fullName || 'Gia sư';
+                  const candId = cand.tutorId || cand.id;
+                  return (
+                    <div
+                      key={candId}
+                      className={`p-4 border rounded-2xl flex items-center justify-between gap-3 ${
+                        cand.hasApplied
+                          ? 'bg-emerald-50/50 border-emerald-300 ring-1 ring-emerald-200'
+                          : 'bg-slate-50 border-slate-200'
+                      }`}
                     >
-                      {suggestModal.proposingId === (cand.id || cand.tutorId) ? 'Đang gửi...' : 'Đề Xuất Cho PH Duyệt'}
-                    </button>
-                  </div>
-                ))}
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-slate-800 text-sm">{candName}</span>
+                          {cand.hasApplied && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold border border-emerald-200">
+                              ✅ Đã chủ động ứng tuyển lớp này
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {cand.qualification || cand.tutor?.qualification || cand.occupation || 'Gia sư đã duyệt'} | Điểm đánh giá: ⭐{' '}
+                          {Number(cand.ratingAvg || cand.tutor?.ratingAvg || 5).toFixed(1)}
+                        </div>
+                        <div className="text-[11px] text-indigo-600 font-semibold mt-0.5">
+                          Điểm phù hợp hệ thống: {cand.matchScore ?? 90} điểm
+                          {cand.hasApplied && ' • Sẵn sàng nhận lớp & lịch học'}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => handleProposeTutorSubmit(candId, candName)}
+                        disabled={suggestModal.proposingId === candId}
+                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5 shrink-0"
+                      >
+                        {suggestModal.proposingId === candId ? 'Đang gửi...' : 'Đề Xuất Cho PH Duyệt'}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -2556,7 +3099,7 @@ export default function AdminCRM() {
                       <div key={s.id} className="p-3 bg-white flex items-center justify-between">
                         <div>
                           <div className="font-bold text-slate-800">
-                            Buổi #{idx + 1} — {new Date(s.scheduledTime).toLocaleDateString('vi-VN')}
+                            Buổi #{idx + 1} — {formatDate(s.scheduledTime)}
                           </div>
                           <div className="text-[11px] text-slate-500 italic mt-0.5">
                             Ghi chú: {s.tutorNotes || s.curriculumNote || 'Chưa có nhật ký'}
