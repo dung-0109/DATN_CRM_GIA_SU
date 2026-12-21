@@ -13,11 +13,19 @@ node_modules/
 # Build outputs
 dist/
 build/
+coverage/
 *.local
 
 # Environment variables
-.env.local
-.env.*.local
+.env
+.env.*
+!.env.example
+*.env.local
+dev-accounts.json
+
+# Uploaded user files (KYC, refund receipts)
+crm-gia-su/backend/uploads/
+/uploads/
 
 # IDE & OS files
 .vscode/*
