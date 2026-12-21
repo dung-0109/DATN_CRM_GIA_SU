@@ -165,9 +165,9 @@ export default function LandingPage() {
 
   const getUserPortalTitle = () => {
     if (!user) return 'Vào Hệ Thống';
-    if (user.role === 'PARENT') return 'Cổng Phụ Huynh';
-    if (user.role === 'TUTOR') return 'Cổng Gia Sư';
-    return 'Cổng Quản Trị';
+    if (user.role === 'PARENT') return 'Trang Phụ huynh';
+    if (user.role === 'TUTOR') return 'Trang Gia sư';
+    return 'Trang Quản trị';
   };
 
   const heroParallax = Math.min(scrollY * 0.25, 140);
@@ -673,7 +673,7 @@ export default function LandingPage() {
             },
             {
               q: 'Tôi đăng nhập như thế nào?',
-              a: 'Truy cập trang Đăng nhập (/login), điền số điện thoại và mật khẩu. Hệ thống tự động đưa bạn vào đúng Cổng Phụ Huynh hoặc Gia Sư.',
+              a: 'Truy cập trang Đăng nhập (/login), điền số điện thoại và mật khẩu. Hệ thống tự động đưa bạn vào đúng trang Phụ huynh hoặc Gia sư.',
             },
           ].map((item, index) => (
             <div key={index} className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm">

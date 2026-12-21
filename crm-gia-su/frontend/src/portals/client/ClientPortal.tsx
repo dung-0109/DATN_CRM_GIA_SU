@@ -44,7 +44,7 @@ const DAY_LABELS: Record<number, string> = {
 
 export default function ClientPortal() {
   const { activeProfile, user } = useAuth();
-  const isParent = activeProfile?.type === 'PARENT' && !activeProfile?.subType;
+  const isParent = activeProfile?.type === 'PARENT' || user?.role === 'PARENT';
 
   // Dữ liệu chính
   const [classes, setClasses] = useState<any[]>([]);
@@ -567,6 +567,66 @@ export default function ClientPortal() {
                   </div>
                 )}
               </div>
+
+              {/* Khối A2: Lịch học hôm nay & Ngày mai */}
+              {(() => {
+                const now = new Date();
+                const todayKey = now.toISOString().slice(0, 10);
+                const tmr = new Date(now);
+                tmr.setDate(tmr.getDate() + 1);
+                const tmrKey = tmr.toISOString().slice(0, 10);
+
+                const upcoming48h: any[] = [];
+                classes.filter((c) => c.status === 'TEACHING').forEach((cls) => {
+                  (cls.sessions || []).forEach((s: any) => {
+                    const raw = s.scheduledTime || s.sessionDate;
+                    if (!raw) return;
+                    const k = new Date(raw).toISOString().slice(0, 10);
+                    if ((k === todayKey || k === tmrKey) && s.status === 'SCHEDULED') {
+                      upcoming48h.push({ ...s, classObj: cls, dateKey: k });
+                    }
+                  });
+                });
+                upcoming48h.sort((a, b) => new Date(a.scheduledTime || a.sessionDate).getTime() - new Date(b.scheduledTime || b.sessionDate).getTime());
+
+                if (upcoming48h.length === 0) return null;
+                return (
+                  <div className="bg-white rounded-2xl border border-indigo-200/80 shadow-sm overflow-hidden">
+                    <div className="px-5 py-3 border-b border-indigo-100 bg-indigo-50/60 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Calendar size={16} className="text-indigo-600" />
+                        <h3 className="text-sm font-bold text-indigo-950">Lịch học hôm nay & ngày mai ({upcoming48h.length} ca)</h3>
+                      </div>
+                      <Link to="/client/attendance" className="text-xs font-bold text-indigo-600 hover:underline">
+                        Xem thời khóa biểu &rarr;
+                      </Link>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {upcoming48h.slice(0, 4).map((s) => (
+                        <div key={s.id} className="px-5 py-3 flex items-center justify-between gap-3">
+                          <div>
+                            <div className="text-xs font-bold text-slate-800">
+                              <span className={`px-2 py-0.5 rounded text-[10px] mr-2 ${s.dateKey === todayKey ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-700'}`}>
+                                {s.dateKey === todayKey ? 'Hôm nay' : 'Ngày mai'}
+                              </span>
+                              {s.classObj?.tutorRequest?.subject || 'Môn học'} — Bé {s.classObj?.student?.fullName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              Gia sư: <strong>{s.classObj?.tutor?.fullName}</strong> • {formatDate(s.scheduledTime || s.sessionDate)}
+                            </div>
+                          </div>
+                          <Link
+                            to={`/client/attendance?sessionId=${s.id}`}
+                            className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-lg shrink-0"
+                          >
+                            Chi tiết
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Khối B: Lớp học chính thức đang theo dõi (Compact & Tinh gọn) */}
               <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">

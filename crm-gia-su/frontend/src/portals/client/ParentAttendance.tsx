@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import {
@@ -17,6 +17,8 @@ import {
   Phone,
   ShieldAlert,
   Info,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
@@ -38,13 +40,45 @@ export default function ParentAttendance() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryStudentId = searchParams.get('studentId');
   const querySessionId = searchParams.get('sessionId');
+  const queryClassId = searchParams.get('classId');
+  const queryTab = searchParams.get('tab');
+  const queryView = searchParams.get('view');
 
-  const [activeMainTab, setActiveMainTab] = useState<'TEACHING' | 'CLOSED' | 'TRIAL'>('TEACHING');
+  const [activeMainTab, setActiveMainTabState] = useState<'TEACHING' | 'CLOSED' | 'TRIAL'>(() =>
+    queryTab === 'CLOSED' || queryTab === 'TRIAL' ? queryTab : 'TEACHING',
+  );
 
   const [teachingClasses, setTeachingClasses] = useState<any[]>([]);
   const [closedClasses, setClosedClasses] = useState<any[]>([]);
   const [trialClasses, setTrialClasses] = useState<any[]>([]);
-  const [selectedClassId, setSelectedClassId] = useState<string>('');
+  const [selectedClassId, setSelectedClassIdState] = useState<string>(() => queryClassId || '');
+
+  const setActiveMainTab = (tab: 'TEACHING' | 'CLOSED' | 'TRIAL') => {
+    setActiveMainTabState(tab);
+    const next = new URLSearchParams(searchParams);
+    if (tab !== 'TEACHING') next.set('tab', tab);
+    else next.delete('tab');
+    setSearchParams(next, { replace: true });
+  };
+
+  const setSelectedClassId = (id: string) => {
+    setSelectedClassIdState(id);
+    const next = new URLSearchParams(searchParams);
+    if (id) next.set('classId', id);
+    else next.delete('classId');
+    setSearchParams(next, { replace: true });
+  };
+
+  useEffect(() => {
+    if (queryClassId && queryClassId !== selectedClassId) {
+      setSelectedClassIdState(queryClassId);
+    }
+  }, [queryClassId]);
+
+  useEffect(() => {
+    const t = queryTab === 'CLOSED' || queryTab === 'TRIAL' ? queryTab : 'TEACHING';
+    setActiveMainTabState(t);
+  }, [queryTab]);
   const [sessions, setSessions] = useState<any[]>([]);
   const [reviews, setReviews] = useState<any[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
@@ -71,8 +105,10 @@ export default function ParentAttendance() {
   const [classReviewComment, setClassReviewComment] = useState<string>('');
   const [classReviewSubmitting, setClassReviewSubmitting] = useState(false);
 
-  // Modal Thông tin đổi gia sư / dừng lớp (Tạm treo tự động theo UC chốt)
+  // Modal Yêu cầu Đổi gia sư / Dừng lớp (Warranty Claim)
   const [supportPolicyOpen, setSupportPolicyOpen] = useState(false);
+  const [warrantyReason, setWarrantyReason] = useState('');
+  const [warrantySubmitting, setWarrantySubmitting] = useState(false);
 
   // Modal Báo nghỉ & Dời lịch ca học (UC-CLI-15)
   const [leaveModalSession, setLeaveModalSession] = useState<any | null>(null);
@@ -80,6 +116,7 @@ export default function ParentAttendance() {
   const [customLeaveReason, setCustomLeaveReason] = useState<string>('');
   const [makeupDate, setMakeupDate] = useState<string>('');
   const [makeupTime, setMakeupTime] = useState<string>('19:30');
+  const [leaveWithMakeup, setLeaveWithMakeup] = useState<boolean>(true);
   const [leaveSubmitting, setLeaveSubmitting] = useState(false);
 
   // Modal Đánh giá dạy thử (legacy Class.status === TRIAL)
@@ -89,7 +126,16 @@ export default function ParentAttendance() {
   const [submitting, setSubmitting] = useState(false);
 
   // Chế độ xem: Thời khóa biểu tuần hoặc Tổng hợp theo tháng
-  const [viewMode, setViewMode] = useState<'WEEKLY' | 'MONTHLY'>('WEEKLY');
+  const [viewMode, setViewModeState] = useState<'WEEKLY' | 'MONTHLY'>(() =>
+    queryView === 'MONTHLY' ? 'MONTHLY' : 'WEEKLY',
+  );
+  const setViewMode = (mode: 'WEEKLY' | 'MONTHLY') => {
+    setViewModeState(mode);
+    const next = new URLSearchParams(searchParams);
+    if (mode !== 'WEEKLY') next.set('view', mode);
+    else next.delete('view');
+    setSearchParams(next, { replace: true });
+  };
   const [selectedMonthYear, setSelectedMonthYear] = useState<{ month: number; year: number }>(() => {
     const now = new Date();
     return { month: now.getMonth() + 1, year: now.getFullYear() };
@@ -99,11 +145,36 @@ export default function ParentAttendance() {
   const [detailSession, setDetailSession] = useState<any | null>(null);
   const [allClassesSessions, setAllClassesSessions] = useState<any[]>([]);
   const [selectedStudentFilter, setSelectedStudentFilter] = useState<string>(() => queryStudentId || 'ALL');
+  const [selectedTutorIdFilter, setSelectedTutorIdFilter] = useState<string>('ALL');
+  const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>('ALL');
   const [selectedTutorClassFilter, setSelectedTutorClassFilter] = useState<string>('ALL');
+  const tutorRailRef = useRef<HTMLDivElement | null>(null);
+
+  const formatGradeLabel = (raw?: string | null) => {
+    const val = (raw || '').trim();
+    if (!val) return '—';
+    return /^lớp\s+/i.test(val) ? val : `Lớp ${val}`;
+  };
 
   // Danh sách đơn nghỉ để nhận biết ca học đang chờ duyệt hoặc đã duyệt học bù
   const [studentLeaves, setStudentLeaves] = useState<any[]>([]);
   const [tutorLeaves, setTutorLeaves] = useState<any[]>([]);
+  const [approvingTutorLeaveId, setApprovingTutorLeaveId] = useState<string | null>(null);
+
+  const handleApproveTutorLeave = async (leaveId: string) => {
+    setApprovingTutorLeaveId(leaveId);
+    try {
+      const res = await api.post(`/api/v1/leaves/tutor/${leaveId}/approve`);
+      toast.success(res.data?.message || 'Đã duyệt đơn nghỉ & tạo lịch dạy bù!');
+      setDetailSession(null);
+      await fetchAllData();
+      if (selectedClassId) await fetchSessionsForClass(selectedClassId);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Không thể duyệt đơn xin nghỉ');
+    } finally {
+      setApprovingTutorLeaveId(null);
+    }
+  };
 
   const getSessionPendingLeave = (sessionId: string) => {
     const sLeave = studentLeaves.find((l) => l.sessionId === sessionId && l.status === 'PENDING');
@@ -246,8 +317,8 @@ export default function ParentAttendance() {
     if (d && !isNaN(d.getTime()) && cls?.classSchedules && cls.classSchedules.length > 0) {
       const dayOfWeek = d.getDay(); // 0: CN, 1: T2, 2: T3...
       const matchedSch = cls.classSchedules.find((cs: any) => {
-        if (cs.dayOfWeek === 0 || cs.dayOfWeek === 8) return dayOfWeek === 0;
-        return cs.dayOfWeek === dayOfWeek + 1 || cs.dayOfWeek === dayOfWeek;
+        if (cs.dayOfWeek === 8 || cs.dayOfWeek === 0) return dayOfWeek === 0;
+        return cs.dayOfWeek === dayOfWeek + 1;
       });
       if (matchedSch?.slotStart && matchedSch?.slotEnd) {
         const [sh, sm] = matchedSch.slotStart.split(':').map(Number);
@@ -321,13 +392,13 @@ export default function ParentAttendance() {
         } else if (queryStudentId && teachings.some((c: any) => c.student?.id === queryStudentId)) {
           setSelectedStudentFilter(queryStudentId);
         }
-        setSelectedClassId((prev) => (prev && teachings.some((c: any) => c.id === prev) ? prev : teachings[0].id));
-        setActiveMainTab('TEACHING');
+        setSelectedClassIdState((prev) => (prev && teachings.some((c: any) => c.id === prev) ? prev : teachings[0].id));
+        if (!queryTab) setActiveMainTabState('TEACHING');
       } else if (closeds.length > 0) {
-        setSelectedClassId(closeds[0].id);
-        setActiveMainTab('CLOSED');
+        setSelectedClassIdState(closeds[0].id);
+        if (!queryTab) setActiveMainTabState('CLOSED');
       } else if (trials.length > 0) {
-        setActiveMainTab('TRIAL');
+        if (!queryTab) setActiveMainTabState('TRIAL');
       }
     } catch (err) {
       console.error('Lỗi tải dữ liệu lớp học', err);
@@ -472,13 +543,18 @@ export default function ParentAttendance() {
     setLeaveModalSession(session);
     setLeaveReason('Việc bận gia đình đột xuất');
     setCustomLeaveReason('');
+    setLeaveWithMakeup(true);
     setMakeupDate(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
     setMakeupTime('19:30');
   };
 
   const handleLeaveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!leaveModalSession || !makeupDate) return;
+    if (!leaveModalSession) return;
+    if (leaveWithMakeup && !makeupDate) {
+      toast.error('Vui lòng chọn ngày học bù hoặc chuyển sang "Nghỉ không học bù"');
+      return;
+    }
     const finalReason = leaveReason === 'OTHER' ? customLeaveReason.trim() : leaveReason;
     if (!finalReason) {
       toast.error('Vui lòng nhập lý do xin nghỉ');
@@ -486,13 +562,19 @@ export default function ParentAttendance() {
     }
     setLeaveSubmitting(true);
     try {
-      const rescheduledTo = new Date(`${makeupDate}T${makeupTime}:00`).toISOString();
+      const rescheduledTo = leaveWithMakeup
+        ? new Date(`${makeupDate}T${makeupTime}:00`).toISOString()
+        : undefined;
       await api.post('/api/v1/leaves/student', {
         sessionId: leaveModalSession.id,
         reason: finalReason,
-        rescheduledTo,
+        ...(rescheduledTo ? { rescheduledTo } : {}),
       });
-      toast.success('Đã gửi đơn báo nghỉ và đề xuất lịch học bù tới gia sư!');
+      toast.success(
+        leaveWithMakeup
+          ? 'Đã gửi đơn báo nghỉ và đề xuất lịch học bù tới gia sư!'
+          : 'Đã gửi đơn báo nghỉ (không học bù) tới gia sư!',
+      );
       setLeaveModalSession(null);
       if (selectedClassId) await fetchSessionsForClass(selectedClassId);
     } catch (err: any) {
@@ -502,15 +584,19 @@ export default function ParentAttendance() {
     }
   };
 
-  // Legacy Trial evaluation
+  // Đánh giá dạy thử qua luồng chuẩn /tutor-requests/:id/evaluate-trial
   const handleLegacyReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewingClass) return;
+    if (!reviewingClass.tutorRequestId) {
+      toast.error('Vui lòng vào mục "Yêu cầu tìm gia sư" để đánh giá buổi dạy thử.');
+      return;
+    }
     setSubmitting(true);
     try {
-      const res = await api.post(`/api/v1/sessions/class/${reviewingClass.id}/trial-review`, {
-        action: decision,
-        reason: decision !== 'ACCEPT' ? reason : undefined,
+      const res = await api.post(`/api/v1/tutor-requests/${reviewingClass.tutorRequestId}/evaluate-trial`, {
+        passed: decision === 'ACCEPT',
+        comment: decision !== 'ACCEPT' ? reason : 'Đạt yêu cầu',
       });
       toast.success(res.data?.message || 'Đã gửi đánh giá dạy thử!');
       setReviewingClass(null);
@@ -529,16 +615,6 @@ export default function ParentAttendance() {
       badge="Phụ Huynh"
     >
       <div className="w-full space-y-5 text-left font-sans text-slate-700">
-        {/* Top bar */}
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <Link
-            to="/client/leaves"
-            className="text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3.5 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5"
-          >
-            <Calendar size={14} /> Quản lý Đơn báo nghỉ & Học bù
-          </Link>
-        </div>
-
         {/* MÀN HÌNH CHI TIẾT BUỔI HỌC & LỚP HỌC (Dedicated Detail Screen) */}
         {detailSession ? (() => {
           const detailClass = detailSession.classInfo || currentClass || teachingClasses.find((c: any) => c.id === detailSession.classId);
@@ -638,12 +714,23 @@ export default function ParentAttendance() {
                       </span>
                     </div>
                   </div>
-                  <Link
-                    to="/client/leaves"
-                    className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shrink-0 transition-all inline-flex items-center gap-1"
-                  >
-                    Duyệt lịch bù ngay &rarr;
-                  </Link>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={approvingTutorLeaveId === pendingLeave.leave?.id}
+                      onClick={() => handleApproveTutorLeave(pendingLeave.leave.id)}
+                      className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition-all inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <Check size={13} />
+                      {approvingTutorLeaveId === pendingLeave.leave?.id ? 'Đang duyệt...' : 'Đồng ý lịch bù'}
+                    </button>
+                    <Link
+                      to="/client/leaves"
+                      className="px-3 py-1.5 bg-white border border-purple-300 hover:bg-purple-100 text-purple-800 font-bold rounded-xl transition-all inline-flex items-center gap-1"
+                    >
+                      Chi tiết &rarr;
+                    </Link>
+                  </div>
                 </div>
               )}
               {/* Thanh điều hướng quay lại & Tiêu đề buổi học */}
@@ -897,133 +984,215 @@ export default function ParentAttendance() {
             </div>
           ) : (
             <div className="space-y-4">
-              {/* THANH ĐIỀU KHIỂN & TAB TỪNG ĐỨA CON */}
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
-                {/* Danh sách Tab từng đứa con */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {studentsWithClasses.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedStudentFilter('ALL');
-                        setSelectedTutorClassFilter('ALL');
-                        if (teachingClasses.length > 0) setSelectedClassId(teachingClasses[0].id);
-                      }}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all inline-flex items-center gap-1.5 ${
-                        selectedStudentFilter === 'ALL'
-                          ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/20'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      Tất cả các con ({teachingClasses.length} lớp)
-                    </button>
-                  )}
-
-                  {studentsWithClasses.map(({ student, classes }) => {
-                    const isSelected = selectedStudentFilter === student.id;
-                    const subjects = classes.map((c) => `${c.tutorRequest?.subject || 'Lớp'} (${c.tutor?.fullName || 'GS'})`).join(', ');
-                    return (
-                      <button
-                        key={student.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedStudentFilter(student.id);
-                          setSelectedTutorClassFilter('ALL');
-                          if (classes.length > 0) setSelectedClassId(classes[0].id);
-                        }}
-                        className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all inline-flex items-center gap-2 ${
-                          isSelected
-                            ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/20'
-                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                        }`}
-                      >
-                        <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
-                          isSelected ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'
-                        }`}>
-                          {student.fullName ? student.fullName.charAt(0).toUpperCase() : 'B'}
-                        </span>
-                        <span>Bé {student.fullName}</span>
-                        <span className={`text-[11px] font-medium ${isSelected ? 'text-indigo-100' : 'text-slate-500'}`}>
-                          • {subjects}
-                        </span>
-                      </button>
-                    );
-                  })}
-
-                  {closedClasses.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => handleTabSwitch(activeMainTab === 'CLOSED' ? 'TEACHING' : 'CLOSED')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
-                        activeMainTab === 'CLOSED'
-                          ? 'bg-slate-800 text-white'
-                          : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border border-slate-200'
-                      }`}
-                    >
-                      {activeMainTab === 'CLOSED' ? '← Về lớp đang học' : `Lớp đã kết thúc (${closedClasses.length})`}
-                    </button>
-                  )}
-
-                  {trialClasses.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => handleTabSwitch('TRIAL')}
-                      className="px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 inline-flex items-center gap-1"
-                    >
-                      <Star size={13} /> Chờ đánh giá dạy thử ({trialClasses.length})
-                    </button>
-                  )}
-                </div>
-
-                {/* View switcher & Sinh lịch */}
-                <div className="flex items-center gap-2 self-end md:self-auto shrink-0">
-                  <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('WEEKLY')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        viewMode === 'WEEKLY'
-                          ? 'bg-white text-indigo-700 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-800'
-                      }`}
-                    >
-                      Lịch học theo tuần
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('MONTHLY')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        viewMode === 'MONTHLY'
-                          ? 'bg-white text-indigo-700 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-800'
-                      }`}
-                    >
-                      Tổng hợp theo tháng
-                    </button>
-                  </div>
-
-                  {currentClass?.status === 'TEACHING' && (
-                    <button
-                      type="button"
-                      onClick={() => handleGenerateMonthlySessions()}
-                      disabled={generatingMonth}
-                      className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-xl cursor-pointer transition-all disabled:opacity-50"
-                    >
-                      {generatingMonth
-                        ? 'Đang sinh lịch...'
-                        : viewMode === 'MONTHLY'
-                        ? `+ Sinh lịch tháng ${selectedMonthYear.month}/${selectedMonthYear.year}`
-                        : `+ Sinh lịch tháng ${weekAnchorDate.getMonth() + 1}/${weekAnchorDate.getFullYear()}`}
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* DANH SÁCH GIA SƯ ĐANG PHỤ TRÁCH ĐỨA CON ĐANG CHỌN */}
+              {/* THANH ĐIỀU KHIỂN: 3 DROPDOWN ĐỘC LẬP (HỌC SINH • GIA SƯ • MÔN HỌC) */}
               {(() => {
-                const studentClasses = (activeMainTab === 'CLOSED' ? closedClasses : teachingClasses).filter((c: any) =>
-                  selectedStudentFilter === 'ALL' ? true : c.student?.id === selectedStudentFilter
+                const activeSourceClasses = activeMainTab === 'CLOSED' ? closedClasses : teachingClasses;
+
+                // Option Gia sư (gom theo tutor.id để 1 GS dạy nhiều con chỉ hiện 1 dòng)
+                const tutorMap = new Map<string, { id: string; name: string; count: number }>();
+                activeSourceClasses
+                  .filter((c: any) => (selectedStudentFilter === 'ALL' ? true : c.student?.id === selectedStudentFilter))
+                  .forEach((c: any) => {
+                    const tid = c.tutor?.id;
+                    if (!tid) return;
+                    const existing = tutorMap.get(tid);
+                    if (existing) existing.count += 1;
+                    else tutorMap.set(tid, { id: tid, name: c.tutor?.fullName || 'Gia sư', count: 1 });
+                  });
+                const tutorOptions = Array.from(tutorMap.values());
+
+                // Option Môn học
+                const subjectMap = new Map<string, number>();
+                activeSourceClasses
+                  .filter((c: any) => {
+                    if (selectedStudentFilter !== 'ALL' && c.student?.id !== selectedStudentFilter) return false;
+                    if (selectedTutorIdFilter !== 'ALL' && c.tutor?.id !== selectedTutorIdFilter) return false;
+                    return true;
+                  })
+                  .forEach((c: any) => {
+                    const subj = (c.tutorRequest?.subject || '').trim();
+                    if (!subj) return;
+                    subjectMap.set(subj, (subjectMap.get(subj) || 0) + 1);
+                  });
+                const subjectOptions = Array.from(subjectMap.entries());
+
+                const hasActiveFilters =
+                  selectedStudentFilter !== 'ALL' ||
+                  selectedTutorIdFilter !== 'ALL' ||
+                  selectedSubjectFilter !== 'ALL' ||
+                  selectedTutorClassFilter !== 'ALL';
+
+                return (
+                  <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                      {/* 1. Dropdown Học sinh */}
+                      <select
+                        aria-label="Lọc theo học sinh"
+                        value={selectedStudentFilter}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setSelectedStudentFilter(val);
+                          setSelectedTutorIdFilter('ALL');
+                          setSelectedSubjectFilter('ALL');
+                          setSelectedTutorClassFilter('ALL');
+                          if (val === 'ALL') {
+                            if (activeSourceClasses.length > 0) setSelectedClassId(activeSourceClasses[0].id);
+                          } else {
+                            const found = studentsWithClasses.find((item) => item.student.id === val);
+                            if (found && found.classes.length > 0) {
+                              setSelectedClassId(found.classes[0].id);
+                            }
+                          }
+                        }}
+                        className="px-3 py-2 bg-slate-50 hover:bg-white border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl text-xs font-semibold text-slate-800 outline-none cursor-pointer transition-all"
+                      >
+                        <option value="ALL">
+                          Tất cả học sinh ({studentsWithClasses.length})
+                        </option>
+                        {studentsWithClasses.map(({ student, classes }) => (
+                          <option key={student.id} value={student.id}>
+                            Bé {student.fullName} ({classes.length} lớp)
+                          </option>
+                        ))}
+                      </select>
+
+                      {/* 2. Dropdown Gia sư (gom theo tutor.id) */}
+                      <select
+                        aria-label="Lọc theo gia sư"
+                        value={selectedTutorIdFilter}
+                        onChange={(e) => {
+                          setSelectedTutorIdFilter(e.target.value);
+                          setSelectedSubjectFilter('ALL');
+                          setSelectedTutorClassFilter('ALL');
+                        }}
+                        className="px-3 py-2 bg-slate-50 hover:bg-white border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl text-xs font-semibold text-slate-800 outline-none cursor-pointer transition-all"
+                      >
+                        <option value="ALL">
+                          Tất cả gia sư ({tutorOptions.length})
+                        </option>
+                        {tutorOptions.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            GS. {t.name} ({t.count} lớp)
+                          </option>
+                        ))}
+                      </select>
+
+                      {/* 3. Dropdown Môn học */}
+                      {subjectOptions.length > 1 && (
+                        <select
+                          aria-label="Lọc theo môn học"
+                          value={selectedSubjectFilter}
+                          onChange={(e) => {
+                            setSelectedSubjectFilter(e.target.value);
+                            setSelectedTutorClassFilter('ALL');
+                          }}
+                          className="px-3 py-2 bg-slate-50 hover:bg-white border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl text-xs font-semibold text-slate-800 outline-none cursor-pointer transition-all"
+                        >
+                          <option value="ALL">
+                            Tất cả môn ({subjectOptions.length})
+                          </option>
+                          {subjectOptions.map(([subj, count]) => (
+                            <option key={subj} value={subj}>
+                              {subj} ({count})
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {hasActiveFilters && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedStudentFilter('ALL');
+                            setSelectedTutorIdFilter('ALL');
+                            setSelectedSubjectFilter('ALL');
+                            setSelectedTutorClassFilter('ALL');
+                          }}
+                          className="px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer transition-colors"
+                        >
+                          Xóa lọc
+                        </button>
+                      )}
+
+                      {closedClasses.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleTabSwitch(activeMainTab === 'CLOSED' ? 'TEACHING' : 'CLOSED')}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+                            activeMainTab === 'CLOSED'
+                              ? 'bg-slate-800 text-white'
+                              : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border border-slate-200'
+                          }`}
+                        >
+                          {activeMainTab === 'CLOSED' ? '← Về lớp đang học' : `Lớp đã kết thúc (${closedClasses.length})`}
+                        </button>
+                      )}
+
+                      {trialClasses.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleTabSwitch('TRIAL')}
+                          className="px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 inline-flex items-center gap-1"
+                        >
+                          <Star size={13} /> Chờ đánh giá dạy thử ({trialClasses.length})
+                        </button>
+                      )}
+                    </div>
+
+                    {/* View switcher & Sinh lịch */}
+                    <div className="flex items-center gap-2 self-end lg:self-auto shrink-0">
+                      <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('WEEKLY')}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            viewMode === 'WEEKLY'
+                              ? 'bg-white text-indigo-700 shadow-xs'
+                              : 'text-slate-600 hover:text-slate-800'
+                          }`}
+                        >
+                          Lịch học theo tuần
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('MONTHLY')}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            viewMode === 'MONTHLY'
+                              ? 'bg-white text-indigo-700 shadow-xs'
+                              : 'text-slate-600 hover:text-slate-800'
+                          }`}
+                        >
+                          Tổng hợp theo tháng
+                        </button>
+                      </div>
+
+                      {currentClass?.status === 'TEACHING' && (
+                        <button
+                          type="button"
+                          onClick={() => handleGenerateMonthlySessions()}
+                          disabled={generatingMonth}
+                          className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-xl cursor-pointer transition-all disabled:opacity-50"
+                        >
+                          {generatingMonth
+                            ? 'Đang sinh lịch...'
+                            : viewMode === 'MONTHLY'
+                            ? `+ Sinh lịch tháng ${selectedMonthYear.month}/${selectedMonthYear.year}`
+                            : `+ Sinh lịch tháng ${weekAnchorDate.getMonth() + 1}/${weekAnchorDate.getFullYear()}`}
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 );
+              })()}
+
+              {/* DANH SÁCH GIA SƯ ĐANG PHỤ TRÁCH (Dạng kéo ngang, luôn gọn 1 hàng dù có 10-20 lớp) */}
+              {(() => {
+                const studentClasses = (activeMainTab === 'CLOSED' ? closedClasses : teachingClasses).filter((c: any) => {
+                  if (selectedStudentFilter !== 'ALL' && c.student?.id !== selectedStudentFilter) return false;
+                  if (selectedTutorIdFilter !== 'ALL' && c.tutor?.id !== selectedTutorIdFilter) return false;
+                  if (selectedSubjectFilter !== 'ALL' && (c.tutorRequest?.subject || '').trim() !== selectedSubjectFilter) return false;
+                  return true;
+                });
                 if (studentClasses.length === 0) return null;
 
                 return (
@@ -1035,21 +1204,46 @@ export default function ParentAttendance() {
                           Gia sư đang phụ trách ({studentClasses.length} lớp)
                         </span>
                         <span className="text-[11px] font-normal text-slate-400">
-                          • Bấm vào thẻ gia sư để lọc riêng lịch & học phí của gia sư đó
+                          • Bấm vào thẻ để lọc riêng lịch & học phí
                         </span>
                       </div>
-                      {selectedTutorClassFilter !== 'ALL' && (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedTutorClassFilter('ALL')}
-                          className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
-                        >
-                          Xem tất cả gia sư ({studentClasses.length})
-                        </button>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {selectedTutorClassFilter !== 'ALL' && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTutorClassFilter('ALL')}
+                            className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                          >
+                            Xem tất cả ({studentClasses.length})
+                          </button>
+                        )}
+                        {studentClasses.length > 2 && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label="Kéo trái"
+                              onClick={() => tutorRailRef.current?.scrollBy({ left: -320, behavior: 'smooth' })}
+                              className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-indigo-300 text-slate-600 flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <ChevronLeft size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Kéo phải"
+                              onClick={() => tutorRailRef.current?.scrollBy({ left: 320, behavior: 'smooth' })}
+                              className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-indigo-300 text-slate-600 flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <ChevronRight size={15} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div
+                      ref={tutorRailRef}
+                      className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory scroll-smooth"
+                    >
                       {studentClasses.map((cls: any) => {
                         const isFiltered = selectedTutorClassFilter === cls.id;
                         const fee = Number(cls.hourlyRate || cls.tutorRequest?.hourlyRate || 200000);
@@ -1062,24 +1256,29 @@ export default function ParentAttendance() {
                               setSelectedClassId(cls.id);
                               setSelectedTutorClassFilter((prev) => (prev === cls.id ? 'ALL' : cls.id));
                             }}
-                            className={`p-3.5 rounded-xl border transition-all cursor-pointer space-y-2 ${
+                            className={`w-[285px] sm:w-[300px] shrink-0 snap-start p-3.5 rounded-xl border transition-all cursor-pointer space-y-2 ${
                               isFiltered
                                 ? 'bg-indigo-50/70 border-indigo-400 ring-2 ring-indigo-500/20 shadow-xs'
                                 : 'bg-slate-50/70 border-slate-200/80 hover:border-indigo-300 hover:bg-white'
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <div className="text-xs font-extrabold text-slate-900">
+                              <div className="min-w-0">
+                                <div className="text-xs font-extrabold text-slate-900 truncate">
                                   {cls.tutorRequest?.subject || 'Môn học'}{' '}
                                   <span className="font-semibold text-slate-500">
-                                    (Lớp {cls.student?.grade || cls.tutorRequest?.grade || '—'})
+                                    ({formatGradeLabel(cls.student?.grade || cls.tutorRequest?.grade)})
                                   </span>
                                 </div>
+                                {selectedStudentFilter === 'ALL' && cls.student?.fullName && (
+                                  <div className="text-[11px] font-medium text-slate-500 truncate mt-0.5">
+                                    Bé {cls.student.fullName}
+                                  </div>
+                                )}
                                 <div className="text-xs font-bold text-indigo-700 mt-0.5 flex items-center gap-1.5">
-                                  <span>GS. {cls.tutor?.fullName || 'Gia sư'}</span>
+                                  <span className="truncate">GS. {cls.tutor?.fullName || 'Gia sư'}</span>
                                   {cls.tutor?.ratingAvg && (
-                                    <span className="text-[11px] font-bold text-amber-600 inline-flex items-center gap-0.5">
+                                    <span className="text-[11px] font-bold text-amber-600 inline-flex items-center gap-0.5 shrink-0">
                                       <Star size={11} fill="#d97706" /> {Number(cls.tutor.ratingAvg).toFixed(1)}
                                     </span>
                                   )}
@@ -1223,6 +1422,8 @@ export default function ParentAttendance() {
                                   ).filter((s) => {
                                     const clsObj = s.classInfo || currentClass;
                                     if (selectedStudentFilter !== 'ALL' && clsObj?.student?.id !== selectedStudentFilter) return false;
+                                    if (selectedTutorIdFilter !== 'ALL' && clsObj?.tutor?.id !== selectedTutorIdFilter) return false;
+                                    if (selectedSubjectFilter !== 'ALL' && (clsObj?.tutorRequest?.subject || '').trim() !== selectedSubjectFilter) return false;
                                     if (selectedTutorClassFilter !== 'ALL' && s.classId !== selectedTutorClassFilter && clsObj?.id !== selectedTutorClassFilter) return false;
                                     return true;
                                   });
@@ -1348,6 +1549,8 @@ export default function ParentAttendance() {
                   const sourceList = (allClassesSessions.length > 0 ? allClassesSessions : sessions).filter((s) => {
                     const clsObj = s.classInfo || currentClass;
                     if (selectedStudentFilter !== 'ALL' && clsObj?.student?.id !== selectedStudentFilter) return false;
+                    if (selectedTutorIdFilter !== 'ALL' && clsObj?.tutor?.id !== selectedTutorIdFilter) return false;
+                    if (selectedSubjectFilter !== 'ALL' && (clsObj?.tutorRequest?.subject || '').trim() !== selectedSubjectFilter) return false;
                     if (selectedTutorClassFilter !== 'ALL' && s.classId !== selectedTutorClassFilter && clsObj?.id !== selectedTutorClassFilter) return false;
                     return true;
                   });
@@ -1550,55 +1753,6 @@ export default function ParentAttendance() {
                           </span>
                         </div>
                       </div>
-
-                      {/* Đối soát riêng từng gia sư (khi có >= 2 gia sư trong tháng) */}
-                      {tutorBreakdowns.length > 1 && (
-                        <div className="bg-slate-50/90 rounded-xl border border-slate-200/80 p-4 space-y-2.5">
-                          <div className="flex items-center justify-between flex-wrap gap-2">
-                            <h5 className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                              Đối soát riêng từng Gia sư ({tutorBreakdowns.length} gia sư)
-                            </h5>
-                            <span className="text-[11px] text-slate-400">
-                              Bấm vào từng gia sư để lọc chi tiết & thanh toán riêng cuối tháng
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                            {tutorBreakdowns.map((item) => {
-                              const cls = item.classObj;
-                              const rate = Number(cls?.hourlyRate || cls?.tutorRequest?.hourlyRate || 200000);
-                              return (
-                                <div
-                                  key={cls?.id || Math.random()}
-                                  onClick={() => {
-                                    if (cls?.id) {
-                                      setSelectedClassId(cls.id);
-                                      setSelectedTutorClassFilter(cls.id);
-                                    }
-                                  }}
-                                  className="bg-white p-3 rounded-xl border border-slate-200/80 hover:border-indigo-300 transition-all cursor-pointer flex items-center justify-between gap-2 shadow-xs"
-                                >
-                                  <div className="min-w-0">
-                                    <div className="text-xs font-bold text-slate-800 truncate">
-                                      GS. {cls?.tutor?.fullName || 'Gia sư'} • {cls?.tutorRequest?.subject || 'Môn'}
-                                    </div>
-                                    <div className="text-[11px] text-slate-500 mt-0.5">
-                                      Đã dạy: <strong className="text-emerald-700">{item.completedCount} buổi</strong> ({rate.toLocaleString('vi-VN')} đ/b)
-                                    </div>
-                                  </div>
-                                  <div className="text-right shrink-0">
-                                    <div className="text-sm font-black text-indigo-700">
-                                      {item.totalFee.toLocaleString('vi-VN')} đ
-                                    </div>
-                                    <span className="text-[10px] font-semibold text-indigo-600 hover:underline">
-                                      Lọc riêng &rarr;
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
 
                       {/* Bộ lọc trạng thái con */}
                       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -2059,28 +2213,61 @@ export default function ParentAttendance() {
                     className="w-full p-2.5 border border-slate-200 rounded-xl"
                   />
                 )}
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Ngày đề xuất học bù *</label>
-                    <DateInput
-                      required
-                      min={new Date().toISOString().split('T')[0]}
-                      value={makeupDate}
-                      onChange={(iso) => setMakeupDate(iso)}
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Giờ học bù *</label>
-                    <input
-                      type="time"
-                      required
-                      value={makeupTime}
-                      onChange={(e) => setMakeupTime(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl"
-                    />
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Hình thức nghỉ</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setLeaveWithMakeup(true)}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                        leaveWithMakeup
+                          ? 'bg-indigo-50 border-indigo-400 text-indigo-700'
+                          : 'bg-slate-50 border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      Nghỉ & Học bù
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLeaveWithMakeup(false)}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                        !leaveWithMakeup
+                          ? 'bg-amber-50 border-amber-400 text-amber-800'
+                          : 'bg-slate-50 border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      Nghỉ không học bù
+                    </button>
                   </div>
                 </div>
+                {leaveWithMakeup ? (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Ngày đề xuất học bù *</label>
+                      <DateInput
+                        required
+                        min={new Date().toISOString().split('T')[0]}
+                        value={makeupDate}
+                        onChange={(iso) => setMakeupDate(iso)}
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Giờ học bù *</label>
+                      <input
+                        type="time"
+                        required
+                        value={makeupTime}
+                        onChange={(e) => setMakeupTime(e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-[11px]">
+                    Buổi học này sẽ được hủy khi gia sư duyệt, không tạo buổi bù và không tính học phí tháng.
+                  </div>
+                )}
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
@@ -2107,40 +2294,66 @@ export default function ParentAttendance() {
           <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-100">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <h4 className="text-base font-bold text-slate-800">Hỗ trợ Đổi gia sư / Dừng lớp</h4>
+                <h4 className="text-base font-bold text-slate-800">Yêu Cầu Đổi Gia Sư / Bảo Hành Lớp</h4>
                 <button onClick={() => setSupportPolicyOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                   <X size={18} />
                 </button>
               </div>
-              <div className="space-y-2.5 text-xs text-slate-600 leading-relaxed">
-                <p>
-                  Theo quy trình chuẩn hóa của trung tâm, yêu cầu <strong>đổi gia sư giữa chừng</strong> hoặc <strong>dừng lớp chính thức</strong> sẽ do bộ phận Quản trị / Học vụ trực tiếp tiếp nhận và hỗ trợ xử lý theo chính sách hợp đồng.
-                </p>
-                <p>
-                  Nếu có vấn đề phát sinh với gia sư hiện tại, bạn có thể bấm nút <strong>Gửi khiếu nại</strong> ngay trên thẻ lớp học hoặc tạo một yêu cầu tìm gia sư mới.
-                </p>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setSupportPolicyOpen(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs cursor-pointer"
-                >
-                  Đã hiểu
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!selectedClassId || !warrantyReason.trim()) {
+                    toast.error('Vui lòng nhập lý do cần đổi gia sư hoặc dừng lớp');
+                    return;
+                  }
+                  setWarrantySubmitting(true);
+                  try {
+                    const res = await api.post(`/api/v1/finance/class/${selectedClassId}/warranty-claim`, {
+                      reason: warrantyReason.trim(),
+                    });
+                    toast.success(res.data?.message || 'Đã gửi yêu cầu đổi gia sư tới trung tâm!');
                     setSupportPolicyOpen(false);
-                    setClassReviewRating(1);
-                    setClassReviewComment('');
-                    setClassReviewModal({ open: true, isComplaint: true });
-                  }}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs cursor-pointer"
-                >
-                  Gửi khiếu nại hỗ trợ
-                </button>
-              </div>
+                    setWarrantyReason('');
+                    await fetchAllData();
+                  } catch (err: any) {
+                    toast.error(err.response?.data?.message || 'Gửi yêu cầu thất bại');
+                  } finally {
+                    setWarrantySubmitting(false);
+                  }
+                }}
+                className="space-y-3 text-xs"
+              >
+                <p className="text-slate-600 leading-relaxed">
+                  Gửi yêu cầu trực tiếp tới bộ phận Học vụ để được hỗ trợ <strong>đổi gia sư mới phù hợp hơn</strong> hoặc tạm dừng lớp học.
+                </p>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Lý do yêu cầu *</label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={warrantyReason}
+                    onChange={(e) => setWarrantyReason(e.target.value)}
+                    placeholder="VD: Phương pháp giảng dạy chưa phù hợp với con, mong muốn đổi gia sư khác..."
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setSupportPolicyOpen(false)}
+                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={warrantySubmitting}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl cursor-pointer disabled:opacity-50"
+                  >
+                    {warrantySubmitting ? 'Đang gửi...' : 'Gửi yêu cầu đổi gia sư'}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}

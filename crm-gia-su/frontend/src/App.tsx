@@ -1,34 +1,34 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { Suspense, lazy } from 'react';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import Login from './portals/auth/Login';
-import Register from './portals/auth/Register';
-import ForgotPassword from './portals/auth/ForgotPassword';
-import ProfileSelect from './portals/auth/ProfileSelect';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import PortalSelector from './portals/shared/PortalSelector';
-import ClientPortal from './portals/client/ClientPortal';
-import TutorPortal from './portals/tutor/TutorPortal';
-import TutorProfile from './portals/tutor/TutorProfile';
-import LandingPage from './pages/LandingPage';
-import RequestTutor from './portals/client/RequestTutor';
-import MyChildren from './portals/client/MyChildren';
-import TutorJobs from './portals/tutor/TutorJobs';
-import SalesMatching from './portals/admin-crm/SalesMatching';
-import TutorAttendance from './portals/tutor/TutorAttendance';
-import ParentAttendance from './portals/client/ParentAttendance';
-import AcademicDisputes from './portals/admin-crm/AcademicDisputes';
-import LeavesManager from './portals/shared/LeavesManager';
-import AdminCRM from './portals/admin-crm/AdminCRM';
-import AdminPortalWrapper from './portals/admin-crm/AdminPortalWrapper';
-import MyRequests from './portals/client/MyRequests';
-import TutorTransactions from './portals/tutor/TutorTransactions';
-import TutorReviews from './portals/tutor/TutorReviews';
-import TutorClassDetails from './portals/tutor/TutorClassDetails';
+
+const Login = lazy(() => import('./portals/auth/Login'));
+const Register = lazy(() => import('./portals/auth/Register'));
+const ForgotPassword = lazy(() => import('./portals/auth/ForgotPassword'));
+const ProfileSelect = lazy(() => import('./portals/auth/ProfileSelect'));
+const PortalSelector = lazy(() => import('./portals/shared/PortalSelector'));
+const ClientPortal = lazy(() => import('./portals/client/ClientPortal'));
+const TutorPortal = lazy(() => import('./portals/tutor/TutorPortal'));
+const TutorProfile = lazy(() => import('./portals/tutor/TutorProfile'));
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const RequestTutor = lazy(() => import('./portals/client/RequestTutor'));
+const MyChildren = lazy(() => import('./portals/client/MyChildren'));
+const TutorJobs = lazy(() => import('./portals/tutor/TutorJobs'));
+const TutorAttendance = lazy(() => import('./portals/tutor/TutorAttendance'));
+const ParentAttendance = lazy(() => import('./portals/client/ParentAttendance'));
+const LeavesManager = lazy(() => import('./portals/shared/LeavesManager'));
+const AdminPortalWrapper = lazy(() => import('./portals/admin-crm/AdminPortalWrapper'));
+const MyRequests = lazy(() => import('./portals/client/MyRequests'));
+const TutorTransactions = lazy(() => import('./portals/tutor/TutorTransactions'));
+const TutorReviews = lazy(() => import('./portals/tutor/TutorReviews'));
+const TutorClassDetails = lazy(() => import('./portals/tutor/TutorClassDetails'));
 
 function App() {
   return (
     <Router>
       <Toaster position="top-right" />
+      <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-[#f8fafc] text-xs font-semibold text-slate-500">Đang tải...</div>}>
       <Routes>
         {/* 1. Trang giới thiệu Landing Page tại Root (/) */}
         <Route path="/" element={<LandingPage />} />
@@ -57,7 +57,7 @@ function App() {
           </ProtectedRoute>
         } />
         <Route path="/client" element={
-          <ProtectedRoute allowedRoles={['PARENT', 'STUDENT']}>
+          <ProtectedRoute allowedRoles={['PARENT']}>
             <ClientPortal />
           </ProtectedRoute>
         } />
@@ -71,7 +71,22 @@ function App() {
             <MyRequests />
           </ProtectedRoute>
         } />
+        <Route path="/client/requests/:requestId" element={
+          <ProtectedRoute allowedRoles={['PARENT']}>
+            <MyRequests />
+          </ProtectedRoute>
+        } />
         <Route path="/client/children" element={
+          <ProtectedRoute allowedRoles={['PARENT']}>
+            <MyChildren />
+          </ProtectedRoute>
+        } />
+        <Route path="/client/children/new" element={
+          <ProtectedRoute allowedRoles={['PARENT']}>
+            <MyChildren />
+          </ProtectedRoute>
+        } />
+        <Route path="/client/children/:studentId/edit" element={
           <ProtectedRoute allowedRoles={['PARENT']}>
             <MyChildren />
           </ProtectedRoute>
@@ -127,6 +142,7 @@ function App() {
           </ProtectedRoute>
         } />
       </Routes>
+      </Suspense>
     </Router>
   );
 }

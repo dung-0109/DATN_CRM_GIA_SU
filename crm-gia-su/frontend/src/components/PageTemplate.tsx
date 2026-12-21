@@ -26,6 +26,8 @@ import {
   ShieldCheck,
   Mail,
   Home,
+  KeyRound,
+  Bell,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
@@ -74,8 +76,16 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Modal Thông tin tài khoản
+  // Modal Thông tin tài khoản & Đổi mật khẩu
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [changePwdModalOpen, setChangePwdModalOpen] = useState(false);
+  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [pwdSaving, setPwdSaving] = useState(false);
+
+  // Notification Bell
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<Array<{ id: string; title: string; desc: string; link: string; tone: string; isDb?: boolean }>>([]);
+  const notifRef = useRef<HTMLDivElement | null>(null);
 
   // Modal Hồ sơ gia đình (dùng cho Cổng Phụ Huynh ở mọi trang)
   const [familyModalOpen, setFamilyModalOpen] = useState(false);
@@ -83,6 +93,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
   const [familySaving, setFamilySaving] = useState(false);
   const [familyForm, setFamilyForm] = useState({
     fullName: '',
+    email: '',
     address: '',
     district: '',
     province: '',
@@ -106,8 +117,95 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
 
   useEffect(() => {
     setUserMenuOpen(false);
+    setNotifOpen(false);
     setMobileOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!hasSidebar) return;
+    let cancelled = false;
+    const loadNotifs = async () => {
+      const items: Array<{ id: string; title: string; desc: string; link: string; tone: string; isDb?: boolean }> = [];
+      try {
+        // Lấy thông báo chưa đọc từ bảng notifications trong DB
+        const dbNotifRes = await api.get('/api/v1/notifications?limit=15').catch(() => null);
+        const dbNotifs = Array.isArray(dbNotifRes?.data?.items) ? dbNotifRes.data.items : [];
+        dbNotifs
+          .filter((n: any) => !n.isRead)
+          .forEach((n: any) => {
+            items.push({
+              id: n.id,
+              title: n.title,
+              desc: n.content,
+              link: n.deepLink || (isClientPortal ? '/client' : '/tutor'),
+              tone: 'indigo',
+              isDb: true,
+            });
+          });
+
+        if (isClientPortal) {
+          const [reqsRes, leavesRes, clsRes] = await Promise.allSettled([
+            api.get('/api/v1/tutor-requests/my'),
+            api.get('/api/v1/leaves'),
+            api.get('/api/v1/crm/parent/classes'),
+          ]);
+          const reqs = reqsRes.status === 'fulfilled' && Array.isArray(reqsRes.value.data) ? reqsRes.value.data : [];
+          reqs.forEach((r: any) => {
+            if (r.proposedTutorId && !r.clientApprovedAt && !r.depositPaid && r.status !== 'CANCELLED') {
+              items.push({ id: `prop-${r.id}`, title: `Duyệt gia sư môn ${r.subject}`, desc: `GS ${r.proposedTutor?.fullName || ''} đang chờ bạn duyệt`, link: '/client/requests', tone: 'amber' });
+            } else if (r.proposedTutorId && r.depositPaid && !r.trialScheduleClient && r.status !== 'CANCELLED') {
+              items.push({ id: `sched-${r.id}`, title: `Chọn lịch dạy thử ${r.subject}`, desc: 'Gia sư đã nộp cọc, mời bạn đề xuất lịch thử', link: '/client/requests', tone: 'indigo' });
+            } else if (r.proposedTutorId && r.trialCompleted && r.clientTrialPassed === null) {
+              items.push({ id: `eval-${r.id}`, title: `Đánh giá dạy thử ${r.subject}`, desc: 'Gia sư đã dạy thử xong, mời bạn đánh giá', link: '/client/requests', tone: 'emerald' });
+            }
+          });
+          const tLeaves = leavesRes.status === 'fulfilled' ? leavesRes.value.data?.tutorLeaves || [] : [];
+          tLeaves.filter((l: any) => l.status === 'PENDING').forEach((l: any) => {
+            items.push({ id: `tl-${l.id}`, title: 'Gia sư xin nghỉ / dời lịch', desc: l.reason || 'Chờ bạn duyệt lịch bù', link: '/client/leaves', tone: 'sky' });
+          });
+          const clss = clsRes.status === 'fulfilled' && Array.isArray(clsRes.value.data) ? clsRes.value.data : [];
+          const attCount = clss.reduce((sum: number, c: any) => sum + (c.sessions?.filter((s: any) => s.status === 'ATTENDED').length || 0), 0);
+          if (attCount > 0) {
+            items.push({ id: 'att-pend', title: `${attCount} buổi học chờ xác nhận`, desc: 'Kiểm tra nhật ký và xác nhận hoàn thành', link: '/client/attendance', tone: 'amber' });
+          }
+        } else if (isTutorPortal) {
+          const [clsRes, leavesRes, slipRes] = await Promise.allSettled([
+            api.get('/api/v1/crm/tutor/classes'),
+            api.get('/api/v1/leaves'),
+            api.get('/api/v1/finance/refund-slips/my'),
+          ]);
+          const clss = clsRes.status === 'fulfilled' && Array.isArray(clsRes.value.data) ? clsRes.value.data : [];
+          clss.filter((c: any) => c.status === 'DEPOSIT').forEach((c: any) => {
+            items.push({ id: `dep-${c.id}`, title: `Chờ nộp cọc lớp ${c.tutorRequest?.subject || ''}`, desc: 'Nộp cọc để mở khóa SĐT & địa chỉ phụ huynh', link: `/tutor/classes/${c.id}`, tone: 'amber' });
+          });
+          const sLeaves = leavesRes.status === 'fulfilled' ? leavesRes.value.data?.studentLeaves || [] : [];
+          sLeaves.filter((l: any) => l.status === 'PENDING').forEach((l: any) => {
+            items.push({ id: `sl-${l.id}`, title: 'Học sinh xin nghỉ / học bù', desc: l.reason || 'Chờ bạn xác nhận lịch bù', link: '/tutor/attendance?tab=LEAVES', tone: 'sky' });
+          });
+          const slips = slipRes.status === 'fulfilled' && Array.isArray(slipRes.value.data) ? slipRes.value.data : [];
+          slips.filter((s: any) => s.status === 'TRANSFERRED').forEach((s: any) => {
+            items.push({ id: `rf-${s.id}`, title: 'Đã chuyển tiền hoàn cọc', desc: `Mã GD: ${s.transferRefCode || ''} • Xác nhận đã nhận`, link: '/tutor/transactions', tone: 'emerald' });
+          });
+        }
+      } catch {
+        // ignore notification fetch errors
+      }
+      if (!cancelled) setNotifications(items);
+    };
+    loadNotifs();
+    return () => {
+      cancelled = true;
+    };
+  }, [hasSidebar, isClientPortal, isTutorPortal, location.pathname]);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const handleClickOut = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) setNotifOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOut);
+    return () => document.removeEventListener('mousedown', handleClickOut);
+  }, [notifOpen]);
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -136,6 +234,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
       const pData = res.data;
       setFamilyForm({
         fullName: pData?.fullName || activeProfile?.name || '',
+        email: pData?.user?.email || user?.email || '',
         address: pData?.address || '',
         district: pData?.district || '',
         province: pData?.province || '',
@@ -166,6 +265,32 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
     }
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pwdForm.newPassword.length < 6) {
+      toast.error('Mật khẩu mới phải có ít nhất 6 ký tự');
+      return;
+    }
+    if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+      toast.error('Mật khẩu xác nhận không khớp');
+      return;
+    }
+    setPwdSaving(true);
+    try {
+      const res = await api.post('/api/v1/auth/change-password', {
+        currentPassword: pwdForm.currentPassword,
+        newPassword: pwdForm.newPassword,
+      });
+      toast.success(res.data?.message || 'Đổi mật khẩu thành công!');
+      setChangePwdModalOpen(false);
+      setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Đổi mật khẩu thất bại');
+    } finally {
+      setPwdSaving(false);
+    }
+  };
+
   // Helper check active link
   const isActive = (path: string, exact = false) => {
     if (exact) return location.pathname === path;
@@ -175,7 +300,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
   // 1. Phân hệ Phụ Huynh (Client Portal Navigation)
   const clientNavSections: NavSection[] = [
     {
-      group: 'CỔNG PHỤ HUYNH',
+      group: 'HỌC TẬP',
       items: [
         { label: 'Tổng quan học tập', path: '/client', icon: LayoutDashboard, exact: true },
         { label: 'Quản lý hồ sơ con', path: '/client/children', icon: Users },
@@ -190,7 +315,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
   // 2. Phân hệ Gia Sư (Tutor Portal Navigation)
   const tutorNavSections: NavSection[] = [
     {
-      group: 'CỔNG GIA SƯ',
+      group: 'GIẢNG DẠY',
       items: [
         { label: 'Tổng quan giảng dạy', path: '/tutor', icon: LayoutDashboard, exact: true },
         { label: 'Hồ sơ năng lực & KYC', path: '/tutor/profile', icon: UserCheck },
@@ -290,6 +415,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
       {/* 1. Fixed App Shell Sidebar */}
       <aside
         className={`
+          print:hidden
           fixed inset-y-0 left-0 z-50 bg-white border-r border-slate-200/80 flex flex-col shrink-0 transition-all duration-200 ease-in-out
           lg:static lg:z-20
           ${mobileOpen ? 'translate-x-0 w-64 shadow-xl' : '-translate-x-full lg:translate-x-0'}
@@ -312,7 +438,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
                   Sneat Tutor
                 </span>
                 <span className="text-[10px] text-indigo-600 font-semibold tracking-wider uppercase mt-1 truncate">
-                  {isClientPortal ? 'Cổng Phụ Huynh' : 'Cổng Gia Sư'}
+                  {isClientPortal ? 'Phụ huynh' : 'Gia sư'}
                 </span>
               </div>
             )}
@@ -419,7 +545,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
       {/* 2. Main Content Canvas */}
       <div className="flex-1 flex flex-col h-screen overflow-hidden min-w-0">
         {/* Top Header Navbar */}
-        <header className="h-16 shrink-0 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between shadow-sm z-20">
+        <header className="print:hidden h-16 shrink-0 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between shadow-sm z-20">
           {/* Left: Mobile Toggle & Page Info */}
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -443,7 +569,69 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
             </div>
           </div>
 
-          {/* Right: Interactive Account Dropdown */}
+          {/* Right: Notification Bell & Interactive Account Dropdown */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="relative" ref={notifRef}>
+              <button
+                type="button"
+                onClick={() => setNotifOpen((prev) => !prev)}
+                className="relative p-2 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                title="Thông báo cần xử lý"
+              >
+                <Bell size={18} />
+                {notifications.length > 0 && (
+                  <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center leading-none">
+                    {notifications.length > 9 ? '9+' : notifications.length}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-200/80 py-2 z-50 overflow-hidden">
+                  <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800">Thông báo ({notifications.length})</span>
+                    {notifications.some((n) => n.isDb) ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await api.patch('/api/v1/notifications/read-all').catch(() => {});
+                          setNotifications((prev) => prev.filter((n) => !n.isDb));
+                        }}
+                        className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                      >
+                        Đọc tất cả
+                      </button>
+                    ) : (
+                      <span className="text-[10px] text-slate-400">Việc cần xử lý</span>
+                    )}
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                    {notifications.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-slate-400">Không có thông báo mới.</div>
+                    ) : (
+                      notifications.map((n) => (
+                        <Link
+                          key={n.id}
+                          to={n.link}
+                          onClick={async () => {
+                            setNotifOpen(false);
+                            if (n.isDb) {
+                              await api.patch(`/api/v1/notifications/${n.id}/read`).catch(() => {});
+                              setNotifications((prev) => prev.filter((item) => item.id !== n.id));
+                            }
+                          }}
+                          className="block px-4 py-2.5 hover:bg-slate-50 transition-colors"
+                        >
+                          <div className="text-xs font-bold text-slate-800">{n.title}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">{n.desc}</div>
+                        </Link>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
           <div className="relative shrink-0" ref={userMenuRef}>
             <button
               type="button"
@@ -517,6 +705,19 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
                       <span>Hồ sơ năng lực & KYC</span>
                     </Link>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+                      setChangePwdModalOpen(true);
+                    }}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-700 flex items-center gap-2.5 transition-colors cursor-pointer"
+                  >
+                    <KeyRound size={15} className="text-slate-400" />
+                    <span>Đổi mật khẩu</span>
+                  </button>
                 </div>
 
                 <div className="border-t border-slate-100 mt-1 pt-1.5 px-1.5">
@@ -535,6 +736,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
               </div>
             )}
           </div>
+          </div>
         </header>
 
         {/* 3. Scrollable Work Area (Không overflow-x để giữ bố cục/footer cố định) */}
@@ -543,7 +745,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
         </main>
 
         {/* Fixed Global Footer */}
-        <footer className="h-[42px] px-6 border-t border-slate-200/80 bg-white flex items-center justify-center text-[11px] text-slate-400 shrink-0">
+        <footer className="print:hidden h-[42px] px-6 border-t border-slate-200/80 bg-white flex items-center justify-center text-[11px] text-slate-400 shrink-0">
           © 2026 DATN CRM Gia Sư — Hệ thống Kết nối & Quản lý Học Tập
         </footer>
       </div>
@@ -643,18 +845,33 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
               <div className="p-10 text-center text-xs text-slate-500">Đang tải hồ sơ gia đình...</div>
             ) : (
               <form onSubmit={handleSaveFamilyProfile} className="p-6 overflow-y-auto space-y-4 text-xs">
-                <div>
-                  <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
-                    <User size={13} className="text-indigo-500" />
-                    <span>Họ và Tên Phụ Huynh *</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={familyForm.fullName}
-                    onChange={(e) => setFamilyForm({ ...familyForm, fullName: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
+                      <User size={13} className="text-indigo-500" />
+                      <span>Họ và Tên Phụ Huynh *</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={familyForm.fullName}
+                      onChange={(e) => setFamilyForm({ ...familyForm, fullName: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="flex items-center gap-1.5 font-semibold text-slate-700 mb-1.5">
+                      <Mail size={13} className="text-indigo-500" />
+                      <span>Email liên hệ</span>
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="VD: phuhuynh@gmail.com"
+                      value={familyForm.email}
+                      onChange={(e) => setFamilyForm({ ...familyForm, email: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 focus:bg-white border border-slate-200 focus:border-indigo-500 rounded-xl outline-none"
+                    />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -771,6 +988,77 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL ĐỔI MẬT KHẨU */}
+      {changePwdModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+                <KeyRound size={17} className="text-indigo-600" />
+                <span>Đổi mật khẩu</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setChangePwdModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleChangePassword} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Mật khẩu hiện tại *</label>
+                <input
+                  type="password"
+                  required
+                  value={pwdForm.currentPassword}
+                  onChange={(e) => setPwdForm((prev) => ({ ...prev, currentPassword: e.target.value }))}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Mật khẩu mới (≥ 6 ký tự) *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={pwdForm.newPassword}
+                  onChange={(e) => setPwdForm((prev) => ({ ...prev, newPassword: e.target.value }))}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Xác nhận mật khẩu mới *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={pwdForm.confirmPassword}
+                  onChange={(e) => setPwdForm((prev) => ({ ...prev, confirmPassword: e.target.value }))}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setChangePwdModalOpen(false)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={pwdSaving}
+                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  {pwdSaving ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -16,6 +16,7 @@ export default function TutorPortal() {
   const [pendingStudentLeaves, setPendingStudentLeaves] = useState<any[]>([]);
   const [pendingRefundConfirm, setPendingRefundConfirm] = useState<any[]>([]);
   const [heldDepositTotal, setHeldDepositTotal] = useState<number>(0);
+  const [upcomingSessions, setUpcomingSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Bank Form State
@@ -35,7 +36,34 @@ export default function TutorPortal() {
         api.get('/api/v1/finance/refund-slips/my'),
       ]);
 
-      setClasses(clsRes.status === 'fulfilled' ? clsRes.value.data || [] : []);
+      const loadedClasses = clsRes.status === 'fulfilled' ? clsRes.value.data || [] : [];
+      setClasses(loadedClasses);
+      const teachingList = loadedClasses.filter((c: any) => c.status === 'TEACHING');
+      if (teachingList.length > 0) {
+        const sessRes = await Promise.allSettled(teachingList.map((c: any) => api.get(`/api/v1/sessions?classId=${c.id}`)));
+        const now = new Date();
+        const todayKey = now.toISOString().slice(0, 10);
+        const tmr = new Date(now);
+        tmr.setDate(tmr.getDate() + 1);
+        const tmrKey = tmr.toISOString().slice(0, 10);
+        const near: any[] = [];
+        sessRes.forEach((r, idx) => {
+          if (r.status === 'fulfilled' && Array.isArray(r.value.data)) {
+            r.value.data.forEach((s: any) => {
+              const raw = s.scheduledTime || s.sessionDate;
+              if (!raw) return;
+              const k = new Date(raw).toISOString().slice(0, 10);
+              if ((k === todayKey || k === tmrKey) && s.status === 'SCHEDULED') {
+                near.push({ ...s, classObj: teachingList[idx], dateKey: k, todayKey });
+              }
+            });
+          }
+        });
+        near.sort((a, b) => new Date(a.scheduledTime || a.sessionDate).getTime() - new Date(b.scheduledTime || b.sessionDate).getTime());
+        setUpcomingSessions(near);
+      } else {
+        setUpcomingSessions([]);
+      }
       const banks = bankRes.status === 'fulfilled' ? bankRes.value.data || [] : [];
       setBankAccounts(banks);
       setProfileInfo(profRes.status === 'fulfilled' ? profRes.value.data : null);
@@ -253,7 +281,7 @@ export default function TutorPortal() {
                   </div>
                 </div>
                 <Link
-                  to="/tutor/leaves"
+                  to="/tutor/attendance?tab=LEAVES"
                   className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors shrink-0 text-center"
                 >
                   Duyệt lịch bù &rarr;
@@ -344,6 +372,44 @@ export default function TutorPortal() {
           </div>
         )}
 
+        {/* SECTION 1.5: LỊCH DẠY HÔM NAY & NGÀY MAI */}
+        {upcomingSessions.length > 0 && (
+          <div className="bg-white rounded-2xl shadow-xs border border-indigo-200/80 overflow-hidden">
+            <div className="px-5 py-3.5 bg-indigo-50/60 border-b border-indigo-100 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Calendar size={16} className="text-indigo-600" />
+                <h3 className="text-sm font-bold text-indigo-950">Lịch dạy hôm nay & ngày mai ({upcomingSessions.length} ca)</h3>
+              </div>
+              <Link to="/tutor/attendance" className="text-xs font-bold text-indigo-600 hover:underline">
+                Vào điểm danh &rarr;
+              </Link>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {upcomingSessions.slice(0, 4).map((s) => (
+                <div key={s.id} className="px-5 py-3 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-bold text-slate-800">
+                      <span className={`px-2 py-0.5 rounded text-[10px] mr-2 ${s.dateKey === s.todayKey ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-700'}`}>
+                        {s.dateKey === s.todayKey ? 'Hôm nay' : 'Ngày mai'}
+                      </span>
+                      {s.classObj?.tutorRequest?.subject || 'Môn học'} — HS: {s.classObj?.student?.fullName}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      Phụ huynh: <strong>{s.classObj?.parent?.fullName}</strong> • {new Date(s.scheduledTime || s.sessionDate).toLocaleString('vi-VN')}
+                    </div>
+                  </div>
+                  <Link
+                    to="/tutor/attendance"
+                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shrink-0"
+                  >
+                    Điểm danh
+                  </Link>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* SECTION 2: LỚP HỌC ĐANG ĐẢM NHIỆM */}
         <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-4">
           <div className="flex justify-between items-center pb-3 border-b border-slate-100">
@@ -378,6 +444,7 @@ export default function TutorPortal() {
                 const isDeposit = cls.status === 'DEPOSIT';
                 const isTrial = cls.status === 'TRIAL';
                 const isTeaching = cls.status === 'TEACHING';
+                const isClosed = cls.status === 'CLOSED';
 
                 return (
                   <div
@@ -395,9 +462,13 @@ export default function TutorPortal() {
                               ? 'bg-amber-100 text-amber-800' 
                               : isTrial 
                               ? 'bg-indigo-100 text-indigo-800' 
-                              : 'bg-emerald-100 text-emerald-800'
+                              : isTeaching
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : isClosed
+                              ? 'bg-slate-200 text-slate-600'
+                              : 'bg-sky-100 text-sky-700'
                           }`}>
-                            {isDeposit ? 'Chờ nộp cọc' : isTrial ? 'Đang dạy thử' : 'Đang giảng dạy'}
+                            {isDeposit ? 'Chờ nộp cọc' : isTrial ? 'Đang dạy thử' : isTeaching ? 'Đang giảng dạy' : isClosed ? 'Đã kết thúc' : cls.status}
                           </span>
                         </div>
                         <p className="text-xs text-slate-500 mt-1">

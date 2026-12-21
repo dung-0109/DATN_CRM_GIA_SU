@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import {
   ClipboardList,
@@ -229,16 +229,27 @@ const WEEKDAY_OPTIONS = [
 ];
 
 export default function MyRequests() {
-  const [searchParams] = useSearchParams();
+  const { requestId: routeRequestId } = useParams<{ requestId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryStudentId = searchParams.get('studentId');
+  const queryDetailId = searchParams.get('detailId');
+  const queryStatus = searchParams.get('status');
 
   const [requests, setRequests] = useState<TutorRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [filterStatus, setFilterStatusState] = useState<string>(() => queryStatus || 'ALL');
   const [filterStudentId, setFilterStudentId] = useState<string>(() => queryStudentId || 'ALL');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(5);
+
+  const setFilterStatus = (status: string) => {
+    setFilterStatusState(status);
+    const next = new URLSearchParams(searchParams);
+    if (status && status !== 'ALL') next.set('status', status);
+    else next.delete('status');
+    setSearchParams(next, { replace: true });
+  };
 
   useEffect(() => {
     setCurrentPage(1);
@@ -250,8 +261,20 @@ export default function MyRequests() {
     }
   }, [queryStudentId]);
 
-  // Chi tiết yêu cầu (mở danh sách -> xem chi tiết)
-  const [detailRequestId, setDetailRequestId] = useState<string | null>(null);
+  // Chi tiết yêu cầu: URL /client/requests/:requestId là nguồn sự thật duy nhất
+  const detailRequestId = routeRequestId || queryDetailId || null;
+
+  const setDetailRequestId = (id: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('detailId');
+    const cleanQs = next.toString();
+    const qsSuffix = cleanQs ? `?${cleanQs}` : '';
+    navigate(id ? `/client/requests/${id}${qsSuffix}` : `/client/requests${qsSuffix}`);
+  };
+
+  useEffect(() => {
+    setFilterStatusState(queryStatus || 'ALL');
+  }, [queryStatus]);
 
   // Reject proposed tutor
   const [rejectingReq, setRejectingReq] = useState<TutorRequest | null>(null);
@@ -1032,7 +1055,26 @@ export default function MyRequests() {
                                   </strong>
                                 </div>
                               </div>
-                              <div className="flex justify-end gap-2">
+                              <div className="flex flex-wrap justify-end gap-2">
+                                {detailReq.trialScheduleTutor && detailReq.trialScheduleTutor !== 'Đồng ý' && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        await api.post(`/api/v1/tutor-requests/${detailReq.id}/propose-trial-schedule`, {
+                                          trialSchedule: detailReq.trialScheduleTutor,
+                                        });
+                                        toast.success('Đã đồng ý lịch dạy thử do gia sư đề xuất!');
+                                        await fetchRequests();
+                                      } catch (err: any) {
+                                        toast.error(err.response?.data?.message || 'Không thể chốt lịch');
+                                      }
+                                    }}
+                                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                                  >
+                                    Đồng ý lịch GS đề xuất
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => openTrialScheduleModal(detailReq)}
@@ -1042,8 +1084,10 @@ export default function MyRequests() {
                                 </button>
                                 <button
                                   type="button"
+                                  disabled={!detailReq.trialScheduleTutor}
+                                  title={!detailReq.trialScheduleTutor ? 'Chờ gia sư phản hồi lịch hoặc hoàn thành dạy thử' : ''}
                                   onClick={() => openTrialEvalModal(detailReq)}
-                                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                   Đánh giá buổi thử
                                 </button>

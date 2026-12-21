@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import {
   Loader,
@@ -14,6 +14,9 @@ import {
   MessageSquare,
   ShieldAlert,
   Star,
+  Search,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
@@ -32,12 +35,76 @@ const DAY_LABELS: Record<number, string> = {
 };
 
 export default function TutorAttendance() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryTab = searchParams.get('tab');
+  const initialTab: 'WEEKLY' | 'LEAVES' | 'MONTHLY' =
+    queryTab === 'LEAVES' || queryTab === 'MONTHLY' ? queryTab : 'WEEKLY';
   const [classes, setClasses] = useState<any[]>([]);
   const [allSessions, setAllSessions] = useState<any[]>([]);
-  const [selectedClassFilter, setSelectedClassFilter] = useState<string>('ALL');
+  const [selectedClassFilter, setSelectedClassFilterState] = useState<string>(
+    () => searchParams.get('classId') || 'ALL',
+  );
+  const [classDropdownOpen, setClassDropdownOpen] = useState(false);
+  const [classSearchQuery, setClassSearchQuery] = useState('');
+  const classDropdownRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
 
-  const [viewMode, setViewMode] = useState<'WEEKLY' | 'LEAVES' | 'MONTHLY'>('WEEKLY');
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (classDropdownRef.current && !classDropdownRef.current.contains(e.target as Node)) {
+        setClassDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setClassDropdownOpen(false);
+    };
+    if (classDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [classDropdownOpen]);
+
+  const selectedClassObj = useMemo(
+    () => classes.find((c) => c.id === selectedClassFilter) || null,
+    [classes, selectedClassFilter],
+  );
+
+  const filteredDropdownClasses = useMemo(() => {
+    const q = classSearchQuery.trim().toLowerCase();
+    if (!q) return classes;
+    return classes.filter((cls) => {
+      const subject = (cls.tutorRequest?.subject || '').toLowerCase();
+      const student = (cls.student?.fullName || '').toLowerCase();
+      const grade = (cls.student?.grade || cls.tutorRequest?.grade || '').toLowerCase();
+      return subject.includes(q) || student.includes(q) || grade.includes(q);
+    });
+  }, [classes, classSearchQuery]);
+
+  const [viewMode, setViewModeState] = useState<'WEEKLY' | 'LEAVES' | 'MONTHLY'>(initialTab);
+
+  const setViewMode = (mode: 'WEEKLY' | 'LEAVES' | 'MONTHLY') => {
+    setViewModeState(mode);
+    const next = new URLSearchParams(searchParams);
+    if (mode !== 'WEEKLY') next.set('tab', mode);
+    else next.delete('tab');
+    setSearchParams(next, { replace: true });
+  };
+
+  const setSelectedClassFilter = (classId: string) => {
+    setSelectedClassFilterState(classId);
+    const next = new URLSearchParams(searchParams);
+    if (classId && classId !== 'ALL') next.set('classId', classId);
+    else next.delete('classId');
+    setSearchParams(next, { replace: true });
+  };
+
+  useEffect(() => {
+    setViewModeState(queryTab === 'LEAVES' || queryTab === 'MONTHLY' ? queryTab : 'WEEKLY');
+  }, [queryTab]);
   const [leaveFilter, setLeaveFilter] = useState<'ALL' | 'PENDING' | 'TUTOR' | 'STUDENT' | 'APPROVED'>('ALL');
   const [approvingLeaveId, setApprovingLeaveId] = useState<string | null>(null);
   const [weekAnchorDate, setWeekAnchorDate] = useState<Date>(() => new Date());
@@ -79,6 +146,7 @@ export default function TutorAttendance() {
     sessionId: string;
     session: any | null;
     reason: string;
+    withMakeup: boolean;
     rescheduleDate: string;
     rescheduleTime: string;
   }>({
@@ -86,6 +154,7 @@ export default function TutorAttendance() {
     sessionId: '',
     session: null,
     reason: '',
+    withMakeup: true,
     rescheduleDate: '',
     rescheduleTime: '19:30',
   });
@@ -191,8 +260,8 @@ export default function TutorAttendance() {
     if (d && !isNaN(d.getTime()) && cls?.classSchedules?.length > 0) {
       const dayOfWeek = d.getDay();
       const matchedSch = cls.classSchedules.find((cs: any) => {
-        if (cs.dayOfWeek === 0 || cs.dayOfWeek === 8) return dayOfWeek === 0;
-        return cs.dayOfWeek === dayOfWeek + 1 || cs.dayOfWeek === dayOfWeek;
+        if (cs.dayOfWeek === 8 || cs.dayOfWeek === 0) return dayOfWeek === 0;
+        return cs.dayOfWeek === dayOfWeek + 1;
       });
       if (matchedSch?.slotStart && matchedSch?.slotEnd) {
         const [sh, sm] = matchedSch.slotStart.split(':').map(Number);
@@ -333,6 +402,7 @@ export default function TutorAttendance() {
       sessionId: chosen?.id || '',
       session: chosen,
       reason: '',
+      withMakeup: true,
       rescheduleDate: suggested.toISOString().slice(0, 10),
       rescheduleTime: '19:30',
     });
@@ -342,24 +412,35 @@ export default function TutorAttendance() {
     e.preventDefault();
     const targetSession =
       leaveModal.session || allSessions.find((s) => s.id === leaveModal.sessionId);
-    if (!targetSession || !leaveModal.reason.trim() || !leaveModal.rescheduleDate) {
-      toast.error('Vui lòng chọn buổi học, nhập lý do và ngày đề xuất dạy bù');
+    if (!targetSession || !leaveModal.reason.trim()) {
+      toast.error('Vui lòng chọn buổi học và nhập lý do xin nghỉ');
+      return;
+    }
+    if (leaveModal.withMakeup && !leaveModal.rescheduleDate) {
+      toast.error('Vui lòng chọn ngày đề xuất dạy bù hoặc chuyển sang "Nghỉ không dạy bù"');
       return;
     }
     setSubmittingLeave(true);
     try {
-      const rescheduleSuggested = new Date(`${leaveModal.rescheduleDate}T${leaveModal.rescheduleTime}:00`).toISOString();
+      const rescheduleSuggested = leaveModal.withMakeup
+        ? new Date(`${leaveModal.rescheduleDate}T${leaveModal.rescheduleTime}:00`).toISOString()
+        : undefined;
       await api.post('/api/v1/leaves/tutor', {
         sessionId: targetSession.id,
         reason: leaveModal.reason.trim(),
-        rescheduleSuggested,
+        ...(rescheduleSuggested ? { rescheduleSuggested } : {}),
       });
-      toast.success('Đã gửi đơn báo dời lịch tới Phụ huynh!');
+      toast.success(
+        leaveModal.withMakeup
+          ? 'Đã gửi đơn báo dời lịch tới Phụ huynh!'
+          : 'Đã gửi đơn báo nghỉ (không dạy bù) tới Phụ huynh!',
+      );
       setLeaveModal({
         isOpen: false,
         sessionId: '',
         session: null,
         reason: '',
+        withMakeup: true,
         rescheduleDate: '',
         rescheduleTime: '19:30',
       });
@@ -416,32 +497,139 @@ export default function TutorAttendance() {
           <>
             {/* THANH ĐIỀU KHIỂN: LỌC LỚP + CHUYỂN CHẾ ĐỘ + ĐIỂM DANH NGOÀI LỊCH */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full lg:w-72 shrink-0" ref={classDropdownRef}>
                 <button
                   type="button"
-                  onClick={() => setSelectedClassFilter('ALL')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all ${
-                    selectedClassFilter === 'ALL'
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  onClick={() => setClassDropdownOpen((prev) => !prev)}
+                  className={`w-full px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                    classDropdownOpen
+                      ? 'bg-indigo-50/70 border-indigo-400 text-indigo-700 ring-2 ring-indigo-100'
+                      : selectedClassFilter !== 'ALL'
+                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  Tất cả lớp ({classes.length})
+                  <span className="truncate flex items-center gap-1.5 min-w-0">
+                    <BookOpen size={13} className="shrink-0 opacity-85" />
+                    <span className="truncate">
+                      {selectedClassObj
+                        ? `${selectedClassObj.tutorRequest?.subject || 'Lớp'} • ${selectedClassObj.student?.fullName || 'HS'}`
+                        : `Tất cả lớp (${classes.length})`}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-1 shrink-0">
+                    {selectedClassFilter !== 'ALL' && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedClassFilter('ALL');
+                          setClassSearchQuery('');
+                          setClassDropdownOpen(false);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.stopPropagation();
+                            setSelectedClassFilter('ALL');
+                            setClassSearchQuery('');
+                            setClassDropdownOpen(false);
+                          }
+                        }}
+                        title="Bỏ lọc lớp"
+                        className="p-0.5 rounded-full hover:bg-white/25 transition-colors"
+                      >
+                        <X size={12} />
+                      </span>
+                    )}
+                    <ChevronDown
+                      size={14}
+                      className={`transition-transform duration-150 ${classDropdownOpen ? 'rotate-180' : ''}`}
+                    />
+                  </span>
                 </button>
-                {classes.map((cls) => (
-                  <button
-                    key={cls.id}
-                    type="button"
-                    onClick={() => setSelectedClassFilter(cls.id)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all ${
-                      selectedClassFilter === cls.id
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    {cls.tutorRequest?.subject || 'Lớp'} • {cls.student?.fullName || 'HS'}
-                  </button>
-                ))}
+
+                {classDropdownOpen && (
+                  <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-30 overflow-hidden">
+                    {/* Ô tìm kiếm nhanh khi có nhiều học sinh/lớp */}
+                    <div className="p-2 border-b border-slate-100 bg-slate-50/70">
+                      <div className="relative">
+                        <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          autoFocus
+                          value={classSearchQuery}
+                          onChange={(e) => setClassSearchQuery(e.target.value)}
+                          placeholder="Tìm học sinh, môn học, khối..."
+                          className="w-full pl-8 pr-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Danh sách cuộn gọn */}
+                    <div className="max-h-64 overflow-y-auto p-1.5 space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedClassFilter('ALL');
+                          setClassSearchQuery('');
+                          setClassDropdownOpen(false);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                          selectedClassFilter === 'ALL'
+                            ? 'bg-indigo-50 text-indigo-700 font-bold'
+                            : 'text-slate-700 hover:bg-slate-50 font-semibold'
+                        }`}
+                      >
+                        <span>Tất cả lớp ({classes.length})</span>
+                        {selectedClassFilter === 'ALL' && <Check size={13} className="shrink-0 text-indigo-600" />}
+                      </button>
+
+                      {filteredDropdownClasses.length === 0 ? (
+                        <div className="px-3 py-5 text-center text-[11px] text-slate-400">
+                          Không tìm thấy lớp phù hợp
+                        </div>
+                      ) : (
+                        filteredDropdownClasses.map((cls) => {
+                          const isActive = selectedClassFilter === cls.id;
+                          const rawGrade = cls.student?.grade || cls.tutorRequest?.grade || '';
+                          const gradeLabel = rawGrade
+                            ? String(rawGrade).toLowerCase().startsWith('lớp')
+                              ? rawGrade
+                              : `Lớp ${rawGrade}`
+                            : '';
+                          return (
+                            <button
+                              key={cls.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedClassFilter(cls.id);
+                                setClassSearchQuery('');
+                                setClassDropdownOpen(false);
+                              }}
+                              className={`w-full px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                                isActive
+                                  ? 'bg-indigo-50 text-indigo-700'
+                                  : 'text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <p className={`truncate ${isActive ? 'font-bold' : 'font-semibold'}`}>
+                                  {cls.student?.fullName || 'Học sinh'}
+                                </p>
+                                <p className="text-[11px] text-slate-400 truncate">
+                                  {cls.tutorRequest?.subject || 'Lớp'}
+                                  {gradeLabel ? ` • ${gradeLabel}` : ''}
+                                </p>
+                              </div>
+                              {isActive && <Check size={13} className="shrink-0 text-indigo-600" />}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1319,6 +1507,7 @@ export default function TutorAttendance() {
                       sessionId: '',
                       session: null,
                       reason: '',
+                      withMakeup: true,
                       rescheduleDate: '',
                       rescheduleTime: '19:30',
                     })
@@ -1387,26 +1576,60 @@ export default function TutorAttendance() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Ngày đề xuất dạy bù *</label>
-                      <DateInput
-                        value={leaveModal.rescheduleDate}
-                        onChange={(iso) => setLeaveModal((prev) => ({ ...prev, rescheduleDate: iso }))}
-                        className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Giờ dạy bù *</label>
-                      <input
-                        type="time"
-                        required
-                        value={leaveModal.rescheduleTime}
-                        onChange={(e) => setLeaveModal((prev) => ({ ...prev, rescheduleTime: e.target.value }))}
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800"
-                      />
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Hình thức nghỉ</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setLeaveModal((prev) => ({ ...prev, withMakeup: true }))}
+                        className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                          leaveModal.withMakeup
+                            ? 'bg-indigo-50 border-indigo-400 text-indigo-700'
+                            : 'bg-slate-50 border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        Nghỉ & Dạy bù
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLeaveModal((prev) => ({ ...prev, withMakeup: false }))}
+                        className={`px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                          !leaveModal.withMakeup
+                            ? 'bg-amber-50 border-amber-400 text-amber-800'
+                            : 'bg-slate-50 border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        Nghỉ không dạy bù
+                      </button>
                     </div>
                   </div>
+
+                  {leaveModal.withMakeup ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Ngày đề xuất dạy bù *</label>
+                        <DateInput
+                          value={leaveModal.rescheduleDate}
+                          onChange={(iso) => setLeaveModal((prev) => ({ ...prev, rescheduleDate: iso }))}
+                          className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Giờ dạy bù *</label>
+                        <input
+                          type="time"
+                          required
+                          value={leaveModal.rescheduleTime}
+                          onChange={(e) => setLeaveModal((prev) => ({ ...prev, rescheduleTime: e.target.value }))}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-[11px]">
+                      Buổi dạy này sẽ được hủy khi phụ huynh duyệt, không tạo buổi bù và không tính học phí tháng.
+                    </div>
+                  )}
 
                   <div className="flex justify-end gap-2 pt-2">
                     <button
@@ -1417,6 +1640,7 @@ export default function TutorAttendance() {
                           sessionId: '',
                           session: null,
                           reason: '',
+                          withMakeup: true,
                           rescheduleDate: '',
                           rescheduleTime: '19:30',
                         })

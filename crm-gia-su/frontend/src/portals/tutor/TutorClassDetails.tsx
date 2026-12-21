@@ -36,10 +36,12 @@ export default function TutorClassDetails() {
     if (!classData) return;
     setSubmittingDeposit(true);
     try {
-      const res = await api.post('/api/v1/finance/deposit', {
-        classId: classData.id,
-        amount: 500000,
-      });
+      const reqObj = classData.tutorRequest;
+      if (!reqObj?.id) {
+        toast.error('Không tìm thấy yêu cầu ghép lớp tương ứng để nộp cọc.');
+        return;
+      }
+      const res = await api.post(`/api/v1/tutor-requests/${reqObj.id}/accept-deposit`);
       toast.success(res.data?.message || 'Nộp cọc thành công! Đã mở khóa thông tin liên hệ phụ huynh.');
       setShowDepositModal(false);
       await fetchClassDetails();
@@ -73,8 +75,9 @@ export default function TutorClassDetails() {
   const student = classData.student;
   const parent = classData.parent;
   const parentPhone = parent?.user?.phone;
+  const depositAmount = Number(req?.depositAmount || (req?.sessionsPerWeek || 2) * 250000);
   const qrTransferContent = `COC LOP ${classData.id.slice(0, 8).toUpperCase()}`;
-  const vietQrUrl = `https://img.vietqr.io/image/MB-0987654321-compact2.png?amount=500000&addInfo=${encodeURIComponent(qrTransferContent)}&accountName=${encodeURIComponent('TRUNG TAM GIA SU CRM')}`;
+  const vietQrUrl = `https://img.vietqr.io/image/MB-0987654321-compact2.png?amount=${depositAmount}&addInfo=${encodeURIComponent(qrTransferContent)}&accountName=${encodeURIComponent('TRUNG TAM GIA SU CRM')}`;
 
   return (
     <PageTemplate
@@ -100,7 +103,7 @@ export default function TutorClassDetails() {
                   <Sparkles size={16} /> Phụ huynh đã chọn bạn dạy thử!
                 </span>
                 <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-[#ffab00] text-white shadow-sm animate-pulse">
-                  Chờ nộp cọc 500,000đ
+                  Chờ nộp cọc {depositAmount.toLocaleString('vi-VN')}đ
                 </span>
               </div>
 
@@ -117,7 +120,7 @@ export default function TutorClassDetails() {
               )}
 
               <p className="text-xs text-[#566a7f] leading-relaxed">
-                Để đảm bảo tính chuyên nghiệp và quyền lợi nhận lớp, vui lòng hoàn tất nộp cọc <strong>500,000 VNĐ</strong>. Hệ thống sẽ mở khóa số điện thoại và địa chỉ nhà phụ huynh ngay sau khi hoàn tất.
+                Để đảm bảo tính chuyên nghiệp và quyền lợi nhận lớp, vui lòng hoàn tất nộp cọc <strong>{depositAmount.toLocaleString('vi-VN')} VNĐ</strong>. Hệ thống sẽ mở khóa số điện thoại và địa chỉ nhà phụ huynh ngay sau khi hoàn tất.
               </p>
 
               <div className="pt-1">
@@ -125,7 +128,7 @@ export default function TutorClassDetails() {
                   onClick={() => setShowDepositModal(true)}
                   className="px-6 py-2.5 bg-[#ffab00] hover:bg-[#e69a00] active:scale-95 text-white font-bold text-xs rounded-xl transition-all flex items-center gap-2 cursor-pointer shadow-md shadow-[#ffab00]/30"
                 >
-                  <DollarSign size={16} /> Quét mã VietQR Nộp Cọc Nhận Lớp (500,000đ)
+                  <DollarSign size={16} /> Quét mã VietQR Nộp Cọc Nhận Lớp ({depositAmount.toLocaleString('vi-VN')}đ)
                 </button>
               </div>
             </div>
@@ -423,7 +426,7 @@ export default function TutorClassDetails() {
               <span className="text-[11px] font-extrabold uppercase text-[#ffab00] tracking-wider block mb-1">
                 Thanh Toán Tiền Cọc Nhận Lớp
               </span>
-              <h3 className="text-xl font-extrabold text-[#566a7f]">500,000 VNĐ</h3>
+              <h3 className="text-xl font-extrabold text-[#566a7f]">{depositAmount.toLocaleString('vi-VN')} VNĐ</h3>
               <p className="text-xs text-[#a1acb8] mt-0.5">Lớp: {req?.subject} - Bé {student?.fullName}</p>
             </div>
 

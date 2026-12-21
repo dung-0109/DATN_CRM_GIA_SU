@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useMatch, useNavigate, useParams } from 'react-router-dom';
 import api from '../../services/api';
 import { getProfilesForCurrentPortal, setProfilesForCurrentPortal } from '../../services/sessionStore';
 import {
@@ -109,6 +109,8 @@ const EMPTY_FORM = {
 };
 
 export default function MyChildren() {
+  const isNewRoute = Boolean(useMatch('/client/children/new'));
+  const { studentId: routeEditId } = useParams<{ studentId: string }>();
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -322,17 +324,13 @@ export default function MyChildren() {
     setCustomPersonalityInput('');
   };
 
-  const syncProfiles = (list: Student[]) => {
+  const syncProfiles = (_list: Student[]) => {
     try {
       const profiles = getProfilesForCurrentPortal();
-      const nonStudents = profiles.filter((p: any) => p.subType !== 'STUDENT');
-      const studentProfiles = list.map((s) => ({
-        id: s.id,
-        name: `${s.fullName} (Học sinh)`,
-        type: 'PARENT',
-        subType: 'STUDENT',
-      }));
-      setProfilesForCurrentPortal([...nonStudents, ...studentProfiles]);
+      const parentOnlyProfiles = profiles.filter((p: any) => p.subType !== 'STUDENT');
+      if (parentOnlyProfiles.length !== profiles.length) {
+        setProfilesForCurrentPortal(parentOnlyProfiles);
+      }
     } catch {
       /* ignore */
     }
@@ -357,53 +355,74 @@ export default function MyChildren() {
   }, [fetchStudents]);
 
   const openAddModal = () => {
-    setEditingId(null);
-    const birthYear = new Date().getFullYear() - 11; // mặc định Lớp 6 (11 tuổi)
-    const initialF = {
-      ...EMPTY_FORM,
-      dateOfBirth: `${birthYear}-01-01`,
-    };
-    setForm(initialF);
-    setCustomPersonalityInput('');
-    setCustomSubjectInput('');
-    setErrors({});
-    setTouched({});
-    setGlobalError(null);
-    setInitialStateSnapshot(JSON.stringify(initialF));
-    setModalOpen(true);
+    navigate('/client/children/new');
   };
 
   const openEditModal = (s: Student) => {
-    setEditingId(s.id);
-    const initialTraits = getPersonalityList(s).join(', ');
-
-    const initialF = {
-      fullName: s.fullName,
-      gender: s.gender,
-      dateOfBirth: s.dateOfBirth ? s.dateOfBirth.slice(0, 10) : '',
-      school: s.school || '',
-      grade: s.grade || 'Lớp 6',
-      subjectsNeeded: s.subjectsNeeded || '',
-      academicLevel: s.academicLevel || 'AVERAGE',
-      personalityTraits: initialTraits,
-      notes: s.notes || '',
-      targetGoal: s.targetGoal || '',
-    };
-    setForm(initialF);
-    setCustomPersonalityInput('');
-    setCustomSubjectInput('');
-    setErrors({});
-    setTouched({});
-    setGlobalError(null);
-    setInitialStateSnapshot(JSON.stringify(initialF));
-    setModalOpen(true);
+    navigate(`/client/children/${s.id}/edit`);
   };
+
+  // URL là nguồn sự thật duy nhất: /client/children/new & /client/children/:studentId/edit
+  useEffect(() => {
+    if (isNewRoute) {
+      const birthYear = new Date().getFullYear() - 11; // mặc định Lớp 6 (11 tuổi)
+      const initialF = {
+        ...EMPTY_FORM,
+        dateOfBirth: `${birthYear}-01-01`,
+      };
+      setEditingId(null);
+      setForm(initialF);
+      setCustomPersonalityInput('');
+      setCustomSubjectInput('');
+      setErrors({});
+      setTouched({});
+      setGlobalError(null);
+      setInitialStateSnapshot(JSON.stringify(initialF));
+      setModalOpen(true);
+    } else if (routeEditId) {
+      const s = students.find((st) => st.id === routeEditId);
+      if (!s) {
+        if (!loading) {
+          toast.error('Không tìm thấy hồ sơ học sinh');
+          navigate('/client/children', { replace: true });
+        }
+        return;
+      }
+      const initialTraits = getPersonalityList(s).join(', ');
+      const initialF = {
+        fullName: s.fullName,
+        gender: s.gender,
+        dateOfBirth: s.dateOfBirth ? s.dateOfBirth.slice(0, 10) : '',
+        school: s.school || '',
+        grade: s.grade || 'Lớp 6',
+        subjectsNeeded: s.subjectsNeeded || '',
+        academicLevel: s.academicLevel || 'AVERAGE',
+        personalityTraits: initialTraits,
+        notes: s.notes || '',
+        targetGoal: s.targetGoal || '',
+      };
+      setEditingId(s.id);
+      setForm(initialF);
+      setCustomPersonalityInput('');
+      setCustomSubjectInput('');
+      setErrors({});
+      setTouched({});
+      setGlobalError(null);
+      setInitialStateSnapshot(JSON.stringify(initialF));
+      setModalOpen(true);
+    } else {
+      setModalOpen(false);
+      setEditingId(null);
+    }
+  }, [isNewRoute, routeEditId, students, loading]);
 
   const handleRequestClose = () => {
     if (isDirty) {
       setShowUnsavedExitModal(true);
     } else {
       setModalOpen(false);
+      setEditingId(null);
+      navigate('/client/children');
     }
   };
 
@@ -445,12 +464,16 @@ export default function MyChildren() {
         await api.put(`/api/v1/students/${editingId}`, payload);
         toast.success('Cập nhật hồ sơ con thành công!');
         setModalOpen(false);
+        setEditingId(null);
+        navigate('/client/children');
         await fetchStudents();
       } else {
         const res = await api.post('/api/v1/students', payload);
         const created = res.data?.student || { id: res.data?.id, fullName: payload.fullName };
         toast.success('Thêm hồ sơ con thành công!');
         setModalOpen(false);
+        setEditingId(null);
+        navigate('/client/children');
         await fetchStudents();
 
         // Mở Popup: Hỏi có muốn đăng ký gia sư ngay không
@@ -890,7 +913,7 @@ export default function MyChildren() {
               </div>
 
               {/* ACTION FOOTER */}
-              <div className="bg-white border border-slate-200 rounded-xl px-5 py-3 flex items-center justify-between shadow-sm">
+              <div className="bg-white border border-slate-200 rounded-xl px-5 py-3 flex items-center justify-end gap-2.5 shadow-sm">
                 <button
                   type="button"
                   onClick={handleRequestClose}
@@ -928,7 +951,7 @@ export default function MyChildren() {
               </div>
               <button
                 type="button"
-                onClick={openAddModal}
+                onClick={() => openAddModal()}
                 className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
               >
                 <Plus size={14} /> Thêm hồ sơ con
@@ -959,7 +982,7 @@ export default function MyChildren() {
                   </p>
                 </div>
                 <button
-                  onClick={openAddModal}
+                  onClick={() => openAddModal()}
                   className="mt-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <Plus size={14} /> Thêm hồ sơ con
@@ -1229,6 +1252,8 @@ export default function MyChildren() {
                   onClick={() => {
                     setShowUnsavedExitModal(false);
                     setModalOpen(false);
+                    setEditingId(null);
+                    navigate('/client/children');
                   }}
                   className="py-2 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors cursor-pointer shadow-sm"
                 >

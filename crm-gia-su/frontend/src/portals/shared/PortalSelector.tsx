@@ -60,7 +60,7 @@ export default function PortalSelector() {
       navigate('/client', { replace: true });
     } else if (user?.role === 'TUTOR') {
       navigate('/tutor', { replace: true });
-    } else if (['ADMIN', 'SALES', 'ACADEMIC', 'ACCOUNTANT'].includes(user?.role as string)) {
+    } else if (user?.role === 'ADMIN') {
       navigate('/admin-crm', { replace: true });
     }
   }, [user, navigate]);
@@ -116,8 +116,8 @@ export default function PortalSelector() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <PortalCard
             title="CRM Back-office"
-            badge="Staff & Admin"
-            desc="Dành cho Quản trị viên, Học vụ, Sales và Kế toán: quản trị người dùng, điều phối gia sư, xử lý hoàn cọc và thống kê doanh thu."
+            badge="Admin"
+            desc="Dành cho Quản trị viên: quản trị người dùng, duyệt KYC gia sư, điều phối ghép lớp, xử lý hoàn cọc và báo cáo thống kê."
             icon={Users}
             to="/admin-crm"
             theme={{

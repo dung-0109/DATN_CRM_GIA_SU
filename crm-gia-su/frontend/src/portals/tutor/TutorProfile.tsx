@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   User,
   ShieldCheck,
@@ -12,6 +13,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Eye,
+  EyeOff,
   Send,
   FileText,
   Check,
@@ -30,6 +32,9 @@ import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
 import { formatDate } from '../../utils/date';
 import DateInput from '../../components/DateInput';
+import SecureImage from '../../components/SecureImage';
+import TutorKarmaCard from './TutorKarmaCard';
+import ConfirmModal from '../../components/ConfirmModal';
 
 interface ExtraDoc {
   title: string;
@@ -149,17 +154,41 @@ async function compressImageToBase64(file: File, maxDim = 1200, quality = 0.82):
 }
 
 export default function TutorProfile() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryTab = searchParams.get('tab');
   const [profile, setProfile] = useState<any>(null);
   const [schedules, setSchedules] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<any[]>([]);
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'cv' | 'kyc' | 'teaching'>('cv');
+  const [activeTab, setActiveTabState] = useState<'cv' | 'kyc' | 'teaching'>(() =>
+    queryTab === 'kyc' || queryTab === 'teaching' ? queryTab : 'cv',
+  );
+
+  const setActiveTab = (tab: 'cv' | 'kyc' | 'teaching') => {
+    setActiveTabState(tab);
+    const next = new URLSearchParams(searchParams);
+    if (tab !== 'cv') next.set('tab', tab);
+    else next.delete('tab');
+    setSearchParams(next, { replace: true });
+  };
+
+  useEffect(() => {
+    setActiveTabState(queryTab === 'kyc' || queryTab === 'teaching' ? queryTab : 'cv');
+  }, [queryTab]);
 
   // Form lý lịch định danh (Nhóm nhạy cảm)
   const [editingIdentity, setEditingIdentity] = useState(false);
+  const [showFullIdentity, setShowFullIdentity] = useState(false);
+  const [schedulesDirty, setSchedulesDirty] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    type: 'SUBJECT' | 'BANK';
+    id: string;
+    label: string;
+  } | null>(null);
   const [profForm, setProfForm] = useState({
     fullName: '',
+    email: '',
     gender: 'Nam',
     dateOfBirth: '2000-01-01',
     identityNumber: '',
@@ -240,6 +269,7 @@ export default function TutorProfile() {
 
       setProfForm({
         fullName: pData?.fullName || '',
+        email: pData?.user?.email || '',
         gender: pData?.gender === 'Chưa rõ' ? 'Nam' : pData?.gender || 'Nam',
         dateOfBirth: pData?.dateOfBirth ? new Date(pData.dateOfBirth).toISOString().split('T')[0] : '2000-01-01',
         identityNumber: pData?.identityNumber === 'Chưa cập nhật' ? '' : pData?.identityNumber || '',
@@ -389,11 +419,26 @@ export default function TutorProfile() {
     }
   };
 
+  const uploadKycFileToServer = async (file: File): Promise<string> => {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      throw new Error('Chỉ chấp nhận file ảnh JPG, PNG hoặc WEBP');
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error('Dung lượng ảnh tối đa là 5MB');
+    }
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await api.post('/api/v1/uploads/kyc', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data.url;
+  };
+
   const handleUploadKycImage = async (key: 'idFront' | 'idBack' | 'selfieWithId' | 'degree', file: File) => {
     setUploadingKey(key);
     try {
-      const base64 = await compressImageToBase64(file, 1200, 0.82);
-      const updatedDocs = { ...kycDocs, [key]: base64 };
+      const uploadedUrl = await uploadKycFileToServer(file);
+      const updatedDocs = { ...kycDocs, [key]: uploadedUrl };
       setKycDocs(updatedDocs);
       const res = await api.post('/api/v1/crm/tutor/profile', {
         certificatesJson: updatedDocs,
@@ -401,7 +446,7 @@ export default function TutorProfile() {
       if (res.data?.requiresReApproval) {
         toast(res.data.message, { icon: '⏳', duration: 5000 });
       } else {
-        toast.success('Đã lưu ảnh minh chứng KYC thành công!');
+        toast.success('Đã tải lên ảnh minh chứng KYC thành công!');
       }
       await fetchProfileData();
     } catch (err: any) {
@@ -415,10 +460,10 @@ export default function TutorProfile() {
     const title = extraDocTitle.trim() || `Chứng chỉ #${kycDocs.extraDocs.length + 1}`;
     setUploadingKey('extraDoc');
     try {
-      const base64 = await compressImageToBase64(file, 1200, 0.82);
+      const uploadedUrl = await uploadKycFileToServer(file);
       const updatedDocs = {
         ...kycDocs,
-        extraDocs: [...kycDocs.extraDocs, { title, url: base64 }],
+        extraDocs: [...kycDocs.extraDocs, { title, url: uploadedUrl }],
       };
       setKycDocs(updatedDocs);
       setExtraDocTitle('');
@@ -494,14 +539,28 @@ export default function TutorProfile() {
     }
   };
 
-  const handleDeleteSubject = async (subjectId: string, name: string) => {
-    if (!window.confirm(`Bạn có chắc muốn xóa môn ${name}?`)) return;
-    try {
-      await api.delete(`/api/v1/crm/tutor/subjects/${subjectId}`);
-      toast.success(`Đã xóa môn ${name}`);
-      await fetchProfileData();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Xóa môn dạy thất bại');
+  const handleDeleteSubject = (subjectId: string, name: string) => {
+    setConfirmDelete({ type: 'SUBJECT', id: subjectId, label: name });
+  };
+
+  const executeConfirmDelete = async () => {
+    if (!confirmDelete) return;
+    if (confirmDelete.type === 'SUBJECT') {
+      try {
+        await api.delete(`/api/v1/crm/tutor/subjects/${confirmDelete.id}`);
+        toast.success(`Đã xóa môn ${confirmDelete.label}`);
+        await fetchProfileData();
+      } catch (err: any) {
+        toast.error(err.response?.data?.message || 'Xóa môn dạy thất bại');
+      }
+    } else {
+      try {
+        await api.delete(`/api/v1/crm/tutor/bank-accounts/${confirmDelete.id}`);
+        toast.success('Đã xóa tài khoản ngân hàng');
+        await fetchProfileData();
+      } catch (err: any) {
+        toast.error(err.response?.data?.message || 'Xóa tài khoản thất bại');
+      }
     }
   };
 
@@ -530,10 +589,12 @@ export default function TutorProfile() {
         },
       ].sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.slotStart.localeCompare(b.slotStart)),
     );
+    setSchedulesDirty(true);
   };
 
   const handleRemoveSchedSlot = (index: number) => {
     setSchedules((prev) => prev.filter((_, i) => i !== index));
+    setSchedulesDirty(true);
   };
 
   const handleSaveSchedules = async () => {
@@ -541,6 +602,7 @@ export default function TutorProfile() {
     try {
       const res = await api.post('/api/v1/crm/tutor/schedules', { schedules });
       setSchedules(res.data);
+      setSchedulesDirty(false);
       toast.success('Đã lưu cấu hình lịch rảnh giảng dạy thành công!');
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Lưu lịch rảnh thất bại');
@@ -572,15 +634,8 @@ export default function TutorProfile() {
     }
   };
 
-  const handleDeleteBank = async (id: string, bankInfo: string) => {
-    if (!window.confirm(`Bạn có chắc muốn xóa tài khoản ${bankInfo}?`)) return;
-    try {
-      await api.delete(`/api/v1/crm/tutor/bank-accounts/${id}`);
-      toast.success('Đã xóa tài khoản ngân hàng');
-      await fetchProfileData();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Xóa tài khoản thất bại');
-    }
+  const handleDeleteBank = (id: string, bankInfo: string) => {
+    setConfirmDelete({ type: 'BANK', id, label: bankInfo });
   };
 
   const handleRequestApproval = async () => {
@@ -717,11 +772,34 @@ export default function TutorProfile() {
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   <button
                     type="button"
+                    onClick={async () => {
+                      const nextAvail = (profile?.publicProfile as any)?.isAcceptingClasses === false;
+                      try {
+                        await api.post('/api/v1/crm/tutor/profile', {
+                          publicProfile: { ...(profile?.publicProfile || {}), isAcceptingClasses: nextAvail },
+                        });
+                        toast.success(nextAvail ? 'Đã bật trạng thái Sẵn sàng nhận lớp!' : 'Đã chuyển sang Tạm ngưng nhận lớp!');
+                        await fetchProfileData();
+                      } catch {
+                        toast.error('Không thể cập nhật trạng thái nhận lớp');
+                      }
+                    }}
+                    className={`px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                      (profile?.publicProfile as any)?.isAcceptingClasses === false
+                        ? 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-slate-200'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                    }`}
+                  >
+                    {(profile?.publicProfile as any)?.isAcceptingClasses === false ? '⏸ Tạm ngưng nhận lớp' : '🟢 Sẵn sàng nhận lớp'}
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setPreviewCvOpen(true)}
                     className="px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl cursor-pointer transition-colors flex items-center gap-1.5"
                   >
                     <Eye size={14} />
-                    Xem trước CV Phụ huynh thấy
+                    Xem trước CV
                   </button>
 
                   {!isApproved && (
@@ -729,50 +807,62 @@ export default function TutorProfile() {
                       type="button"
                       onClick={handleRequestApproval}
                       disabled={submittingApproval}
-                      className="px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold text-xs rounded-xl shadow-sm cursor-pointer transition-all flex items-center gap-2 disabled:opacity-50"
+                      className="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold text-xs rounded-xl shadow-sm cursor-pointer transition-all flex items-center gap-2 disabled:opacity-50"
                     >
                       <Send size={14} />
-                      {submittingApproval ? 'Đang gửi...' : 'Gửi Thẩm Định KYC'}
+                      {submittingApproval ? 'Đang gửi...' : 'Gửi duyệt KYC'}
                     </button>
                   )}
                 </div>
               </div>
             </div>
 
-            {/* Thanh tiến độ & 5 bước hoàn thiện hồ sơ */}
-            <div className="p-5 bg-slate-50/70 space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-700">Mức độ hoàn thiện hồ sơ chuẩn Gia sư</span>
-                <span className="font-extrabold text-indigo-600">{checklist.score}%</span>
+            {/* Thanh tiến độ & 5 bước hoàn thiện hồ sơ (tự thu gọn khi đã duyệt & đạt 100%) */}
+            {isApproved && checklist.score === 100 ? (
+              <div className="px-6 py-3 bg-emerald-50/60 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 font-semibold text-emerald-800">
+                  <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+                  <span>Hồ sơ đã hoàn thiện 100% và được xác thực đầy đủ (5/5 mục).</span>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[11px] shrink-0">
+                  100%
+                </span>
               </div>
-              <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-indigo-600 to-emerald-500 transition-all duration-500"
-                  style={{ width: `${checklist.score}%` }}
-                />
+            ) : (
+              <div className="p-5 bg-slate-50/70 space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-slate-700">Mức độ hoàn thiện hồ sơ chuẩn Gia sư</span>
+                  <span className="font-extrabold text-indigo-600">{checklist.score}%</span>
+                </div>
+                <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-indigo-600 to-emerald-500 transition-all duration-500"
+                    style={{ width: `${checklist.score}%` }}
+                  />
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
+                  {checklist.items.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setActiveTab(item.tab)}
+                      className={`px-3 py-2 rounded-xl border text-left text-[11px] font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+                        item.done
+                          ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300'
+                      }`}
+                    >
+                      {item.done ? (
+                        <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                      ) : (
+                        <span className="w-3.5 h-3.5 rounded-full border-2 border-slate-300 shrink-0" />
+                      )}
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
-                {checklist.items.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setActiveTab(item.tab)}
-                    className={`px-3 py-2 rounded-xl border text-left text-[11px] font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-                      item.done
-                        ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800'
-                        : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300'
-                    }`}
-                  >
-                    {item.done ? (
-                      <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
-                    ) : (
-                      <span className="w-3.5 h-3.5 rounded-full border-2 border-slate-300 shrink-0" />
-                    )}
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            )}
           </div>
 
           {/* TABS PHÂN KHU RÕ RÀNG */}
@@ -812,6 +902,9 @@ export default function TutorProfile() {
           {/* TAB 1: LÝ LỊCH ĐỊNH DANH & HỒ SƠ NĂNG LỰC (CV) */}
           {activeTab === 'cv' && (
             <div className="space-y-6">
+              {/* USP 2: ĐIỂM TÍN NHIỆM KARMA (thu gọn 1 dòng, bấm xem lịch sử) */}
+              <TutorKarmaCard />
+
               {/* KHỐI 1A: THÔNG TIN ĐỊNH DANH */}
               <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
@@ -850,10 +943,24 @@ export default function TutorProfile() {
                     </div>
 
                     <div className="p-4 bg-slate-50/80 border border-slate-200/60 rounded-xl space-y-1">
-                      <span className="text-slate-400 font-semibold text-[11px] uppercase">Số CCCD / CMND</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400 font-semibold text-[11px] uppercase">Số CCCD / CMND</span>
+                        {profile?.identityNumber && profile.identityNumber !== 'Chưa cập nhật' && (
+                          <button
+                            type="button"
+                            onClick={() => setShowFullIdentity((v) => !v)}
+                            className="text-slate-400 hover:text-indigo-600 cursor-pointer transition-colors"
+                            title={showFullIdentity ? 'Ẩn số CCCD' : 'Hiện đầy đủ số CCCD'}
+                          >
+                            {showFullIdentity ? <EyeOff size={13} /> : <Eye size={13} />}
+                          </button>
+                        )}
+                      </div>
                       <div className="font-bold text-slate-800 font-mono text-sm">
                         {profile?.identityNumber && profile.identityNumber !== 'Chưa cập nhật'
-                          ? profile.identityNumber
+                          ? showFullIdentity
+                            ? profile.identityNumber
+                            : `${'*'.repeat(Math.max(0, String(profile.identityNumber).length - 4))}${String(profile.identityNumber).slice(-4)}`
                           : 'Chưa cập nhật'}
                       </div>
                       <div className="text-slate-500 text-[11px] pt-0.5">
@@ -955,6 +1062,16 @@ export default function TutorProfile() {
                           placeholder="VD: Sinh viên ĐH Bách Khoa, Giáo viên THPT..."
                           value={profForm.occupation}
                           onChange={(e) => setProfForm((prev) => ({ ...prev, occupation: e.target.value }))}
+                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800"
+                        />
+                      </div>
+                      <div className="md:col-span-2">
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">Email liên hệ</label>
+                        <input
+                          type="email"
+                          placeholder="VD: giasu@gmail.com"
+                          value={profForm.email}
+                          onChange={(e) => setProfForm((prev) => ({ ...prev, email: e.target.value }))}
                           className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800"
                         />
                       </div>
@@ -1279,7 +1396,7 @@ export default function TutorProfile() {
 
                         {url ? (
                           <div className="relative group rounded-xl overflow-hidden border border-slate-200 bg-white h-36 flex items-center justify-center">
-                            <img src={url} alt={slot.title} className="max-h-full object-contain" />
+                            <SecureImage src={url} alt={slot.title} className="max-h-full object-contain" />
                             <div className="absolute inset-0 bg-slate-900/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                               <button
                                 type="button"
@@ -1565,12 +1682,24 @@ export default function TutorProfile() {
                   </div>
                 )}
 
-                <div className="flex justify-end pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  {schedulesDirty ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
+                      <AlertTriangle size={14} className="shrink-0" />
+                      Bạn có thay đổi lịch rảnh chưa lưu
+                    </span>
+                  ) : (
+                    <span />
+                  )}
                   <button
                     type="button"
                     onClick={handleSaveSchedules}
                     disabled={savingSchedules}
-                    className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-2"
+                    className={`px-5 py-2.5 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-2 transition-all ${
+                      schedulesDirty
+                        ? 'bg-amber-600 hover:bg-amber-700 ring-2 ring-amber-500/20'
+                        : 'bg-emerald-600 hover:bg-emerald-700'
+                    }`}
                   >
                     <Check size={15} />
                     <span>{savingSchedules ? 'Đang lưu...' : 'Lưu Danh Sách Lịch Rảnh'}</span>
@@ -1587,7 +1716,7 @@ export default function TutorProfile() {
                   <div>
                     <h3 className="text-base font-bold text-slate-800">Tài khoản Ngân hàng nhận hoàn cọc</h3>
                     <p className="text-xs text-slate-400">
-                      Dùng để Kế toán chuyển trả tiền hoàn cọc trong trường hợp dạy thử không đạt hoặc giảm buổi
+                      Dùng để Quản trị viên trung tâm chuyển trả tiền hoàn cọc khi dạy thử không đạt hoặc giảm buổi
                     </p>
                   </div>
                 </div>
@@ -1692,7 +1821,7 @@ export default function TutorProfile() {
               </button>
             </div>
             <div className="max-h-[72vh] overflow-auto flex items-center justify-center bg-slate-50 p-2 rounded-xl">
-              <img src={previewImage.url} alt={previewImage.title} className="max-w-full max-h-[65vh] object-contain rounded-lg" />
+              <SecureImage src={previewImage.url} alt={previewImage.title} className="max-w-full max-h-[65vh] object-contain rounded-lg" />
             </div>
           </div>
         </div>
@@ -1771,6 +1900,23 @@ export default function TutorProfile() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(confirmDelete)}
+        title={confirmDelete?.type === 'SUBJECT' ? 'Xác nhận xóa môn dạy' : 'Xác nhận xóa tài khoản ngân hàng'}
+        message={
+          confirmDelete
+            ? confirmDelete.type === 'SUBJECT'
+              ? `Bạn có chắc chắn muốn xóa môn "${confirmDelete.label}" khỏi hồ sơ giảng dạy?`
+              : `Bạn có chắc chắn muốn xóa tài khoản ngân hàng "${confirmDelete.label}"?`
+            : ''
+        }
+        confirmText="Xóa"
+        cancelText="Hủy"
+        isDestructive
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={executeConfirmDelete}
+      />
     </PageTemplate>
   );
 }
