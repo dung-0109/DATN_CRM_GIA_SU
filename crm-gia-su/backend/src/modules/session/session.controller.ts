@@ -1,5 +1,11 @@
 import { Controller, Post, Get, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { SessionService } from './session.service';
+import {
+  ConfirmSessionDto,
+  DisputeSessionDto,
+  RecordAttendanceDto,
+  ResolveDisputeSessionDto,
+} from './dto/session-actions.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/guards/roles.decorator';
@@ -12,19 +18,11 @@ export class SessionController {
   constructor(private readonly sessionService: SessionService) {}
 
   @Get()
-  async getSessions(@Query('classId') classId: string) {
-    return this.sessionService.getSessionsByClass(classId);
-  }
-
-  // API Đánh giá dạy thử (Phụ huynh)
-  @Post('class/:classId/trial-review')
-  @Roles(UserRole.PARENT)
-  async reviewTrial(
-    @CurrentUser('profileId') parentId: string,
-    @Param('classId') classId: string,
-    @Body() dto: any,
+  async getSessions(
+    @Query('classId') classId: string,
+    @CurrentUser() user: any,
   ) {
-    return this.sessionService.reviewTrial(parentId, classId, dto);
+    return this.sessionService.getSessionsByClass(classId, user);
   }
 
   // API Điểm danh buổi học (Gia sư)
@@ -32,7 +30,7 @@ export class SessionController {
   @Roles(UserRole.TUTOR)
   async recordAttendance(
     @CurrentUser('profileId') tutorId: string,
-    @Body() dto: { sessionId?: string; classId: string; startTime: string; endTime: string; description?: string },
+    @Body() dto: RecordAttendanceDto,
   ) {
     return this.sessionService.recordAttendance(tutorId, dto);
   }
@@ -43,7 +41,7 @@ export class SessionController {
   async confirmSession(
     @CurrentUser('profileId') parentId: string,
     @Param('id') sessionId: string,
-    @Body() dto: { rating?: number; feedback?: string },
+    @Body() dto: ConfirmSessionDto,
   ) {
     return this.sessionService.parentConfirmSession(parentId, sessionId, dto);
   }
@@ -54,31 +52,32 @@ export class SessionController {
   async disputeSession(
     @CurrentUser('profileId') parentId: string,
     @Param('id') sessionId: string,
-    @Body() dto: { reason: string },
+    @Body() dto: DisputeSessionDto,
   ) {
     return this.sessionService.parentDisputeSession(parentId, sessionId, dto);
   }
 
   // Lấy danh sách khiếu nại (Học vụ, Admin)
   @Get('disputes')
-  @Roles(UserRole.ADMIN, UserRole.ACADEMIC)
+  @Roles(UserRole.ADMIN)
   async getDisputes() {
     return this.sessionService.getDisputes();
   }
 
   // Giải quyết khiếu nại
   @Post('disputes/:id/resolve')
-  @Roles(UserRole.ADMIN, UserRole.ACADEMIC)
+  @Roles(UserRole.ADMIN)
   async resolveDispute(
+    @CurrentUser('sub') adminUserId: string,
     @Param('id') sessionId: string,
-    @Body() body: { outcome: string; note: string }
+    @Body() body: ResolveDisputeSessionDto,
   ) {
-    return this.sessionService.resolveDispute(sessionId, body.outcome, body.note);
+    return this.sessionService.resolveDispute(sessionId, body.outcome, body.note || '', adminUserId);
   }
 
   // Quét tự động duyệt các buổi học
   @Post('trigger-auto-confirm')
-  @Roles(UserRole.ADMIN, UserRole.ACADEMIC)
+  @Roles(UserRole.ADMIN)
   async triggerAutoConfirm() {
     return this.sessionService.triggerAutoConfirm();
   }

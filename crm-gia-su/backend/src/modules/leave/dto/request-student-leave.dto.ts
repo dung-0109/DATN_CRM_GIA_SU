@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsUUID, IsString, IsISO8601 } from 'class-validator';
+import { IsNotEmpty, IsUUID, IsString, IsISO8601, IsOptional } from 'class-validator';
 
 export class RequestStudentLeaveDto {
   @IsNotEmpty({ message: 'Buổi học xin nghỉ không được để trống' })
@@ -9,7 +9,7 @@ export class RequestStudentLeaveDto {
   @IsString()
   reason: string;
 
-  @IsNotEmpty({ message: 'Thời gian đề xuất học bù không được để trống' })
+  @IsOptional()
   @IsISO8601({}, { message: 'rescheduledTo phải ở định dạng ISO8601' })
-  rescheduledTo: string;
+  rescheduledTo?: string;
 }

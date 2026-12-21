@@ -33,6 +33,16 @@ export class LeaveController {
     return this.leaveService.approveTutorLeave(parentId, leaveId);
   }
 
+  // 2.1. Phụ huynh từ chối đơn báo nghỉ của Gia sư
+  @Post('leaves/tutor/:id/reject')
+  @Roles(UserRole.PARENT)
+  async rejectTutorLeave(
+    @CurrentUser('profileId') parentId: string,
+    @Param('id') leaveId: string,
+  ) {
+    return this.leaveService.rejectTutorLeave(parentId, leaveId);
+  }
+
   // 3. Học sinh/Phụ huynh báo nghỉ học
   @Post('leaves/student')
   @Roles(UserRole.PARENT)
@@ -51,6 +61,16 @@ export class LeaveController {
     @Param('id') leaveId: string,
   ) {
     return this.leaveService.approveStudentLeave(tutorId, leaveId);
+  }
+
+  // 4.1. Gia sư từ chối đơn báo nghỉ của Học sinh
+  @Post('leaves/student/:id/reject')
+  @Roles(UserRole.TUTOR)
+  async rejectStudentLeave(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('id') leaveId: string,
+  ) {
+    return this.leaveService.rejectStudentLeave(tutorId, leaveId);
   }
 
   // 5. Lấy danh sách đơn nghỉ của active profile

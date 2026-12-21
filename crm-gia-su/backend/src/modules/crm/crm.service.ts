@@ -1,12 +1,29 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
-import { ClassStatus, RequestStatus } from '@prisma/client';
+import { ApprovalStatus, ClassStatus, RequestStatus, ReviewStatus, TutorStatus, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
+import {
+  decryptText,
+  encryptText,
+  maskAccountNumber,
+  maskIdentityNumber,
+} from '../../common/utils/crypto.util';
+import { AuditLogService } from '../audit/audit.service';
+import { KarmaService } from '../karma/karma.service';
+import {
+  PaginationParams,
+  buildPaginatedResponse,
+  resolvePagination,
+} from '../../common/dto/pagination.dto';
 
 @Injectable()
 export class CrmService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private auditLog?: AuditLogService,
+    @Optional() private karma?: KarmaService,
+  ) {}
 
   async getDashboardStats() {
     const [revenueAgg, activeClasses, activeTutors, matchedRequests] =
@@ -43,15 +60,31 @@ export class CrmService {
     };
   }
 
-  async getAllTutors() {
-    return this.prisma.tutor.findMany({
-      where: { deletedAt: null },
-      include: {
-        user: { select: { phone: true, email: true } },
-        tutorBankAccounts: { where: { isDefault: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+  async getAllTutors(pagination?: PaginationParams) {
+    const { hasPagination, page, limit, skip, take } = resolvePagination(pagination);
+    const where = { deletedAt: null };
+    const [list, total] = await Promise.all([
+      this.prisma.tutor.findMany({
+        where,
+        include: {
+          user: { select: { phone: true, email: true } },
+          tutorBankAccounts: { where: { isDefault: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        ...(hasPagination ? { skip, take } : {}),
+      }),
+      hasPagination ? this.prisma.tutor.count({ where }) : Promise.resolve(0),
+    ]);
+
+    const mapped = list.map((t) => ({
+      ...t,
+      identityNumber: maskIdentityNumber(t.identityNumber),
+      tutorBankAccounts: t.tutorBankAccounts.map((acc) => ({
+        ...acc,
+        accountNumberEncrypted: maskAccountNumber(acc.accountNumberEncrypted),
+      })),
+    }));
+    return hasPagination ? buildPaginatedResponse(mapped, total, page, limit) : mapped;
   }
 
   async getAllParents() {
@@ -63,7 +96,7 @@ export class CrmService {
     });
   }
 
-  async updateTutorStatus(tutorId: string, status: string) {
+  async updateTutorStatus(tutorId: string, status: TutorStatus) {
     const tutor = await this.prisma.tutor.findUnique({ where: { id: tutorId } });
     if (!tutor) {
       throw new NotFoundException('Không tìm thấy hồ sơ Gia sư');
@@ -74,57 +107,29 @@ export class CrmService {
     });
   }
 
-  async getAllClasses() {
-    return this.prisma.class.findMany({
-      where: { deletedAt: null },
-      include: {
-        parent: { select: { fullName: true } },
-        student: { select: { fullName: true } },
-        tutor: { select: { fullName: true } },
-        tutorRequest: { select: { subject: true, grade: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-  }
-
-  async payoutTutor(tutorId: string) {
-    const tutor = await this.prisma.tutor.findUnique({ where: { id: tutorId } });
-    if (!tutor) {
-      throw new NotFoundException('Không tìm thấy hồ sơ Gia sư');
-    }
-
-    const amount = tutor.walletBalance.toNumber();
-    if (amount <= 0) {
-      return { message: 'Ví tiền gia sư bằng 0, không cần thanh toán.' };
-    }
-
-    return this.prisma.$transaction(async (tx) => {
-      // 1. Đưa số dư ví về 0
-      await tx.tutor.update({
-        where: { id: tutorId },
-        data: { walletBalance: 0 },
-      });
-
-      // 2. Tạo bản ghi giao dịch rút lương
-      await tx.transaction.create({
-        data: {
-          tutorId,
-          type: 'SALARY_WITHDRAWAL',
-          amount,
-          status: 'SUCCESSFUL',
-          reference: `Kế toán quyết toán chuyển khoản lương gia sư ngày ${new Date().toLocaleDateString()}`,
+  async getAllClasses(pagination?: PaginationParams) {
+    const { hasPagination, page, limit, skip, take } = resolvePagination(pagination);
+    const where = { deletedAt: null };
+    const [list, total] = await Promise.all([
+      this.prisma.class.findMany({
+        where,
+        include: {
+          parent: { select: { fullName: true } },
+          student: { select: { fullName: true } },
+          tutor: { select: { fullName: true } },
+          tutorRequest: { select: { subject: true, grade: true } },
         },
-      });
-
-      return {
-        message: `Quyết toán lương gia sư ${tutor.fullName} thành công: đã thanh toán ${amount.toLocaleString()}đ.`,
-      };
-    });
+        orderBy: { createdAt: 'desc' },
+        ...(hasPagination ? { skip, take } : {}),
+      }),
+      hasPagination ? this.prisma.class.count({ where }) : Promise.resolve(0),
+    ]);
+    return hasPagination ? buildPaginatedResponse(list, total, page, limit) : list;
   }
 
   async getBankAccounts(tutorId: string) {
     const list = await this.prisma.tutorBankAccount.findMany({
-      where: { tutorId },
+      where: { tutorId, deletedAt: null },
       orderBy: { createdAt: 'asc' },
     });
     return list.map((acc) => ({
@@ -132,38 +137,51 @@ export class CrmService {
       tutorId: acc.tutorId,
       bankName: acc.bankName,
       accountHolder: acc.accountHolder,
-      accountNumber: acc.accountNumberEncrypted,
+      accountNumber: decryptText(acc.accountNumberEncrypted),
       isDefault: acc.isDefault,
     }));
   }
 
   async addBankAccount(tutorId: string, data: { bankName: string; accountNumber: string; accountHolder: string }) {
     const count = await this.prisma.tutorBankAccount.count({
-      where: { tutorId },
+      where: { tutorId, deletedAt: null },
     });
     if (count >= 3) {
-      throw new Error('Tối đa chỉ được liên kết 3 tài khoản ngân hàng.');
+      throw new BadRequestException('Tối đa chỉ được liên kết 3 tài khoản ngân hàng.');
     }
-    return this.prisma.tutorBankAccount.create({
+    const encryptedNumber = encryptText(data.accountNumber);
+    const created = await this.prisma.tutorBankAccount.create({
       data: {
         tutorId,
         bankName: data.bankName,
-        accountNumberEncrypted: data.accountNumber,
+        accountNumberEncrypted: encryptedNumber,
         accountHolder: data.accountHolder,
         isDefault: count === 0,
       },
     });
+    // Không trả ciphertext accountNumberEncrypted ra API response
+    return {
+      id: created.id,
+      tutorId: created.tutorId,
+      bankName: created.bankName,
+      accountHolder: created.accountHolder,
+      accountNumber: maskAccountNumber(created.accountNumberEncrypted),
+      isDefault: created.isDefault,
+      createdAt: created.createdAt,
+    };
   }
 
   async deleteBankAccount(tutorId: string, accountId: string) {
     const acc = await this.prisma.tutorBankAccount.findFirst({
-      where: { id: accountId, tutorId },
+      where: { id: accountId, tutorId, deletedAt: null },
     });
     if (!acc) {
       throw new NotFoundException('Không tìm thấy tài khoản ngân hàng');
     }
-    return this.prisma.tutorBankAccount.delete({
+    // Soft-delete thay vì xóa cứng để giữ lịch sử đối soát hoàn cọc
+    return this.prisma.tutorBankAccount.update({
       where: { id: accountId },
+      data: { deletedAt: new Date(), deletedBy: tutorId, isDefault: false },
     });
   }
 
@@ -211,11 +229,28 @@ export class CrmService {
       tutorType?: 'TEACHER' | 'STUDENT';
       publicProfile?: any;
       certificatesJson?: any;
+      email?: string;
     },
   ) {
     const current = await this.prisma.tutor.findUnique({ where: { id: tutorId } });
     if (!current) {
       throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
+    }
+
+    if (data.email !== undefined) {
+      const trimmedEmail = data.email.trim();
+      if (trimmedEmail) {
+        const dupEmail = await this.prisma.user.findFirst({
+          where: { email: trimmedEmail, id: { not: current.id } },
+        });
+        if (dupEmail) {
+          throw new BadRequestException('Email này đã được sử dụng bởi tài khoản khác');
+        }
+      }
+      await this.prisma.user.update({
+        where: { id: current.id },
+        data: { email: trimmedEmail || null },
+      });
     }
 
     const updateData: any = {};
@@ -411,8 +446,25 @@ export class CrmService {
       preferredContactMethod?: string;
       familyNotes?: string;
       newPin?: string;
+      email?: string;
     },
   ) {
+    if (data.email !== undefined) {
+      const trimmedEmail = data.email.trim();
+      if (trimmedEmail) {
+        const dupEmail = await this.prisma.user.findFirst({
+          where: { email: trimmedEmail, id: { not: parentId } },
+        });
+        if (dupEmail) {
+          throw new BadRequestException('Email này đã được sử dụng bởi tài khoản khác');
+        }
+      }
+      await this.prisma.user.update({
+        where: { id: parentId },
+        data: { email: trimmedEmail || null },
+      });
+    }
+
     const updateData: any = {};
     if (data.fullName !== undefined) updateData.fullName = data.fullName;
     if (data.address !== undefined) updateData.address = data.address;
@@ -535,6 +587,18 @@ export class CrmService {
       : Math.min(5, Math.max(1, Number(body.rating ?? 5)));
 
     return this.prisma.$transaction(async (tx) => {
+      // Kiểm tra trước khi tạo để chống spam đánh giá 5 sao cày Karma (+2 tối đa 1 lần / lớp)
+      const priorFiveStarCount = !isComplaint && ratingNum === 5
+        ? await tx.review.count({
+            where: {
+              classId: targetClass.id,
+              parentId,
+              isComplaint: false,
+              rating: 5,
+            },
+          })
+        : 0;
+
       const review = await tx.review.create({
         data: {
           classId: targetClass.id,
@@ -558,6 +622,18 @@ export class CrmService {
             where: { id: targetClass.tutorId! },
             data: { ratingAvg: Number(agg._avg.rating.toFixed(2)) },
           });
+        }
+        if (ratingNum === 5 && priorFiveStarCount === 0) {
+          await this.karma?.adjustKarma(
+            {
+              tutorId: targetClass.tutorId!,
+              delta: 2,
+              reason: 'Nhận đánh giá 5 sao từ phụ huynh',
+              refType: 'REVIEW',
+              refId: review.id,
+            },
+            tx,
+          );
         }
       }
 
@@ -605,7 +681,12 @@ export class CrmService {
       where: { tutorId },
       include: {
         parent: { select: { fullName: true } },
-        class: { select: { student: { select: { fullName: true } } } }
+        class: {
+          select: {
+            student: { select: { fullName: true } },
+            tutorRequest: { select: { subject: true, grade: true } },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' }
     });
@@ -614,7 +695,8 @@ export class CrmService {
   // --- CÁC TÍNH NĂNG CHUẨN HÓA THEO UC ADMIN CRM ---
 
   // 1. Quản lý người dùng (Client & Tutor)
-  async getUsers(params: { role?: string; status?: string; search?: string }) {
+  async getUsers(params: { role?: string; status?: string; search?: string; page?: number; limit?: number }) {
+    const { hasPagination, page, limit, skip, take } = resolvePagination(params);
     const where: any = { deletedAt: null };
     if (params.role) {
       where.role = params.role;
@@ -632,50 +714,64 @@ export class CrmService {
       ];
     }
 
-    return this.prisma.user.findMany({
-      where,
-      select: {
-        id: true,
-        phone: true,
-        email: true,
-        fullName: true,
-        role: true,
-        isActive: true,
-        lockReason: true,
-        lastLoginAt: true,
-        createdAt: true,
-        parentProfile: {
-          select: {
-            id: true,
-            address: true,
-            _count: { select: { students: true, tutorRequests: true, classes: true } },
+    const [users, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          phone: true,
+          email: true,
+          fullName: true,
+          role: true,
+          isActive: true,
+          lockReason: true,
+          lastLoginAt: true,
+          createdAt: true,
+          parentProfile: {
+            select: {
+              id: true,
+              address: true,
+              _count: { select: { students: true, tutorRequests: true, classes: true } },
+            },
+          },
+          tutorProfile: {
+            select: {
+              id: true,
+              qualification: true,
+              occupation: true,
+              status: true,
+              approvalStatus: true,
+              approvalNotes: true,
+              ratingAvg: true,
+              identityNumber: true,
+              _count: { select: { classes: true, reviews: true } },
+            },
+          },
+          staffProfile: {
+            select: {
+              id: true,
+              fullName: true,
+              department: true,
+              branch: true,
+            },
           },
         },
-        tutorProfile: {
-          select: {
-            id: true,
-            qualification: true,
-            occupation: true,
-            status: true,
-            approvalStatus: true,
-            approvalNotes: true,
-            ratingAvg: true,
-            walletBalance: true,
-            identityNumber: true,
-            _count: { select: { classes: true, reviews: true } },
-          },
-        },
-        staffProfile: {
-          select: {
-            id: true,
-            fullName: true,
-            department: true,
-            branch: true,
-          },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+        ...(hasPagination ? { skip, take } : {}),
+      }),
+      hasPagination ? this.prisma.user.count({ where }) : Promise.resolve(0),
+    ]);
+
+    const mapped = users.map((u) => ({
+      ...u,
+      tutorProfile: u.tutorProfile
+        ? {
+            ...u.tutorProfile,
+            identityNumber: maskIdentityNumber(u.tutorProfile.identityNumber),
+          }
+        : null,
+    }));
+    return hasPagination ? buildPaginatedResponse(mapped, total, page, limit) : mapped;
   }
 
   // Thêm tài khoản mới (UC-ADM-03)
@@ -709,56 +805,62 @@ export class CrmService {
       }
     }
 
-    const rawPassword = data.password && data.password.trim().length >= 6 ? data.password.trim() : '123456';
-    const passwordHash = await bcrypt.hash(rawPassword, 10);
-
-    const newUser = await this.prisma.user.create({
-      data: {
-        phone: data.phone.trim(),
-        email: data.email?.trim() || null,
-        fullName: data.fullName.trim(),
-        passwordHash,
-        role: data.role as any,
-        isActive: true,
-      },
-    });
-
-    // Tạo profile tương ứng
-    if (data.role === 'PARENT') {
-      await this.prisma.parent.create({
-        data: {
-          id: newUser.id,
-          fullName: data.fullName.trim(),
-          address: data.address?.trim() || 'Chưa cập nhật',
-          district: 'Chưa cập nhật',
-          province: 'Chưa cập nhật',
-        },
-      });
-    } else if (data.role === 'TUTOR') {
-      const uniqueSuffix = Date.now().toString().slice(-4);
-      await this.prisma.tutor.create({
-        data: {
-          id: newUser.id,
-          fullName: data.fullName.trim(),
-          gender: 'Chưa rõ',
-          dateOfBirth: new Date('2000-01-01'),
-          identityNumber: 'Chưa cập nhật',
-          identityNumberHash: 'HASH_' + uniqueSuffix,
-          occupation: data.occupation?.trim() || 'Sinh viên',
-          qualification: data.qualification?.trim() || 'Đại học',
-          status: 'ACTIVE',
-          approvalStatus: 'APPROVED',
-        },
-      });
-    } else if (['ADMIN', 'SALES', 'ACADEMIC', 'ACCOUNTANT'].includes(data.role)) {
-      await this.prisma.staff.create({
-        data: {
-          id: newUser.id,
-          fullName: data.fullName.trim(),
-          department: data.role,
-        },
-      });
+    if (!data.password || data.password.trim().length < 6) {
+      throw new BadRequestException('Vui lòng nhập mật khẩu khởi tạo tối thiểu 6 ký tự');
     }
+    const passwordHash = await bcrypt.hash(data.password.trim(), 10);
+
+    const newUser = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          phone: data.phone.trim(),
+          email: data.email?.trim() || null,
+          fullName: data.fullName.trim(),
+          passwordHash,
+          role: data.role as any,
+          isActive: true,
+        },
+      });
+
+      // Tạo profile tương ứng trong cùng transaction
+      if (data.role === 'PARENT') {
+        await tx.parent.create({
+          data: {
+            id: created.id,
+            fullName: data.fullName.trim(),
+            address: data.address?.trim() || 'Chưa cập nhật',
+            district: 'Chưa cập nhật',
+            province: 'Chưa cập nhật',
+          },
+        });
+      } else if (data.role === 'TUTOR') {
+        const placeholderHash = 'PENDING_' + crypto.randomUUID().replace(/-/g, '').slice(0, 24);
+        await tx.tutor.create({
+          data: {
+            id: created.id,
+            fullName: data.fullName.trim(),
+            gender: 'Chưa rõ',
+            dateOfBirth: new Date('2000-01-01'),
+            identityNumber: 'Chưa cập nhật',
+            identityNumberHash: placeholderHash,
+            occupation: data.occupation?.trim() || 'Sinh viên',
+            qualification: data.qualification?.trim() || 'Đại học',
+            status: 'ACTIVE',
+            approvalStatus: 'APPROVED',
+          },
+        });
+      } else if (data.role === UserRole.ADMIN) {
+        await tx.staff.create({
+          data: {
+            id: created.id,
+            fullName: data.fullName.trim(),
+            department: 'ADMIN',
+          },
+        });
+      }
+
+      return created;
+    });
 
     return {
       message: `Đã tạo tài khoản ${data.fullName} (${data.role}) thành công!`,
@@ -841,34 +943,52 @@ export class CrmService {
   }
 
   // Khóa tài khoản (BẮT BUỘC NHẬP LÝ DO)
-  async lockUser(userId: string, lockReason: string) {
+  async lockUser(userId: string, lockReason: string, adminUserId?: string) {
     if (!lockReason || lockReason.trim().length === 0) {
       throw new BadRequestException('Bắt buộc phải nhập lý do khi khóa tài khoản');
     }
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Không tìm thấy người dùng');
 
-    return this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id: userId },
       data: {
         isActive: false,
         lockReason: lockReason.trim(),
       },
     });
+    await this.auditLog?.log({
+      userId: adminUserId,
+      action: 'USER_LOCK',
+      entityType: 'User',
+      entityId: userId,
+      oldValue: { isActive: user.isActive },
+      newValue: { isActive: false, lockReason: lockReason.trim() },
+    });
+    return updated;
   }
 
   // Mở khóa tài khoản
-  async unlockUser(userId: string) {
+  async unlockUser(userId: string, adminUserId?: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('Không tìm thấy người dùng');
 
-    return this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id: userId },
       data: {
         isActive: true,
         lockReason: null,
       },
     });
+    await this.auditLog?.log({
+      userId: adminUserId,
+      action: 'USER_UNLOCK',
+      entityType: 'User',
+      entityId: userId,
+      oldValue: { isActive: user.isActive },
+      newValue: { isActive: true },
+    });
+    return updated;
   }
 
   // 2. Quản lý duyệt hồ sơ gia sư (UC-ADM-06..10)
@@ -894,16 +1014,13 @@ export class CrmService {
     });
   }
 
-  async reviewTutor(tutorId: string, status: string, notes?: string) {
+  async reviewTutor(tutorId: string, status: string, notes?: string, adminUserId?: string) {
     const tutor = await this.prisma.tutor.findUnique({ where: { id: tutorId } });
     if (!tutor) throw new NotFoundException('Không tìm thấy hồ sơ Gia sư');
 
-    let normalizedStatus = status;
-    if (status === 'NEEDS_UPDATE') {
-      normalizedStatus = 'NEED_UPDATE';
-    }
+    const normalizedStatus = (status === 'NEEDS_UPDATE' ? 'NEED_UPDATE' : status) as ApprovalStatus;
 
-    if ((normalizedStatus === 'REJECTED' || normalizedStatus === 'NEED_UPDATE') && (!notes || notes.trim().length === 0)) {
+    if ((normalizedStatus === ApprovalStatus.REJECTED || normalizedStatus === ApprovalStatus.NEED_UPDATE) && (!notes || notes.trim().length === 0)) {
       throw new BadRequestException('Vui lòng nhập lý do từ chối hoặc yêu cầu bổ sung');
     }
 
@@ -911,16 +1028,25 @@ export class CrmService {
       approvalStatus: normalizedStatus,
       approvalNotes: notes?.trim() || null,
     };
-    if (normalizedStatus === 'APPROVED') {
-      updateData.status = 'ACTIVE';
-    } else if (normalizedStatus === 'REJECTED') {
-      updateData.status = 'BANNED';
+    if (normalizedStatus === ApprovalStatus.APPROVED) {
+      updateData.status = TutorStatus.ACTIVE;
+    } else if (normalizedStatus === ApprovalStatus.REJECTED) {
+      updateData.status = TutorStatus.BANNED;
     }
 
-    return this.prisma.tutor.update({
+    const updated = await this.prisma.tutor.update({
       where: { id: tutorId },
       data: updateData,
     });
+    await this.auditLog?.log({
+      userId: adminUserId,
+      action: 'TUTOR_KYC_REVIEW',
+      entityType: 'Tutor',
+      entityId: tutorId,
+      oldValue: { approvalStatus: tutor.approvalStatus, status: tutor.status },
+      newValue: { approvalStatus: normalizedStatus, notes: notes?.trim() || null },
+    });
+    return updated;
   }
 
   // 3. Tra cứu lớp học chi tiết 360 độ (Kho dữ liệu)
@@ -966,21 +1092,27 @@ export class CrmService {
   }
 
   // 4. Quản lý đánh giá & khiếu nại
-  async getAllReviews() {
-    return this.prisma.review.findMany({
-      include: {
-        parent: { select: { fullName: true } },
-        tutor: { select: { fullName: true } },
-        class: {
-          select: {
-            id: true,
-            student: { select: { fullName: true } },
-            tutorRequest: { select: { subject: true, grade: true } },
+  async getAllReviews(pagination?: PaginationParams) {
+    const { hasPagination, page, limit, skip, take } = resolvePagination(pagination);
+    const [list, total] = await Promise.all([
+      this.prisma.review.findMany({
+        include: {
+          parent: { select: { fullName: true } },
+          tutor: { select: { fullName: true } },
+          class: {
+            select: {
+              id: true,
+              student: { select: { fullName: true } },
+              tutorRequest: { select: { subject: true, grade: true } },
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+        ...(hasPagination ? { skip, take } : {}),
+      }),
+      hasPagination ? this.prisma.review.count() : Promise.resolve(0),
+    ]);
+    return hasPagination ? buildPaginatedResponse(list, total, page, limit) : list;
   }
 
   async toggleReviewVisibility(reviewId: string) {
@@ -990,7 +1122,7 @@ export class CrmService {
     return this.prisma.review.update({
       where: { id: reviewId },
       data: {
-        status: review.status === 'VISIBLE' ? 'HIDDEN' : 'VISIBLE',
+        status: review.status === ReviewStatus.VISIBLE ? ReviewStatus.HIDDEN : ReviewStatus.VISIBLE,
       },
     });
   }
@@ -1032,6 +1164,142 @@ export class CrmService {
       totalCenterRevenue: centerRevenue, // Phí môi giới chuyển từ cọc + cọc giữ lại
       totalDepositRefunded: Number(totalRefunded._sum.amount ?? 0),
       netEscrowRevenue: centerRevenue,
+    };
+  }
+
+  // USP 4: Cảnh báo sớm nguy cơ rời bỏ / hỏng lớp (Class Health Early-Warning)
+  async getClassHealthStats() {
+    const now = Date.now();
+    const fourteenDaysAgo = new Date(now - 14 * 24 * 60 * 60 * 1000);
+
+    const classes = await this.prisma.class.findMany({
+      where: { status: ClassStatus.TEACHING, deletedAt: null },
+      include: {
+        student: { select: { fullName: true } },
+        parent: { select: { fullName: true } },
+        tutor: { select: { fullName: true, karmaScore: true } },
+        tutorRequest: { select: { subject: true, grade: true } },
+        warrantyClaims: {
+          where: { status: 'PENDING' },
+          select: { id: true, reason: true },
+        },
+        sessions: {
+          where: { deletedAt: null },
+          orderBy: { scheduledTime: 'desc' },
+          include: {
+            tutorLeaves: {
+              where: { requestTime: { gte: fourteenDaysAgo } },
+              select: { id: true },
+            },
+            studentLeaves: {
+              where: { requestTime: { gte: fourteenDaysAgo } },
+              select: { id: true },
+            },
+          },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    const analyzed = classes.map((cls) => {
+      const sessions = cls.sessions || [];
+      const disputedCount = sessions.filter((s) => s.status === 'DISPUTED').length;
+      const ratedSessions = sessions
+        .filter((s) => typeof s.parentRating === 'number' && s.parentRating > 0)
+        .slice(0, 3);
+      const recentAvgRating =
+        ratedSessions.length > 0
+          ? Number(
+              (
+                ratedSessions.reduce((sum, s) => sum + Number(s.parentRating || 0), 0) /
+                ratedSessions.length
+              ).toFixed(2),
+            )
+          : null;
+
+      const leavesLast14d = sessions.reduce(
+        (sum, s) => sum + (s.tutorLeaves?.length || 0) + (s.studentLeaves?.length || 0),
+        0,
+      );
+
+      const completedOrAttended = sessions
+        .filter((s) => s.status === 'CONFIRMED' || s.status === 'ATTENDED')
+        .sort(
+          (a, b) =>
+            new Date(b.actualEnd || b.scheduledTime).getTime() -
+            new Date(a.actualEnd || a.scheduledTime).getTime(),
+        );
+      const lastActivityTime = completedOrAttended[0]
+        ? new Date(completedOrAttended[0].actualEnd || completedOrAttended[0].scheduledTime).getTime()
+        : new Date(cls.createdAt).getTime();
+      const daysSinceLastSession = Math.max(
+        0,
+        Math.floor((now - lastActivityTime) / (1000 * 60 * 60 * 24)),
+      );
+
+      const pendingWarrantyCount = cls.warrantyClaims?.length || 0;
+      const reasons: string[] = [];
+
+      let health: 'RED' | 'YELLOW' | 'GREEN' = 'GREEN';
+      if (disputedCount >= 1) {
+        health = 'RED';
+        reasons.push(`${disputedCount} buổi đang khiếu nại`);
+      }
+      if (recentAvgRating !== null && recentAvgRating <= 3) {
+        health = 'RED';
+        reasons.push(`Rating TB 3 buổi gần nhất thấp (${recentAvgRating}★)`);
+      }
+      if (pendingWarrantyCount >= 1) {
+        health = 'RED';
+        reasons.push('Có yêu cầu bảo hành đổi gia sư chờ xử lý');
+      }
+
+      if (health !== 'RED') {
+        if (leavesLast14d >= 2) {
+          health = 'YELLOW';
+          reasons.push(`${leavesLast14d} đơn xin nghỉ trong 14 ngày`);
+        }
+        if (daysSinceLastSession > 10) {
+          health = 'YELLOW';
+          reasons.push(`${daysSinceLastSession} ngày chưa có điểm danh`);
+        }
+      }
+
+      if (reasons.length === 0) {
+        reasons.push('Hoạt động ổn định');
+      }
+
+      return {
+        classId: cls.id,
+        subject: cls.tutorRequest?.subject || 'Chưa rõ',
+        grade: cls.tutorRequest?.grade || '',
+        studentName: cls.student?.fullName || '—',
+        parentName: cls.parent?.fullName || '—',
+        tutorName: cls.tutor?.fullName || '—',
+        tutorKarma: cls.tutor?.karmaScore ?? 100,
+        health,
+        reasons,
+        metrics: {
+          disputedCount,
+          recentAvgRating,
+          pendingWarrantyCount,
+          leavesLast14d,
+          daysSinceLastSession,
+        },
+      };
+    });
+
+    const rank: Record<'RED' | 'YELLOW' | 'GREEN', number> = { RED: 0, YELLOW: 1, GREEN: 2 };
+    analyzed.sort((a, b) => rank[a.health] - rank[b.health]);
+
+    return {
+      summary: {
+        total: analyzed.length,
+        red: analyzed.filter((c) => c.health === 'RED').length,
+        yellow: analyzed.filter((c) => c.health === 'YELLOW').length,
+        green: analyzed.filter((c) => c.health === 'GREEN').length,
+      },
+      classes: analyzed,
     };
   }
 }

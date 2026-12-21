@@ -1,5 +1,19 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { CrmService } from './crm.service';
+import {
+  AddBankAccountDto,
+  AddTutorSubjectDto,
+  CreateParentReviewDto,
+  CreateUserDto,
+  LockUserDto,
+  RespondReviewDto,
+  ReviewTutorDto,
+  UpdateParentProfileDto,
+  UpdateSchedulesDto,
+  UpdateTutorProfileDto,
+  UpdateTutorStatusDto,
+  UpdateUserDto,
+} from './dto/crm.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/guards/roles.decorator';
@@ -11,49 +25,54 @@ import { UserRole } from '@prisma/client';
 export class CrmController {
   constructor(private readonly crmService: CrmService) {}
 
-  // Lấy số liệu tổng quan dashboard (Admin, Sales, Học vụ)
+  // Lấy số liệu tổng quan dashboard (Admin)
   @Get('stats')
-  @Roles(UserRole.ADMIN, UserRole.SALES, UserRole.ACADEMIC)
+  @Roles(UserRole.ADMIN)
   async getDashboardStats() {
     return this.crmService.getDashboardStats();
   }
 
-  // 1. Lấy danh sách Gia sư (Sales, Học vụ, Admin)
+  // 1. Lấy danh sách Gia sư (Admin)
   @Get('tutors')
-  @Roles(UserRole.ADMIN, UserRole.SALES, UserRole.ACADEMIC)
-  async getAllTutors() {
-    return this.crmService.getAllTutors();
+  @Roles(UserRole.ADMIN)
+  async getAllTutors(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.crmService.getAllTutors({
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 
-  // Lấy danh sách Phụ huynh (Admin, Sales, Học vụ)
+  // Lấy danh sách Phụ huynh (Admin)
   @Get('parents')
-  @Roles(UserRole.ADMIN, UserRole.SALES, UserRole.ACADEMIC)
+  @Roles(UserRole.ADMIN)
   async getAllParents() {
     return this.crmService.getAllParents();
   }
 
-  // 2. Cập nhật trạng thái Gia sư: ACTIVE, BANNED, PENDING_REVIEW (Admin, Sales)
+  // 2. Cập nhật trạng thái Gia sư: ACTIVE, BANNED, PENDING_REVIEW (Admin)
   @Post('tutors/:id/status')
-  @Roles(UserRole.ADMIN, UserRole.SALES)
+  @Roles(UserRole.ADMIN)
   async updateTutorStatus(
     @Param('id') tutorId: string,
-    @Body('status') status: string,
+    @Body() body: UpdateTutorStatusDto,
   ) {
-    return this.crmService.updateTutorStatus(tutorId, status);
+    return this.crmService.updateTutorStatus(tutorId, body.status);
   }
 
-  // 3. Lấy danh sách lớp học tổng quan (Tất cả nhân viên)
+  // 3. Lấy danh sách lớp học tổng quan (Admin)
   @Get('classes')
-  @Roles(UserRole.ADMIN, UserRole.SALES, UserRole.ACADEMIC, UserRole.ACCOUNTANT)
-  async getAllClasses() {
-    return this.crmService.getAllClasses();
-  }
-
-  // 4. Kế toán/Admin quyết toán ví tiền của gia sư về 0 (duyệt chuyển khoản lương)
-  @Post('tutors/:id/payout')
-  @Roles(UserRole.ADMIN, UserRole.ACCOUNTANT)
-  async payoutTutor(@Param('id') tutorId: string) {
-    return this.crmService.payoutTutor(tutorId);
+  @Roles(UserRole.ADMIN)
+  async getAllClasses(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.crmService.getAllClasses({
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 
   // 5. Ngân hàng Gia sư (TUTOR role)
@@ -67,7 +86,7 @@ export class CrmController {
   @Roles(UserRole.TUTOR)
   async addBankAccount(
     @CurrentUser('profileId') tutorId: string,
-    @Body() body: { bankName: string; accountNumber: string; accountHolder: string },
+    @Body() body: AddBankAccountDto,
   ) {
     return this.crmService.addBankAccount(tutorId, body);
   }
@@ -92,9 +111,9 @@ export class CrmController {
   @Roles(UserRole.TUTOR)
   async updateSchedules(
     @CurrentUser('profileId') tutorId: string,
-    @Body('schedules') schedules: { dayOfWeek: number; slotStart: string; slotEnd: string }[],
+    @Body() body: UpdateSchedulesDto,
   ) {
-    return this.crmService.updateSchedules(tutorId, schedules);
+    return this.crmService.updateSchedules(tutorId, body.schedules);
   }
 
   // 7. Cập nhật hồ sơ cá nhân Gia sư
@@ -102,7 +121,7 @@ export class CrmController {
   @Roles(UserRole.TUTOR)
   async updateTutorProfile(
     @CurrentUser('profileId') tutorId: string,
-    @Body() body: any,
+    @Body() body: UpdateTutorProfileDto,
   ) {
     return this.crmService.updateTutorProfile(tutorId, body);
   }
@@ -112,7 +131,7 @@ export class CrmController {
   @Roles(UserRole.TUTOR)
   async addTutorSubject(
     @CurrentUser('profileId') tutorId: string,
-    @Body() body: { subject: string; grade: string },
+    @Body() body: AddTutorSubjectDto,
   ) {
     return this.crmService.addTutorSubject(tutorId, body.subject, body.grade);
   }
@@ -139,7 +158,7 @@ export class CrmController {
   @Roles(UserRole.PARENT)
   async updateParentProfile(
     @CurrentUser('profileId') parentId: string,
-    @Body() body: any,
+    @Body() body: UpdateParentProfileDto,
   ) {
     return this.crmService.updateParentProfile(parentId, body);
   }
@@ -177,13 +196,7 @@ export class CrmController {
   @Roles(UserRole.PARENT)
   async createParentReview(
     @CurrentUser('profileId') parentId: string,
-    @Body()
-    body: {
-      classId: string;
-      rating?: number;
-      comment?: string;
-      isComplaint?: boolean;
-    },
+    @Body() body: CreateParentReviewDto,
   ) {
     return this.crmService.createParentReview(parentId, body);
   }
@@ -213,30 +226,27 @@ export class CrmController {
 
   // Quản lý người dùng (UC-ADM-01..05)
   @Get('users')
-  @Roles(UserRole.ADMIN, UserRole.SALES, UserRole.ACADEMIC)
+  @Roles(UserRole.ADMIN)
   async getUsers(
     @Query('role') role?: string,
     @Query('status') status?: string,
     @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.crmService.getUsers({ role, status, search });
+    return this.crmService.getUsers({
+      role,
+      status,
+      search,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 
   // Thêm tài khoản mới (UC-ADM-03)
   @Post('users')
   @Roles(UserRole.ADMIN)
-  async createUser(
-    @Body() body: {
-      phone: string;
-      fullName: string;
-      email?: string;
-      password?: string;
-      role: string;
-      address?: string;
-      qualification?: string;
-      occupation?: string;
-    },
-  ) {
+  async createUser(@Body() body: CreateUserDto) {
     return this.crmService.createUser(body);
   }
 
@@ -245,16 +255,7 @@ export class CrmController {
   @Roles(UserRole.ADMIN)
   async updateUser(
     @Param('id') userId: string,
-    @Body() body: {
-      fullName?: string;
-      phone?: string;
-      email?: string;
-      role?: string;
-      isActive?: boolean;
-      address?: string;
-      qualification?: string;
-      occupation?: string;
-    },
+    @Body() body: UpdateUserDto,
   ) {
     return this.crmService.updateUser(userId, body);
   }
@@ -263,48 +264,58 @@ export class CrmController {
   @Post('users/:id/lock')
   @Roles(UserRole.ADMIN)
   async lockUser(
+    @CurrentUser('sub') adminUserId: string,
     @Param('id') userId: string,
-    @Body('lockReason') lockReason: string,
+    @Body() body: LockUserDto,
   ) {
-    return this.crmService.lockUser(userId, lockReason);
+    return this.crmService.lockUser(userId, body.lockReason, adminUserId);
   }
 
   // Mở khóa tài khoản (UC-ADM-05)
   @Post('users/:id/unlock')
   @Roles(UserRole.ADMIN)
-  async unlockUser(@Param('id') userId: string) {
-    return this.crmService.unlockUser(userId);
+  async unlockUser(
+    @CurrentUser('sub') adminUserId: string,
+    @Param('id') userId: string,
+  ) {
+    return this.crmService.unlockUser(userId, adminUserId);
   }
 
   // Quản lý duyệt hồ sơ gia sư (UC-ADM-06..10)
   @Get('tutors/pending')
-  @Roles(UserRole.ADMIN, UserRole.ACADEMIC)
+  @Roles(UserRole.ADMIN)
   async getPendingTutors(@Query('status') status?: string) {
     return this.crmService.getPendingTutors(status);
   }
 
   @Post('tutors/:id/review')
-  @Roles(UserRole.ADMIN, UserRole.ACADEMIC)
+  @Roles(UserRole.ADMIN)
   async reviewTutor(
+    @CurrentUser('sub') adminUserId: string,
     @Param('id') tutorId: string,
-    @Body('status') status: string,
-    @Body('notes') notes?: string,
+    @Body() body: ReviewTutorDto,
   ) {
-    return this.crmService.reviewTutor(tutorId, status, notes);
+    return this.crmService.reviewTutor(tutorId, body.status, body.notes, adminUserId);
   }
 
   // Tra cứu lớp học 360 độ
   @Get('classes/:id/full-history')
-  @Roles(UserRole.ADMIN, UserRole.ACADEMIC, UserRole.SALES)
+  @Roles(UserRole.ADMIN)
   async getClassDetailFull(@Param('id') classId: string) {
     return this.crmService.getClassDetailFull(classId);
   }
 
   // Quản lý đánh giá
   @Get('reviews')
-  @Roles(UserRole.ADMIN, UserRole.ACADEMIC)
-  async getAllReviews() {
-    return this.crmService.getAllReviews();
+  @Roles(UserRole.ADMIN)
+  async getAllReviews(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.crmService.getAllReviews({
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 
   @Post('reviews/:id/toggle-visibility')
@@ -317,16 +328,23 @@ export class CrmController {
   @Roles(UserRole.ADMIN)
   async respondReview(
     @Param('id') reviewId: string,
-    @Body('response') response: string,
+    @Body() body: RespondReviewDto,
   ) {
-    return this.crmService.respondReview(reviewId, response);
+    return this.crmService.respondReview(reviewId, body.response);
   }
 
   // Báo cáo doanh thu cọc
   @Get('stats/escrow-revenue')
-  @Roles(UserRole.ADMIN, UserRole.ACCOUNTANT)
+  @Roles(UserRole.ADMIN)
   async getEscrowRevenueStats() {
     return this.crmService.getEscrowRevenueStats();
+  }
+
+  // USP 4: Cảnh báo sớm sức khỏe lớp học (Xanh / Vàng / Đỏ)
+  @Get('stats/class-health')
+  @Roles(UserRole.ADMIN)
+  async getClassHealthStats() {
+    return this.crmService.getClassHealthStats();
   }
 }
 

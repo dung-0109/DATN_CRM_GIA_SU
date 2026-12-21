@@ -1,6 +1,15 @@
 import { Controller, Post, Get, Put, Body, Param, UseGuards } from '@nestjs/common';
 import { MatchingService } from './matching.service';
 import { CreateRequestDto } from './dto/create-request.dto';
+import {
+  ApplyCoverLetterDto,
+  EvaluateTrialClientDto,
+  OptionalReasonDto,
+  ProposeTrialScheduleDto,
+  RespondTrialScheduleDto,
+  TutorTrialNotesDto,
+  UpdateRequestDto,
+} from './dto/matching-actions.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/guards/roles.decorator';
@@ -35,7 +44,7 @@ export class TutorRequestsController {
   async updateRequest(
     @CurrentUser('profileId') parentId: string,
     @Param('id') id: string,
-    @Body() dto: any,
+    @Body() dto: UpdateRequestDto,
   ) {
     return this.matchingService.updateRequest(parentId, id, dto);
   }
@@ -66,9 +75,9 @@ export class TutorRequestsController {
   async rejectProposedTutor(
     @CurrentUser('profileId') parentId: string,
     @Param('id') id: string,
-    @Body('reason') reason?: string,
+    @Body() body: OptionalReasonDto,
   ) {
-    return this.matchingService.rejectProposedTutor(parentId, id, reason);
+    return this.matchingService.rejectProposedTutor(parentId, id, body.reason);
   }
 
   // 7. Phụ huynh: Đề xuất lịch dạy thử
@@ -77,10 +86,9 @@ export class TutorRequestsController {
   async proposeTrialSchedule(
     @CurrentUser('profileId') parentId: string,
     @Param('id') id: string,
-    @Body('trialSchedule') trialSchedule: string,
-    @Body('trialDate') trialDate?: string,
+    @Body() body: ProposeTrialScheduleDto,
   ) {
-    return this.matchingService.proposeTrialSchedule(parentId, id, trialSchedule, trialDate);
+    return this.matchingService.proposeTrialSchedule(parentId, id, body.trialSchedule, body.trialDate);
   }
 
   // 8. Phụ huynh: Đánh giá buổi dạy thử (Đạt -> chốt lịch chính thức, Không đạt -> Admin xét)
@@ -89,14 +97,7 @@ export class TutorRequestsController {
   async evaluateTrial(
     @CurrentUser('profileId') parentId: string,
     @Param('id') id: string,
-    @Body()
-    body: {
-      passed: boolean;
-      comment?: string;
-      finalSessionsPerWeek?: number;
-      schedules?: Array<{ dayOfWeek: number; slotStart: string; slotEnd: string }>;
-      startDate?: string;
-    },
+    @Body() body: EvaluateTrialClientDto,
   ) {
     return this.matchingService.evaluateTrialClient(parentId, id, body);
   }
@@ -126,9 +127,9 @@ export class TutorRequestsController {
   async rejectAssignment(
     @CurrentUser('profileId') tutorId: string,
     @Param('id') id: string,
-    @Body('reason') reason?: string,
+    @Body() body: OptionalReasonDto,
   ) {
-    return this.matchingService.tutorRejectAssignment(tutorId, id, reason);
+    return this.matchingService.tutorRejectAssignment(tutorId, id, body.reason);
   }
 
   // 12. Gia sư: Phản hồi lịch dạy thử (Đồng ý hoặc đề xuất lại)
@@ -137,7 +138,7 @@ export class TutorRequestsController {
   async respondTrialSchedule(
     @CurrentUser('profileId') tutorId: string,
     @Param('id') id: string,
-    @Body() body: { agree: boolean; counterSchedule?: string },
+    @Body() body: RespondTrialScheduleDto,
   ) {
     return this.matchingService.tutorRespondTrialSchedule(tutorId, id, body);
   }
@@ -158,14 +159,14 @@ export class TutorRequestsController {
   async evaluateTrialTutor(
     @CurrentUser('profileId') tutorId: string,
     @Param('id') id: string,
-    @Body('notes') notes: string,
+    @Body() body: TutorTrialNotesDto,
   ) {
-    return this.matchingService.tutorEvaluateTrial(tutorId, id, notes);
+    return this.matchingService.tutorEvaluateTrial(tutorId, id, body.notes);
   }
 
   // 15. Lấy danh sách lớp tuyển công khai (dành cho Gia sư tham khảo)
   @Get()
-  @Roles(UserRole.TUTOR, UserRole.ADMIN, UserRole.SALES)
+  @Roles(UserRole.TUTOR, UserRole.ADMIN)
   async getPublishedRequests(@CurrentUser('profileId') tutorId: string) {
     return this.matchingService.getPublishedRequestsForTutors(tutorId);
   }
@@ -176,8 +177,8 @@ export class TutorRequestsController {
   async applyRequest(
     @CurrentUser('profileId') tutorId: string,
     @Param('id') id: string,
-    @Body('coverLetter') coverLetter?: string,
+    @Body() body: ApplyCoverLetterDto,
   ) {
-    return this.matchingService.applyForRequest(tutorId, id, coverLetter);
+    return this.matchingService.applyForRequest(tutorId, id, body.coverLetter);
   }
 }

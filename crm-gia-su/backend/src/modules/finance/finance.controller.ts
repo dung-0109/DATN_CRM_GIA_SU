@@ -1,6 +1,12 @@
-import { Controller, Post, Get, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { FinanceService } from './finance.service';
-import { TutorDepositDto } from './dto/deposit.dto';
+import {
+  DisputeRefundSlipDto,
+  ResolveRefundDisputeDto,
+  ResolveWarrantyDto,
+  TransferRefundSlipDto,
+  WarrantyClaimDto,
+} from './dto/finance.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/guards/roles.decorator';
@@ -12,35 +18,53 @@ import { UserRole } from '@prisma/client';
 export class FinanceController {
   constructor(private readonly financeService: FinanceService) {}
 
-  // 1. Gia sư nộp cọc nhận lớp
-  @Post('deposit')
-  @Roles(UserRole.TUTOR)
-  async submitDeposit(
-    @CurrentUser('profileId') tutorId: string,
-    @Body() dto: TutorDepositDto,
-  ) {
-    return this.financeService.submitDeposit(tutorId, dto);
-  }
-
-  // 2. Gia sư yêu cầu rút tiền thù lao về ngân hàng
-  @Post('tutor/withdraw')
-  @Roles(UserRole.TUTOR)
-  async requestWithdrawal(
-    @CurrentUser('profileId') tutorId: string,
-    @Body() dto: { amount: number; bankAccountId?: string; notes?: string },
-  ) {
-    return this.financeService.requestWithdrawal(tutorId, dto);
-  }
-
-  // 3. Phụ huynh Tái tục / Gia hạn gói học (Nạp thêm buổi)
-  @Post('class/:classId/renew')
-  @Roles(UserRole.PARENT)
-  async renewClassPackage(
-    @CurrentUser('profileId') parentId: string,
+  // 1. Bảng đối soát số buổi học & học phí tháng theo lớp (2 bên tự thanh toán trực tiếp)
+  @Get('classes/:classId/monthly-statement')
+  @Roles(UserRole.ADMIN, UserRole.PARENT, UserRole.TUTOR)
+  async getClassMonthlyStatement(
     @Param('classId') classId: string,
-    @Body() dto: { sessionsCount: number; amount: number },
+    @Query('month') month: string | undefined,
+    @Query('year') year: string | undefined,
+    @CurrentUser() user: any,
   ) {
-    return this.financeService.renewClassPackage(parentId, classId, dto);
+    return this.financeService.getClassMonthlyStatement(
+      classId,
+      user,
+      month ? Number(month) : undefined,
+      year ? Number(year) : undefined,
+    );
+  }
+
+  // 2. Gia sư: Tổng hợp đối soát số buổi & học phí tháng của tất cả lớp dạy
+  @Get('tutor/monthly-summary')
+  @Roles(UserRole.TUTOR)
+  async getTutorMonthlySummary(
+    @CurrentUser('profileId') tutorId: string,
+    @Query('month') month: string | undefined,
+    @Query('year') year: string | undefined,
+  ) {
+    return this.financeService.getMonthlySummaryByRole(
+      'TUTOR',
+      tutorId,
+      month ? Number(month) : undefined,
+      year ? Number(year) : undefined,
+    );
+  }
+
+  // 3. Phụ huynh: Tổng hợp đối soát số buổi & học phí tháng của các lớp của con
+  @Get('parent/monthly-summary')
+  @Roles(UserRole.PARENT)
+  async getParentMonthlySummary(
+    @CurrentUser('profileId') parentId: string,
+    @Query('month') month: string | undefined,
+    @Query('year') year: string | undefined,
+  ) {
+    return this.financeService.getMonthlySummaryByRole(
+      'PARENT',
+      parentId,
+      month ? Number(month) : undefined,
+      year ? Number(year) : undefined,
+    );
   }
 
   // 4. Phụ huynh Kích hoạt Bảo hành Đổi gia sư 30 ngày
@@ -49,31 +73,32 @@ export class FinanceController {
   async requestWarrantyClaim(
     @CurrentUser('profileId') parentId: string,
     @Param('classId') classId: string,
-    @Body() dto: { reason: string; notes?: string },
+    @Body() dto: WarrantyClaimDto,
   ) {
     return this.financeService.requestWarrantyClaim(parentId, classId, dto);
   }
 
   // 5. Admin CRM Lấy danh sách yêu cầu bảo hành đổi gia sư
   @Get('warranty-requests')
-  @Roles(UserRole.ADMIN, UserRole.ACADEMIC, UserRole.SALES)
+  @Roles(UserRole.ADMIN)
   async getWarrantyRequests() {
     return this.financeService.getWarrantyRequests();
   }
 
   // 6. Admin CRM Xử lý yêu cầu bảo hành đổi gia sư
   @Post('class/:classId/resolve-warranty')
-  @Roles(UserRole.ADMIN, UserRole.ACADEMIC)
+  @Roles(UserRole.ADMIN)
   async resolveWarrantyRequest(
+    @CurrentUser('sub') adminUserId: string,
     @Param('classId') classId: string,
-    @Body() dto: { action: 'REPLACE_TUTOR' | 'DISMISS'; note?: string },
+    @Body() dto: ResolveWarrantyDto,
   ) {
-    return this.financeService.resolveWarrantyRequest(classId, dto);
+    return this.financeService.resolveWarrantyRequest(classId, dto, adminUserId);
   }
 
-  // 7. Kế toán/Học vụ xem lịch sử giao dịch cọc của lớp
+  // 7. Admin xem lịch sử giao dịch cọc của lớp
   @Get('class/:classId/transactions')
-  @Roles(UserRole.ADMIN, UserRole.ACCOUNTANT, UserRole.SALES, UserRole.ACADEMIC)
+  @Roles(UserRole.ADMIN)
   async getClassTransactions(@Param('classId') classId: string) {
     return this.financeService.getClassTransactions(classId);
   }
@@ -89,9 +114,15 @@ export class FinanceController {
 
   // Admin xem toàn bộ danh sách phiếu hoàn cọc
   @Get('refund-slips')
-  @Roles(UserRole.ADMIN, UserRole.ACCOUNTANT)
-  async getAllRefundSlips() {
-    return this.financeService.getAllRefundSlips();
+  @Roles(UserRole.ADMIN)
+  async getAllRefundSlips(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.financeService.getAllRefundSlips({
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 
   // Gia sư xem danh sách phiếu hoàn cọc của mình
@@ -110,12 +141,13 @@ export class FinanceController {
 
   // Admin xác nhận đã chuyển tiền hoàn
   @Post('refund-slips/:id/transfer')
-  @Roles(UserRole.ADMIN, UserRole.ACCOUNTANT)
+  @Roles(UserRole.ADMIN)
   async adminConfirmTransfer(
+    @CurrentUser('sub') adminUserId: string,
     @Param('id') slipId: string,
-    @Body() body: { transferTxCode: string; receiptImageUrl?: string; note?: string },
+    @Body() body: TransferRefundSlipDto,
   ) {
-    return this.financeService.adminConfirmTransfer(slipId, body);
+    return this.financeService.adminConfirmTransfer(slipId, body, adminUserId);
   }
 
   // Gia sư xác nhận đã nhận được tiền hoàn
@@ -134,19 +166,27 @@ export class FinanceController {
   async tutorReportNotReceivedRefund(
     @CurrentUser('profileId') tutorId: string,
     @Param('id') slipId: string,
-    @Body('reason') reason: string,
+    @Body() body: DisputeRefundSlipDto,
   ) {
-    return this.financeService.tutorReportNotReceivedRefund(tutorId, slipId, reason);
+    return this.financeService.tutorReportNotReceivedRefund(tutorId, slipId, body.reason);
   }
 
   // Admin xử lý khiếu nại cọc
   @Post('refund-slips/:id/resolve-dispute')
   @Roles(UserRole.ADMIN)
   async adminResolveRefundDispute(
+    @CurrentUser('sub') adminUserId: string,
     @Param('id') slipId: string,
-    @Body() body: { resolution: string; note?: string },
+    @Body() body: ResolveRefundDisputeDto,
   ) {
-    return this.financeService.adminResolveRefundDispute(slipId, body);
+    return this.financeService.adminResolveRefundDispute(slipId, body, adminUserId);
+  }
+
+  // Trigger thủ công SLA 72h tự hoàn tất phiếu hoàn cọc (phục vụ demo trước hội đồng)
+  @Post('refund-slips/trigger-auto-complete')
+  @Roles(UserRole.ADMIN)
+  async triggerAutoCompleteRefunds() {
+    return this.financeService.autoCompleteTransferredRefundSlips();
   }
 }
 
