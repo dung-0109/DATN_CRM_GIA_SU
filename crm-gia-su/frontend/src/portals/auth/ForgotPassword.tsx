@@ -13,11 +13,13 @@ export default function ForgotPassword() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setDevOtpHint(null);
 
     const phoneError = validatePhone(phone);
     if (phoneError) {
@@ -27,7 +29,10 @@ export default function ForgotPassword() {
 
     setLoading(true);
     try {
-      await api.post('/api/v1/auth/forgot-password', { phone });
+      const res = await api.post('/api/v1/auth/forgot-password', { phone });
+      if (import.meta.env.DEV && res.data?.devOtp) {
+        setDevOtpHint(res.data.devOtp);
+      }
       setStep(2);
       setError(null);
     } catch (err: any) {
@@ -154,16 +159,22 @@ export default function ForgotPassword() {
             <form onSubmit={handleReset} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-[#566a7f] uppercase tracking-wider mb-2">
-                  Mã OTP xác nhận (Demo: 123456)
+                  Mã OTP xác nhận (6 chữ số)
                 </label>
                 <input
                   type="text"
                   required
+                  maxLength={6}
                   placeholder="Nhập mã OTP (6 số)"
                   value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   className="w-full px-4 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-[#566a7f] placeholder-[#a1acb8] focus:outline-none focus:border-[#696cff] focus:ring-2 focus:ring-[#696cff]/20 transition-all text-sm font-mono tracking-widest text-center text-base"
                 />
+                {import.meta.env.DEV && devOtpHint && (
+                  <p className="mt-1.5 text-[11px] font-semibold text-indigo-600 text-center">
+                    [Môi trường DEV] Mã OTP tạm thời: <code className="font-mono">{devOtpHint}</code> (hiệu lực 5 phút)
+                  </p>
+                )}
               </div>
 
               <div>

@@ -1,7 +1,7 @@
 // Quản lý phiên đăng nhập ĐỘC LẬP cho từng cổng (portal):
-//   STAFF  -> /admin-crm (Admin, Sales, Học vụ, Kế toán)
-//   PARENT -> /client
-//   TUTOR  -> /tutor
+//   STAFF  -> /admin-crm (Admin)
+//   PARENT -> /client (Phụ huynh)
+//   TUTOR  -> /tutor (Gia sư)
 // Mỗi cổng giữ token/user/profile riêng nên có thể đăng nhập đồng thời nhiều vai trò.
 
 export type PortalContext = 'STAFF' | 'PARENT' | 'TUTOR';

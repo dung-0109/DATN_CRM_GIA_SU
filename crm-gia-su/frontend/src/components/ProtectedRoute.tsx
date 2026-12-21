@@ -32,12 +32,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
     return <Navigate to="/profile-select" replace />;
   }
 
-  // 3. Đã chọn Profile -> Kiểm tra phân quyền truy cập
+  // 3. Đã chọn Profile -> Kiểm tra phân quyền truy cập (3 vai trò: ADMIN, PARENT, TUTOR)
   if (activeProfile && allowedRoles) {
-    // Nếu role của active profile (type) không nằm trong allowedRoles
-    const currentRole = activeProfile.type;
-    const isStudent = activeProfile.subType === 'STUDENT';
-    const activeRoleToCheck = isStudent ? 'STUDENT' : currentRole;
+    const activeRoleToCheck = activeProfile.type;
 
     if (!allowedRoles.includes(activeRoleToCheck)) {
       return <Navigate to="/" replace />;

@@ -2,7 +2,7 @@ import axios from 'axios';
 import { getTokenForPath, clearSession, resolvePortal } from './sessionStore';
 
 const api = axios.create({
-  baseURL: 'http://localhost:3000', // API Server base
+  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000', // API Server base
 });
 
 // Tự động gắn Authorization token theo CỔNG hiện tại (mỗi portal một phiên riêng)

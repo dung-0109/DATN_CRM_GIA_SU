@@ -1,4 +1,4 @@
-import { IsNotEmpty, Matches, MinLength, MaxLength, IsEnum, IsEmail } from 'class-validator';
+import { IsNotEmpty, Matches, MinLength, MaxLength, IsIn, IsEmail } from 'class-validator';
 import { UserRole } from '@prisma/client';
 
 export class RegisterDto {
@@ -19,6 +19,6 @@ export class RegisterDto {
   fullName: string;
 
   @IsNotEmpty({ message: 'Role không được để trống' })
-  @IsEnum(UserRole, { message: 'Role phải là PARENT hoặc TUTOR' })
+  @IsIn([UserRole.PARENT, UserRole.TUTOR], { message: 'Role phải là PARENT hoặc TUTOR' })
   role: UserRole;
 }

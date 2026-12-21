@@ -30,7 +30,7 @@ interface AuthContextType {
   activeProfile: Profile | null;
   currentPortal: PortalContext;
   isLoading: boolean;
-  login: (phone: string, password: string) => Promise<any>;
+  login: (phone: string, password: string, portal?: 'USER' | 'ADMIN') => Promise<any>;
   register: (data: any) => Promise<any>;
   verifyOtp: (phone: string, otp: string) => Promise<any>;
   selectProfile: (profileId: string, profileType: string, parentPin?: string) => Promise<any>;
@@ -79,9 +79,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const portal = resolvePortal(pathname);
   const session = sessions[portal];
 
-  const login = async (identifier: string, password: string) => {
+  const login = async (identifier: string, password: string, loginPortal?: 'USER' | 'ADMIN') => {
     try {
-      const response = await api.post('/api/v1/auth/login', { identifier, password });
+      const response = await api.post('/api/v1/auth/login', {
+        identifier,
+        password,
+        ...(loginPortal ? { portal: loginPortal } : {}),
+      });
       const { accessToken, user: userData, profiles: userProfiles } = response.data;
 
       const primaryProfile =

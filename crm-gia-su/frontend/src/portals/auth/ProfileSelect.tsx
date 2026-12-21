@@ -41,9 +41,9 @@ export default function ProfileSelect() {
   };
 
   const redirectAfterSwitch = (profile: any) => {
-    if (['ADMIN', 'SALES', 'ACADEMIC', 'ACCOUNTANT'].includes(profile.type)) {
+    if (profile.type === 'ADMIN') {
       navigate('/admin-crm');
-    } else if (profile.type === 'PARENT' || profile.type === 'STUDENT') {
+    } else if (profile.type === 'PARENT') {
       navigate('/client');
     } else if (profile.type === 'TUTOR') {
       navigate('/tutor');
@@ -53,15 +53,6 @@ export default function ProfileSelect() {
   };
 
   const getProfileTheme = (profile: any) => {
-    if (profile.subType === 'STUDENT') {
-      return {
-        bg: 'bg-[#d7f5fc]',
-        color: 'text-[#03c3ec]',
-        border: 'hover:border-[#03c3ec]',
-        role: 'Học sinh',
-        icon: '👦',
-      };
-    }
     if (profile.type === 'PARENT') {
       return {
         bg: 'bg-[#e8fadf]',

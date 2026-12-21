@@ -2,6 +2,7 @@ import { Injectable, BadRequestException, ForbiddenException, UnauthorizedExcept
 import { PrismaService } from '../../prisma.service';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
@@ -9,12 +10,14 @@ import { ProfileSwitchDto } from './dto/profile-switch.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { UserRole } from '@prisma/client';
+import { OtpService } from './otp.service';
 
 @Injectable()
 export class AuthService {
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
+    private otpService: OtpService,
   ) {}
 
   async login(loginDto: LoginDto) {
@@ -35,7 +38,7 @@ export class AuthService {
       },
     });
 
-    if (!user) {
+    if (!user || user.deletedAt) {
       throw new BadRequestException('Email/Số điện thoại hoặc mật khẩu không chính xác');
     }
 
@@ -48,8 +51,21 @@ export class AuthService {
 
     const isPasswordValid = await bcrypt.compare(loginDto.password, user.passwordHash);
     if (!isPasswordValid) {
-      throw new BadRequestException('Số điện thoại hoặc mật khẩu không chính xác');
+      throw new BadRequestException('Email/Số điện thoại hoặc mật khẩu không chính xác');
     }
+
+    // Tách biệt cổng đăng nhập: chặn ADMIN ở /login (dùng chung thông báo tránh dò tài khoản)
+    if (loginDto.portal === 'USER' && user.role === UserRole.ADMIN) {
+      throw new BadRequestException('Email/Số điện thoại hoặc mật khẩu không chính xác');
+    }
+    if (loginDto.portal === 'ADMIN' && user.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('Tài khoản này không có quyền truy cập trang Quản trị.');
+    }
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
 
     // Lấy các profile khả dụng để hiển thị ở frontend
     const profiles = await this.buildProfilesPayload(user);
@@ -87,20 +103,6 @@ export class AuthService {
         name: user.parentProfile.fullName + ' (Phụ huynh)',
         type: UserRole.PARENT,
       });
-
-      // Lấy danh sách học sinh (con)
-      const students = await this.prisma.student.findMany({
-        where: { parentId: user.parentProfile.id },
-      });
-
-      students.forEach((s) => {
-        profiles.push({
-          id: s.id,
-          name: s.fullName + ' (Học sinh)',
-          type: UserRole.PARENT, // Gốc vẫn là tài khoản PARENT
-          subType: 'STUDENT',    // Ngữ cảnh con
-        });
-      });
     } else if (user.role === UserRole.TUTOR && user.tutorProfile) {
       profiles.push({
         id: user.tutorProfile.id,
@@ -119,6 +121,10 @@ export class AuthService {
   }
 
   async register(registerDto: RegisterDto) {
+    if (registerDto.role !== UserRole.PARENT && registerDto.role !== UserRole.TUTOR) {
+      throw new BadRequestException('Chỉ được phép đăng ký tài khoản Phụ huynh hoặc Gia sư');
+    }
+
     const existingUser = await this.prisma.user.findUnique({
       where: { phone: registerDto.phone },
     });
@@ -137,48 +143,47 @@ export class AuthService {
       throw new BadRequestException('Email này đã được đăng ký');
     }
 
-    const user = await this.prisma.user.create({
-      data: {
-        email: normalizedEmail,
-        phone: registerDto.phone,
-        fullName: registerDto.fullName,
-        passwordHash: hashedPassword,
-        role: registerDto.role,
-        isActive: true,
-      },
+    const user = await this.prisma.$transaction(async (tx) => {
+      const createdUser = await tx.user.create({
+        data: {
+          email: normalizedEmail,
+          phone: registerDto.phone,
+          fullName: registerDto.fullName.trim(),
+          passwordHash: hashedPassword,
+          role: registerDto.role,
+          isActive: true,
+        },
+      });
+
+      // Tự động tạo Profile tương ứng với Role ngay khi đăng ký (atomic trong cùng transaction)
+      if (registerDto.role === UserRole.PARENT) {
+        await tx.parent.create({
+          data: {
+            id: createdUser.id,
+            fullName: registerDto.fullName.trim() || 'Phụ huynh chưa đặt tên',
+            address: 'Chưa cập nhật',
+            district: 'Chưa cập nhật',
+            province: 'Chưa cập nhật',
+          },
+        });
+      } else if (registerDto.role === UserRole.TUTOR) {
+        const placeholderHash = 'PENDING_' + crypto.randomUUID().replace(/-/g, '').slice(0, 24);
+        await tx.tutor.create({
+          data: {
+            id: createdUser.id,
+            fullName: registerDto.fullName.trim() || 'Gia sư chưa đặt tên',
+            gender: 'Chưa rõ',
+            dateOfBirth: new Date('2000-01-01'),
+            identityNumber: 'Chưa cập nhật',
+            identityNumberHash: placeholderHash,
+            occupation: 'Chưa cập nhật',
+            qualification: 'Chưa cập nhật',
+            status: 'PENDING_REVIEW',
+          },
+        });
+      }
+      return createdUser;
     });
-
-    const defaultPinHash = await bcrypt.hash('1234', 10);
-
-    // Tự động tạo Profile tương ứng với Role ngay khi đăng ký
-    if (registerDto.role === UserRole.PARENT) {
-      await this.prisma.parent.create({
-        data: {
-          id: user.id,
-          fullName: registerDto.fullName || 'Phụ huynh chưa đặt tên',
-          address: 'Chưa cập nhật',
-          district: 'Chưa cập nhật',
-          province: 'Chưa cập nhật',
-        },
-      });
-      console.log(`[PROFILE SYSTEM] Đã tự động tạo Parent profile cho user ID: ${user.id}`);
-    } else if (registerDto.role === UserRole.TUTOR) {
-      const uniqueSuffix = Date.now().toString().slice(-4);
-      await this.prisma.tutor.create({
-        data: {
-          id: user.id,
-          fullName: registerDto.fullName || 'Gia sư chưa đặt tên',
-          gender: 'Chưa rõ',
-          dateOfBirth: new Date('2000-01-01'),
-          identityNumber: 'Chưa cập nhật',
-          identityNumberHash: 'DEFAULT_HASH_' + uniqueSuffix,
-          occupation: 'Chưa cập nhật',
-          qualification: 'Chưa cập nhật',
-          status: 'PENDING_REVIEW',
-        },
-      });
-      console.log(`[PROFILE SYSTEM] Đã tự động tạo Tutor profile cho user ID: ${user.id}`);
-    }
 
     return {
       message: 'Đăng ký thành công. Tài khoản của bạn đã sẵn sàng để đăng nhập.',
@@ -199,9 +204,7 @@ export class AuthService {
       return { message: 'Tài khoản đã được kích hoạt trước đó.' };
     }
 
-    if (verifyOtpDto.otp !== '123456') {
-      throw new BadRequestException('Mã OTP không chính xác');
-    }
+    this.otpService.verifyAndConsumeOtp(verifyOtpDto.phone, 'VERIFY_ACCOUNT', verifyOtpDto.otp);
 
     // Kích hoạt tài khoản
     const updatedUser = await this.prisma.user.update({
@@ -209,12 +212,12 @@ export class AuthService {
       data: { isActive: true },
     });
 
-    const defaultPinHash = await bcrypt.hash('1234', 10);
-
     // Tự động tạo Profile mặc định tương ứng với Role (dùng tên đã đăng ký)
     if (updatedUser.role === UserRole.PARENT) {
-      await this.prisma.parent.create({
-        data: {
+      await this.prisma.parent.upsert({
+        where: { id: updatedUser.id },
+        update: {},
+        create: {
           id: updatedUser.id,
           fullName: updatedUser.fullName || 'Phụ huynh chưa đặt tên',
           address: 'Chưa cập nhật',
@@ -222,45 +225,53 @@ export class AuthService {
           province: 'Chưa cập nhật',
         },
       });
-      console.log(`[PROFILE SYSTEM] Đã tự động tạo Parent profile cho user ID: ${updatedUser.id}`);
     } else if (updatedUser.role === UserRole.TUTOR) {
-      const uniqueSuffix = Date.now().toString().slice(-4);
-      await this.prisma.tutor.create({
-        data: {
+      const placeholderHash = 'PENDING_' + crypto.randomUUID().replace(/-/g, '').slice(0, 24);
+      await this.prisma.tutor.upsert({
+        where: { id: updatedUser.id },
+        update: {},
+        create: {
           id: updatedUser.id,
           fullName: updatedUser.fullName || 'Gia sư chưa đặt tên',
           gender: 'Chưa rõ',
           dateOfBirth: new Date('2000-01-01'),
           identityNumber: 'Chưa cập nhật',
-          identityNumberHash: 'DEFAULT_HASH_' + uniqueSuffix,
+          identityNumberHash: placeholderHash,
           occupation: 'Chưa cập nhật',
           qualification: 'Chưa cập nhật',
           status: 'PENDING_REVIEW',
         },
       });
-      console.log(`[PROFILE SYSTEM] Đã tự động tạo Tutor profile cho user ID: ${updatedUser.id}`);
     }
 
     return {
-      message: 'Kích hoạt tài khoản thành công! Mã PIN Phụ huynh mặc định là 1234. Vui lòng đăng nhập.',
+      message: 'Kích hoạt tài khoản thành công! Vui lòng đăng nhập.',
     };
   }
 
-  // Yêu cầu đặt lại mật khẩu - gửi OTP (mock 123456 như đăng ký)
+  // Yêu cầu đặt lại mật khẩu - sinh OTP ngẫu nhiên 6 số (hạn 5 phút, tối đa 5 lần thử)
   async forgotPassword(forgotPasswordDto: ForgotPasswordDto) {
     const user = await this.prisma.user.findUnique({
       where: { phone: forgotPasswordDto.phone },
     });
 
     if (!user) {
-      throw new BadRequestException('Không tìm thấy tài khoản với số điện thoại này');
+      return {
+        message: 'Nếu số điện thoại tồn tại trong hệ thống, mã OTP đặt lại mật khẩu đã được gửi.',
+      };
     }
 
-    console.log(`[OTP SERVICE] Mã OTP đặt lại mật khẩu cho ${forgotPasswordDto.phone}: 123456`);
+    const otp = this.otpService.generateOtp(user.phone, 'RESET_PASSWORD');
+    const isProd = process.env.NODE_ENV === 'production';
+
+    if (!isProd) {
+      console.log(`[OTP SERVICE - DEV] Mã OTP đặt lại mật khẩu cho ${user.phone}: ${otp} (hết hạn sau 5 phút)`);
+    }
 
     return {
-      message: 'Đã gửi mã OTP đặt lại mật khẩu. Nhập mã OTP 123456 để tiếp tục.',
+      message: 'Nếu số điện thoại tồn tại trong hệ thống, mã OTP đặt lại mật khẩu đã được gửi (hiệu lực 5 phút).',
       phone: user.phone,
+      ...(isProd ? {} : { devOtp: otp }),
     };
   }
 
@@ -271,12 +282,10 @@ export class AuthService {
     });
 
     if (!user) {
-      throw new BadRequestException('Không tìm thấy tài khoản với số điện thoại này');
+      throw new BadRequestException('Thông tin đặt lại mật khẩu không hợp lệ');
     }
 
-    if (resetPasswordDto.otp !== '123456') {
-      throw new BadRequestException('Mã OTP không chính xác');
-    }
+    this.otpService.verifyAndConsumeOtp(resetPasswordDto.phone, 'RESET_PASSWORD', resetPasswordDto.otp);
 
     const hashedPassword = await bcrypt.hash(resetPasswordDto.newPassword, 10);
 
@@ -288,6 +297,29 @@ export class AuthService {
     return {
       message: 'Đặt lại mật khẩu thành công! Vui lòng đăng nhập với mật khẩu mới.',
     };
+  }
+
+  async changePassword(userId: string, body: { currentPassword: string; newPassword: string }) {
+    if (!body?.currentPassword || !body?.newPassword) {
+      throw new BadRequestException('Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới');
+    }
+    if (body.newPassword.length < 6) {
+      throw new BadRequestException('Mật khẩu mới phải có ít nhất 6 ký tự');
+    }
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new UnauthorizedException('Không tìm thấy tài khoản người dùng');
+    }
+    const isMatch = await bcrypt.compare(body.currentPassword, user.passwordHash);
+    if (!isMatch) {
+      throw new BadRequestException('Mật khẩu hiện tại không chính xác');
+    }
+    const hashedPassword = await bcrypt.hash(body.newPassword, 10);
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash: hashedPassword },
+    });
+    return { message: 'Đổi mật khẩu thành công!' };
   }
 
   async profileSwitch(userId: string, currentRole: UserRole, dto: ProfileSwitchDto) {
@@ -333,52 +365,7 @@ export class AuthService {
       };
     }
 
-    // 2. Chuyển đổi sang Profile HỌC SINH (Profile con dưới trướng Phụ huynh)
-    if (dto.profileType === 'STUDENT') {
-      if (user.role !== UserRole.PARENT) {
-        throw new ForbiddenException('Chỉ tài khoản Phụ huynh mới có thể đổi sang Profile con Học sinh');
-      }
-
-      const parent = await this.prisma.parent.findUnique({
-        where: { id: userId },
-      });
-
-      if (!parent) {
-        throw new ForbiddenException('Không tìm thấy profile phụ huynh quản lý');
-      }
-
-      const student = await this.prisma.student.findFirst({
-        where: {
-          id: dto.profileId,
-          parentId: parent.id,
-        },
-      });
-
-      if (!student) {
-        throw new ForbiddenException('Học sinh không thuộc tài khoản Phụ huynh này');
-      }
-
-      // Tạo JWT chứa profile_type = STUDENT (Không cần mã PIN)
-      const payload = {
-        sub: user.id,
-        role: user.role,
-        profileId: student.id,
-        profileType: 'STUDENT',
-      };
-
-      const token = await this.jwtService.signAsync(payload);
-      return {
-        message: 'Chuyển sang profile Học sinh thành công',
-        accessToken: token,
-        profile: {
-          id: student.id,
-          name: student.fullName,
-          type: 'STUDENT',
-        },
-      };
-    }
-
-    // 3. Chuyển đổi sang Profile GIA SƯ
+    // 2. Chuyển đổi sang Profile GIA SƯ
     if (dto.profileType === UserRole.TUTOR) {
       if (user.role !== UserRole.TUTOR) {
         throw new ForbiddenException('Tài khoản này không sở hữu profile Gia sư');
@@ -411,10 +398,10 @@ export class AuthService {
       };
     }
 
-    // 4. Chuyển đổi sang các vai trò ADMIN/STAFF
-    if (['ADMIN', 'SALES', 'ACADEMIC', 'ACCOUNTANT'].includes(dto.profileType)) {
-      if (user.role.toString() !== dto.profileType) {
-        throw new ForbiddenException('Tài khoản này không có quyền truy cập vai trò nhân viên này');
+    // 3. Chuyển đổi sang vai trò ADMIN
+    if (dto.profileType === UserRole.ADMIN) {
+      if (user.role !== UserRole.ADMIN) {
+        throw new ForbiddenException('Tài khoản này không có quyền truy cập vai trò Quản trị viên');
       }
 
       const staff = await this.prisma.staff.findUnique({

@@ -21,7 +21,7 @@ export class RolesGuard implements CanActivate {
       return false;
     }
     
-    // Kiểm tra theo profileType (STUDENT, PARENT, TUTOR...) hoặc role gốc của tài khoản
+    // Kiểm tra theo profileType hoặc role gốc của tài khoản (ADMIN, PARENT, TUTOR)
     const activeRole = user.profileType || user.role;
 
     const hasRole = requiredRoles.includes(activeRole);

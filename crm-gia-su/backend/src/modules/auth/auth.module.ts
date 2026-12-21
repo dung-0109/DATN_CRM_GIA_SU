@@ -1,21 +1,35 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { PrismaService } from '../../prisma.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
+import { OtpService } from './otp.service';
 
 @Module({
   imports: [
-    JwtModule.register({
+    JwtModule.registerAsync({
       global: true, // Cho phép dùng JwtService ở các module khác mà không cần import lại
-      secret: process.env.JWT_SECRET || 'crm_tutor_super_secret_key_12345',
-      signOptions: { expiresIn: '7d' },
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => {
+        const secret = configService.get<string>('JWT_SECRET');
+        if (!secret || secret.trim().length < 16) {
+          throw new Error(
+            'JWT_SECRET chưa được cấu hình hoặc quá ngắn (tối thiểu 16 ký tự). Vui lòng kiểm tra file .env.',
+          );
+        }
+        return {
+          secret,
+          signOptions: { expiresIn: '7d' },
+        };
+      },
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, PrismaService, JwtAuthGuard, RolesGuard],
-  exports: [AuthService, JwtAuthGuard, RolesGuard],
+  providers: [AuthService, OtpService, PrismaService, JwtAuthGuard, RolesGuard],
+  exports: [AuthService, OtpService, JwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}

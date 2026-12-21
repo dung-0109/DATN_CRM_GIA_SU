@@ -52,8 +52,12 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const data = await login(identifier.trim(), password);
+      const data = await login(identifier.trim(), password, 'USER');
       const userRole = data?.user?.role;
+
+      if (userRole === 'ADMIN') {
+        throw 'Email/Số điện thoại hoặc mật khẩu không chính xác';
+      }
 
       const primaryProfile =
         data?.profiles?.find((p: any) => p.type === userRole && !p.subType) ||
@@ -68,10 +72,7 @@ export default function Login() {
         }
       }
 
-      if (['ADMIN', 'SALES', 'ACADEMIC', 'ACCOUNTANT'].includes(userRole)) {
-        toast.success('Đăng nhập thành công! Đang chuyển hướng vào Cổng Quản Trị...');
-        navigate('/admin', { replace: true });
-      } else if (userRole === 'TUTOR') {
+      if (userRole === 'TUTOR') {
         toast.success('Đăng nhập thành công! Chào mừng Gia sư quay trở lại.');
         navigate('/tutor', { replace: true });
       } else {
