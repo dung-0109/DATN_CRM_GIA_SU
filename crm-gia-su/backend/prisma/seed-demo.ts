@@ -29,6 +29,9 @@ async function main() {
   console.log('--- ĐANG NẠP DỮ LIỆU DEMO ĐẦY ĐỦ CHO CẢ 3 CỔNG (CLIENT / TUTOR / ADMIN) ---');
 
   // 1. Dọn sạch dữ liệu cũ theo đúng thứ tự khóa ngoại
+  await prisma.karmaLog.deleteMany();
+  await prisma.trialAssignment.deleteMany();
+  await prisma.warrantyClaim.deleteMany();
   await prisma.refundSlip.deleteMany();
   await prisma.review.deleteMany();
   await prisma.disputeEvidence.deleteMany();
@@ -54,7 +57,7 @@ async function main() {
   const passwordHash = await bcrypt.hash('admin123', 10);
 
   // 2. Tài khoản Admin CRM
-  await prisma.user.create({
+  const adminUser = await prisma.user.create({
     data: {
       phone: '0123456789',
       email: 'admin@trungtamgiasu.com',
@@ -861,6 +864,79 @@ async function main() {
       requirements: 'Luyện đề thi vào 10 Sở Hà Nội.',
       status: RequestStatus.NEW,
     },
+  });
+
+  // 13. Dữ liệu demo cho 4 USP (KarmaLog, TrialAssignment, AuditLog, Notification)
+  await prisma.tutor.update({
+    where: { id: tutor1Id },
+    data: { karmaScore: 115 }, // >= 110 -> huy hiệu "Gia sư Uy tín"
+  });
+  await prisma.tutor.update({
+    where: { id: tutor3Id },
+    data: { karmaScore: 55 }, // < 60 -> cảnh báo uy tín trong Smart Matching
+  });
+
+  await prisma.karmaLog.createMany({
+    data: [
+      { tutorId: tutor1Id, delta: 5, reason: 'Dạy thử ĐẠT môn Toán (Lớp 9)', refType: 'TRIAL' },
+      { tutorId: tutor1Id, delta: 2, reason: 'Nhận đánh giá 5 sao từ phụ huynh', refType: 'REVIEW' },
+      { tutorId: tutor1Id, delta: 8, reason: 'Hoàn thành chuỗi buổi học đúng giờ', refType: 'MANUAL' },
+      { tutorId: tutor3Id, delta: -5, reason: 'Báo nghỉ dạy muộn dưới 24 giờ trước buổi học', refType: 'LEAVE' },
+    ],
+  });
+
+  await prisma.trialAssignment.create({
+    data: {
+      tutorRequestId: reqMatched.id,
+      tutorId: tutor1Id,
+      depositAmount: 500000,
+      depositPaid: true,
+      depositPaidAt: daysFromNow(-20),
+      trialDate: daysFromNow(-18),
+      trialCompleted: true,
+      clientPassed: true,
+      clientFeedback: 'Gia sư dạy rất dễ hiểu, bé tiếp thu tốt.',
+    },
+  });
+
+  await prisma.auditLog.createMany({
+    data: [
+      {
+        userId: adminUser.id,
+        action: 'TUTOR_KYC_REVIEW',
+        entityType: 'Tutor',
+        entityId: tutor1Id,
+        oldValue: { approvalStatus: 'PENDING_REVIEW' },
+        newValue: { approvalStatus: 'APPROVED', notes: 'Hồ sơ đầy đủ, bằng cấp hợp lệ' },
+      },
+      {
+        userId: adminUser.id,
+        action: 'REFUND_TRANSFERRED',
+        entityType: 'RefundSlip',
+        entityId: reqMatched.id,
+        oldValue: { status: 'PENDING_TRANSFER' },
+        newValue: { status: 'TRANSFERRED', transferTxCode: 'FT-DEMO-72H' },
+      },
+    ],
+  });
+
+  await prisma.notification.createMany({
+    data: [
+      {
+        userId: tutor1Id,
+        type: 'CLASS_UPDATE',
+        title: 'Chúc mừng bạn đạt huy hiệu Gia sư Uy tín',
+        content: 'Điểm tín nhiệm Karma của bạn đạt 115 điểm và được ưu tiên top trong Smart Matching.',
+        deepLink: '/tutor/profile',
+      },
+      {
+        userId: adminUser.id,
+        type: 'SYSTEM',
+        title: 'Hệ thống SLA 48h/72h đã kích hoạt',
+        content: 'Cron tự động duyệt buổi học sau 48h và hoàn tất phiếu hoàn cọc sau 72h đang hoạt động.',
+        deepLink: '/admin',
+      },
+    ],
   });
 
   console.log('\n=== NẠP DỮ LIỆU DEMO THÀNH CÔNG ===');

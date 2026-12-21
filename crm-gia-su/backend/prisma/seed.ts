@@ -9,6 +9,9 @@ async function main() {
 
   // 1. Xóa tất cả bảng nghiệp vụ và liên kết
   console.log('1. Xóa dữ liệu các bảng nghiệp vụ...');
+  await prisma.karmaLog.deleteMany();
+  await prisma.trialAssignment.deleteMany();
+  await prisma.warrantyClaim.deleteMany();
   await prisma.refundSlip.deleteMany();
   await prisma.review.deleteMany();
   await prisma.disputeEvidence.deleteMany();
@@ -56,7 +59,7 @@ async function main() {
       staffProfile: {
         create: {
           fullName: 'Trần Văn Quyết (Admin CRM)',
-          department: 'ACADEMIC',
+          department: 'ADMIN',
           isActive: true,
         },
       },

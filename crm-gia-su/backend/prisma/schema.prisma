@@ -13,9 +13,6 @@ generator client {
 
 enum UserRole {
   ADMIN
-  SALES
-  ACADEMIC
-  ACCOUNTANT
   PARENT
   TUTOR
 }
@@ -41,7 +38,38 @@ enum ClassStatus {
   DEPOSIT // Chờ nộp cọc
   TRIAL // Đang dạy thử
   TEACHING // Học chính thức
+  PAUSED // Bảo lưu / Tạm dừng
   CLOSED // Đóng / Hủy
+}
+
+enum TutorStatus {
+  ACTIVE
+  PENDING_REVIEW
+  BANNED
+}
+
+enum ApprovalStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  NEED_UPDATE
+}
+
+enum ReviewStatus {
+  VISIBLE
+  HIDDEN
+}
+
+enum ComplaintStatus {
+  NONE
+  PENDING
+  RESOLVED
+}
+
+enum WarrantyStatus {
+  PENDING
+  APPROVED_REPLACE
+  DISMISSED
 }
 
 enum SessionStatus {
@@ -185,6 +213,7 @@ model Student {
   studentLeaves StudentLeave[]
   classes       Class[]
 
+  @@index([parentId, deletedAt])
   @@map("students")
 }
 
@@ -200,13 +229,13 @@ model Tutor {
   certificatesJson   Json?     @map("certificates_json")
   isPublic           Boolean   @default(true) @map("is_public")
   publicProfile      Json?     @map("public_profile")
-  ratingAvg          Decimal   @default(5.00) @map("rating_avg") @db.Decimal(3, 2)
-  walletBalance      Decimal   @default(0.00) @map("wallet_balance") @db.Decimal(12, 2)
-  status             String    @db.VarChar(20) // ACTIVE, PENDING_REVIEW, BANNED
-  approvalStatus     String    @default("PENDING_REVIEW") @map("approval_status") @db.VarChar(20) // PENDING_REVIEW, APPROVED, REJECTED, NEED_UPDATE
-  approvalNotes      String?   @map("approval_notes") @db.Text
-  karmaScore         Int       @default(100) @map("karma_score")
-  tutorType          TutorType @default(STUDENT) @map("tutor_type")
+  ratingAvg          Decimal        @default(5.00) @map("rating_avg") @db.Decimal(3, 2)
+  walletBalance      Decimal        @default(0.00) @map("wallet_balance") @db.Decimal(12, 2)
+  status             TutorStatus    @default(PENDING_REVIEW)
+  approvalStatus     ApprovalStatus @default(PENDING_REVIEW) @map("approval_status")
+  approvalNotes      String?        @map("approval_notes") @db.Text
+  karmaScore         Int            @default(100) @map("karma_score")
+  tutorType          TutorType      @default(STUDENT) @map("tutor_type")
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
@@ -225,7 +254,12 @@ model Tutor {
   reviews           Review[]
   refundSlips       RefundSlip[]
   proposedRequests  TutorRequest[]     @relation("ProposedTutor")
+  trialAssignments  TrialAssignment[]
+  karmaLogs         KarmaLog[]
+  warrantyClaims    WarrantyClaim[]    @relation("WarrantyOldTutor")
 
+  @@index([status, approvalStatus, deletedAt])
+  @@index([karmaScore])
   @@map("tutors")
 }
 
@@ -311,7 +345,11 @@ model TutorRequest {
   classApplications ClassApplication[]
   classes           Class[]
   refundSlips       RefundSlip[]
+  trialAssignments  TrialAssignment[]
 
+  @@index([parentId, status, deletedAt])
+  @@index([proposedTutorId, deletedAt])
+  @@index([status, deletedAt, createdAt])
   @@map("tutor_requests")
 }
 
@@ -364,14 +402,19 @@ model Class {
   transactions   Transaction[]
   reviews        Review[]
   refundSlips    RefundSlip[]
+  warrantyClaims WarrantyClaim[]
 
+  @@index([tutorId, status, deletedAt])
+  @@index([parentId, status, deletedAt])
+  @@index([studentId, status, deletedAt])
+  @@index([tutorRequestId])
   @@map("classes")
 }
 
 model ClassSchedule {
   id        String  @id @default(uuid()) @db.Uuid
   classId   String  @map("class_id") @db.Uuid
-  dayOfWeek Int     @map("day_of_week")
+  dayOfWeek Int     @map("day_of_week") // Quy ước VN: 2=Thứ 2 .. 7=Thứ 7, 8=Chủ Nhật
   slotStart String  @map("slot_start") @db.VarChar(10) // HH:mm
   slotEnd   String  @map("slot_end") @db.VarChar(10) // HH:mm
   isActive  Boolean @default(true) @map("is_active")
@@ -384,6 +427,7 @@ model ClassSchedule {
   // Relations
   class Class @relation(fields: [classId], references: [id])
 
+  @@index([classId, isActive, deletedAt])
   @@map("class_schedules")
 }
 
@@ -412,6 +456,8 @@ model Session {
   disputeEvidences DisputeEvidence[]
   transactions     Transaction[]
 
+  @@index([classId, status, scheduledTime])
+  @@index([status, actualEnd])
   @@map("sessions")
 }
 
@@ -449,6 +495,8 @@ model TutorLeave {
   session Session @relation(fields: [sessionId], references: [id])
   tutor   Tutor   @relation(fields: [tutorId], references: [id])
 
+  @@index([sessionId, status])
+  @@index([tutorId, status])
   @@map("tutor_leaves")
 }
 
@@ -473,6 +521,8 @@ model StudentLeave {
   session Session @relation(fields: [sessionId], references: [id])
   student Student @relation(fields: [studentId], references: [id])
 
+  @@index([sessionId, status])
+  @@index([studentId, status])
   @@map("student_leaves")
 }
 
@@ -513,6 +563,9 @@ model Transaction {
   class   Class?   @relation(fields: [classId], references: [id])
   session Session? @relation(fields: [sessionId], references: [id])
 
+  @@index([tutorId, type, createdAt])
+  @@index([classId, createdAt])
+  @@index([type, status, createdAt])
   @@map("transactions")
 }
 
@@ -529,6 +582,7 @@ model Notification {
   // Relations
   user User @relation(fields: [userId], references: [id])
 
+  @@index([userId, isRead, createdAt])
   @@map("notifications")
 }
 
@@ -546,13 +600,15 @@ model AuditLog {
   // Relations
   user User? @relation(fields: [userId], references: [id])
 
+  @@index([entityType, entityId])
+  @@index([userId, createdAt])
   @@map("audit_logs")
 }
 
 model Staff {
   id           String  @id @db.Uuid
   fullName     String  @map("full_name") @db.VarChar(100)
-  department   String  @db.VarChar(50) // SALES, ACADEMIC, ACCOUNTANT, ADMIN
+  department   String  @default("ADMIN") @db.VarChar(50) // ADMIN
   branch       String? @db.VarChar(100)
   supervisorId String? @map("supervisor_id") @db.Uuid
   isActive     Boolean @default(true) @map("is_active")
@@ -566,24 +622,26 @@ model Staff {
 }
 
 model Review {
-  id                  String   @id @default(uuid()) @db.Uuid
-  classId             String   @map("class_id") @db.Uuid
-  tutorId             String   @map("tutor_id") @db.Uuid
-  parentId            String   @map("parent_id") @db.Uuid
-  rating              Int      @default(5)
-  comment             String?  @db.Text
-  status              String   @default("VISIBLE") @db.VarChar(20) // VISIBLE, HIDDEN
-  adminResponse       String?  @map("admin_response") @db.Text
-  isComplaint         Boolean  @default(false) @map("is_complaint")
-  complaintStatus     String   @default("NONE") @map("complaint_status") @db.VarChar(20) // NONE, PENDING, RESOLVED
-  complaintResolution String?  @map("complaint_resolution") @db.Text
-  createdAt           DateTime @default(now()) @map("created_at")
+  id                  String          @id @default(uuid()) @db.Uuid
+  classId             String          @map("class_id") @db.Uuid
+  tutorId             String          @map("tutor_id") @db.Uuid
+  parentId            String          @map("parent_id") @db.Uuid
+  rating              Int             @default(5)
+  comment             String?         @db.Text
+  status              ReviewStatus    @default(VISIBLE)
+  adminResponse       String?         @map("admin_response") @db.Text
+  isComplaint         Boolean         @default(false) @map("is_complaint")
+  complaintStatus     ComplaintStatus @default(NONE) @map("complaint_status")
+  complaintResolution String?         @map("complaint_resolution") @db.Text
+  createdAt           DateTime        @default(now()) @map("created_at")
 
   // Relations
   class  Class  @relation(fields: [classId], references: [id])
   tutor  Tutor  @relation(fields: [tutorId], references: [id])
   parent Parent @relation(fields: [parentId], references: [id])
 
+  @@index([tutorId, status])
+  @@index([classId])
   @@map("reviews")
 }
 
@@ -593,7 +651,7 @@ model RefundSlip {
   tutorRequestId       String?      @map("tutor_request_id") @db.Uuid
   classId              String?      @map("class_id") @db.Uuid
   amount               Decimal      @db.Decimal(12, 2)
-  reasonType           String       @map("reason_type") @db.VarChar(50) // TRIAL_FAIL_NO_FAULT, REDUCE_SESSIONS, ADMIN_MANUAL
+  reasonType           String       @map("reason_type") @db.VarChar(50) // TRIAL_FAIL_NO_FAULT, REDUCE_SESSIONS, ADMIN_MANUAL, PARENT_CANCELLED_AFTER_DEPOSIT, ADMIN_REMATCH_AFTER_DEPOSIT
   reasonNote           String?      @map("reason_note") @db.Text
   status               RefundStatus @default(PENDING_TRANSFER)
   bankName             String?      @map("bank_name") @db.VarChar(100)
@@ -614,5 +672,75 @@ model RefundSlip {
   tutorRequest TutorRequest? @relation(fields: [tutorRequestId], references: [id])
   class        Class?        @relation(fields: [classId], references: [id])
 
+  @@index([tutorId, status])
+  @@index([status, autoCompleteDeadline])
   @@map("refund_slips")
+}
+
+// Lịch sử các lần ghép lớp & dạy thử (tránh ghi đè mất lịch sử trên TutorRequest)
+model TrialAssignment {
+  id             String    @id @default(uuid()) @db.Uuid
+  tutorRequestId String    @map("tutor_request_id") @db.Uuid
+  tutorId        String    @map("tutor_id") @db.Uuid
+  depositAmount  Decimal?  @map("deposit_amount") @db.Decimal(10, 2)
+  depositPaid    Boolean   @default(false) @map("deposit_paid")
+  depositPaidAt  DateTime? @map("deposit_paid_at")
+  trialDate      DateTime? @map("trial_date")
+  trialCompleted Boolean   @default(false) @map("trial_completed")
+  clientPassed   Boolean?  @map("client_passed")
+  clientFeedback String?   @map("client_feedback") @db.Text
+  tutorNotes     String?   @map("tutor_notes") @db.Text
+  adminVerdict   String?   @map("admin_verdict") @db.VarChar(30)
+  adminNote      String?   @map("admin_note") @db.Text
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  tutorRequest TutorRequest @relation(fields: [tutorRequestId], references: [id])
+  tutor        Tutor        @relation(fields: [tutorId], references: [id])
+
+  @@index([tutorRequestId, createdAt])
+  @@index([tutorId, adminVerdict])
+  @@map("trial_assignments")
+}
+
+// Quản lý yêu cầu bảo hành đổi gia sư 30 ngày (thay thế hack chuỗi trong Class.cancelReason)
+model WarrantyClaim {
+  id             String         @id @default(uuid()) @db.Uuid
+  classId        String         @map("class_id") @db.Uuid
+  parentId       String         @map("parent_id") @db.Uuid
+  oldTutorId     String?        @map("old_tutor_id") @db.Uuid
+  reason         String         @db.Text
+  notes          String?        @db.Text
+  status         WarrantyStatus @default(PENDING)
+  resolutionNote String?        @map("resolution_note") @db.Text
+  resolvedBy     String?        @map("resolved_by") @db.Uuid
+  resolvedAt     DateTime?      @map("resolved_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  // Relations
+  class    Class  @relation(fields: [classId], references: [id])
+  oldTutor Tutor? @relation("WarrantyOldTutor", fields: [oldTutorId], references: [id])
+
+  @@index([classId, status])
+  @@index([status, createdAt])
+  @@map("warranty_claims")
+}
+
+// Lịch sử biến động điểm tín nhiệm Karma của gia sư (USP 2)
+model KarmaLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  tutorId   String   @map("tutor_id") @db.Uuid
+  delta     Int
+  reason    String   @db.VarChar(255)
+  refType   String?  @map("ref_type") @db.VarChar(50) // TRIAL, LEAVE, DISPUTE, REVIEW, MANUAL
+  refId     String?  @map("ref_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  tutor Tutor @relation(fields: [tutorId], references: [id])
+
+  @@index([tutorId, createdAt])
+  @@map("karma_logs")
 }
