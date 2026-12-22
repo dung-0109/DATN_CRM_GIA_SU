@@ -612,7 +612,7 @@ export class MatchingService {
             type: TransactionType.DEPOSIT_REFUNDED,
             amount: depositAmount,
             status: TransactionStatus.PENDING,
-            reference: `Tự động tạo phiếu hoàn cọc 100% do phụ huynh hủy yêu cầu ${requestId}`,
+            reference: `Tự động tạo phiếu hoàn cọc 100% do phụ huynh hủy yêu cầu ${requestId}`.slice(0, 255),
           },
         });
         await tx.notification.create({
@@ -896,7 +896,7 @@ export class MatchingService {
               type: TransactionType.FEE_CONFIRMED,
               amount: finalSessions * 250000,
               status: TransactionStatus.SUCCESSFUL,
-              reference: `Dạy thử đạt: Tiền cọc chuyển thành doanh thu phí môi giới trung tâm lớp ${officialClass.id}`,
+              reference: `Dạy thử đạt: chuyển cọc thành phí môi giới lớp ${officialClass.id}`.slice(0, 255),
             },
           });
         }
@@ -1038,7 +1038,7 @@ export class MatchingService {
             type: TransactionType.DEPOSIT_REFUNDED,
             amount: depositAmount,
             status: TransactionStatus.PENDING,
-            reference: `Phiếu hoàn cọc 100% yêu cầu ${requestId}: Không do lỗi gia sư`,
+            reference: `Phiếu hoàn cọc 100% yêu cầu ${requestId}: Không do lỗi gia sư`.slice(0, 255),
           },
         });
       } else if (dto.verdict === 'FAILED_TUTOR_FAULT') {
@@ -1049,7 +1049,7 @@ export class MatchingService {
             type: TransactionType.FORFEITED,
             amount: depositAmount,
             status: TransactionStatus.SUCCESSFUL,
-            reference: `Tịch thu cọc do lỗi gia sư: ${dto.note || 'Vi phạm tác phong / chuyên môn kém'}`,
+            reference: `Tịch thu cọc do lỗi gia sư: ${dto.note || 'Vi phạm tác phong / chuyên môn kém'}`.slice(0, 255),
           },
         });
         await this.karma?.adjustKarma(
@@ -1126,7 +1126,7 @@ export class MatchingService {
             type: TransactionType.DEPOSIT_REFUNDED,
             amount: depositAmount,
             status: TransactionStatus.PENDING,
-            reference: `Tự động tạo phiếu hoàn cọc 100% do Admin ghép lại yêu cầu ${requestId}`,
+            reference: `Tự động tạo phiếu hoàn cọc 100% do Admin ghép lại yêu cầu ${requestId}`.slice(0, 255),
           },
         });
         await tx.notification.create({
@@ -1276,7 +1276,7 @@ export class MatchingService {
           type: TransactionType.DEPOSIT_HELD,
           amount: depositAmount,
           status: TransactionStatus.SUCCESSFUL,
-          reference: `Gia sư nộp cọc cam kết nhận yêu cầu ${requestId}`,
+          reference: `Gia sư nộp cọc cam kết nhận yêu cầu ${requestId}`.slice(0, 255),
         },
       });
 

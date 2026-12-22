@@ -385,15 +385,7 @@ export class CrmService {
     });
   }
 
-  async requestTutorApproval(tutorId: string) {
-    const tutor = await this.prisma.tutor.findUnique({
-      where: { id: tutorId },
-      include: { tutorSubjects: { where: { deletedAt: null } } },
-    });
-    if (!tutor) {
-      throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
-    }
-
+  private assertTutorKycComplete(tutor: any) {
     if (!tutor.fullName || tutor.fullName.trim().length < 2 || tutor.fullName === 'Gia sư chưa đặt tên') {
       throw new BadRequestException('Vui lòng cập nhật đầy đủ Họ và tên thật trước khi gửi thẩm định');
     }
@@ -411,19 +403,31 @@ export class CrmService {
 
     const docs = (tutor.certificatesJson as any) || {};
     if (!docs.idFront || !docs.idBack) {
-      throw new BadRequestException('Vui lòng tải lên đầy đủ ảnh CCCD mặt trước và mặt sau');
+      throw new BadRequestException('Hồ sơ gia sư chưa có đầy đủ ảnh CCCD mặt trước và mặt sau');
     }
     if (!docs.selfieWithId) {
-      throw new BadRequestException('Vui lòng tải lên ảnh chân dung cầm CCCD (Selfie KYC) để đối chiếu danh tính');
+      throw new BadRequestException('Hồ sơ gia sư chưa có ảnh chân dung cầm CCCD (Selfie KYC) để đối chiếu danh tính');
     }
     const hasDegree = Boolean(docs.degree) || (Array.isArray(docs.extraDocs) && docs.extraDocs.length > 0);
     if (!hasDegree) {
-      throw new BadRequestException('Vui lòng tải lên tối thiểu 1 ảnh Thẻ sinh viên, Bằng tốt nghiệp hoặc Chứng chỉ');
+      throw new BadRequestException('Hồ sơ gia sư chưa có ảnh Thẻ sinh viên, Bằng tốt nghiệp hoặc Chứng chỉ');
     }
 
     if (!tutor.tutorSubjects || tutor.tutorSubjects.length === 0) {
-      throw new BadRequestException('Vui lòng đăng ký ít nhất 1 môn dạy và khối lớp');
+      throw new BadRequestException('Hồ sơ gia sư chưa đăng ký tối thiểu 1 môn dạy và khối lớp');
     }
+  }
+
+  async requestTutorApproval(tutorId: string) {
+    const tutor = await this.prisma.tutor.findUnique({
+      where: { id: tutorId },
+      include: { tutorSubjects: { where: { deletedAt: null } } },
+    });
+    if (!tutor) {
+      throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
+    }
+
+    this.assertTutorKycComplete(tutor);
 
     return this.prisma.tutor.update({
       where: { id: tutorId },
@@ -1015,13 +1019,20 @@ export class CrmService {
   }
 
   async reviewTutor(tutorId: string, status: string, notes?: string, adminUserId?: string) {
-    const tutor = await this.prisma.tutor.findUnique({ where: { id: tutorId } });
+    const tutor = await this.prisma.tutor.findUnique({
+      where: { id: tutorId },
+      include: { tutorSubjects: { where: { deletedAt: null } } },
+    });
     if (!tutor) throw new NotFoundException('Không tìm thấy hồ sơ Gia sư');
 
     const normalizedStatus = (status === 'NEEDS_UPDATE' ? 'NEED_UPDATE' : status) as ApprovalStatus;
 
     if ((normalizedStatus === ApprovalStatus.REJECTED || normalizedStatus === ApprovalStatus.NEED_UPDATE) && (!notes || notes.trim().length === 0)) {
       throw new BadRequestException('Vui lòng nhập lý do từ chối hoặc yêu cầu bổ sung');
+    }
+
+    if (normalizedStatus === ApprovalStatus.APPROVED) {
+      this.assertTutorKycComplete(tutor);
     }
 
     const updateData: any = {

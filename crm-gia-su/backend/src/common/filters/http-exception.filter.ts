@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 
 @Catch()
@@ -31,13 +32,61 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message = obj.message || message;
         error = obj.error || exception.name;
       }
+    } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+      this.logger.error(
+        `[${request.method}] ${request.url} -> Prisma ${exception.code}: ${exception.message}`,
+        exception.stack,
+      );
+      switch (exception.code) {
+        case 'P2023':
+          status = HttpStatus.BAD_REQUEST;
+          error = 'Bad Request';
+          message = 'Định dạng mã định danh (ID) không hợp lệ';
+          break;
+        case 'P2025':
+          status = HttpStatus.NOT_FOUND;
+          error = 'Not Found';
+          message = 'Không tìm thấy bản ghi dữ liệu yêu cầu';
+          break;
+        case 'P2002':
+          status = HttpStatus.CONFLICT;
+          error = 'Conflict';
+          message = 'Dữ liệu bị trùng lặp với bản ghi đã tồn tại';
+          break;
+        case 'P2000':
+          status = HttpStatus.BAD_REQUEST;
+          error = 'Bad Request';
+          message = 'Giá trị dữ liệu vượt quá độ dài cho phép';
+          break;
+        case 'P2003':
+          status = HttpStatus.BAD_REQUEST;
+          error = 'Bad Request';
+          message = 'Dữ liệu tham chiếu không hợp lệ hoặc đang được sử dụng';
+          break;
+        default:
+          status = HttpStatus.INTERNAL_SERVER_ERROR;
+          error = 'Internal Server Error';
+          message = 'Đã xảy ra lỗi truy vấn cơ sở dữ liệu';
+      }
+    } else if (exception instanceof Prisma.PrismaClientValidationError) {
+      this.logger.error(
+        `[${request.method}] ${request.url} -> PrismaValidationError: ${exception.message}`,
+        exception.stack,
+      );
+      status = HttpStatus.BAD_REQUEST;
+      error = 'Bad Request';
+      message = 'Dữ liệu truy vấn không hợp lệ';
     } else if (exception instanceof Error) {
       this.logger.error(
         `[${request.method}] ${request.url} -> ${exception.message}`,
         exception.stack,
       );
       if (process.env.NODE_ENV !== 'production') {
-        message = exception.message;
+        // Tránh lộ stack trace / đường dẫn file nội bộ nếu message chứa chi tiết Prisma/hệ thống
+        const hasSensitiveDetail = /[A-Za-z]:\\|\/src\/|Invalid `/i.test(exception.message);
+        if (!hasSensitiveDetail) {
+          message = exception.message;
+        }
       }
     }
 

@@ -554,7 +554,7 @@ model Transaction {
   type      TransactionType
   amount    Decimal           @db.Decimal(12, 2)
   status    TransactionStatus
-  reference String?           @db.VarChar(100)
+  reference String?           @db.VarChar(255)
   createdAt DateTime          @default(now()) @map("created_at")
 
   // Relations
