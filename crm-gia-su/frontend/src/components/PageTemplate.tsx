@@ -30,6 +30,8 @@ import {
   Bell,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import AnimatedStudyBackground from './AnimatedStudyBackground';
+import ThemeToggle from './ThemeToggle';
 import api from '../services/api';
 import toast from 'react-hot-toast';
 
@@ -339,7 +341,8 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
   // Fallback layout nếu không ở Client/Tutor portal
   if (!hasSidebar) {
     return (
-      <div className="min-h-screen bg-[#f8fafc] font-sans text-slate-700 flex flex-col selection:bg-indigo-500/20 selection:text-indigo-600">
+      <div className="min-h-screen bg-[#f8fafc] font-sans text-slate-700 flex flex-col selection:bg-indigo-500/20 selection:text-indigo-600 relative overflow-hidden">
+        <AnimatedStudyBackground intensity="subtle" position="fixed" showIcons={true} />
         <header className="bg-white border-b border-slate-200/80 sticky top-0 z-30 px-6 py-3.5 shadow-sm">
           <div className="max-w-7xl mx-auto flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -392,7 +395,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
           </div>
         </header>
 
-        <main className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6 lg:p-8 relative z-10">{children}</main>
 
         <footer className="py-2.5 px-6 border-t border-slate-200/80 bg-white text-center text-[11px] text-slate-400 shrink-0">
           © 2026 DATN CRM Gia Sư — Hệ thống Quản lý Gia Sư
@@ -543,7 +546,8 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
       </aside>
 
       {/* 2. Main Content Canvas */}
-      <div className="flex-1 flex flex-col h-screen overflow-hidden min-w-0">
+      <div className="flex-1 flex flex-col h-screen overflow-hidden min-w-0 relative">
+        <AnimatedStudyBackground intensity="subtle" position="absolute" showIcons={true} />
         {/* Top Header Navbar */}
         <header className="print:hidden h-16 shrink-0 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between shadow-sm z-20">
           {/* Left: Mobile Toggle & Page Info */}
@@ -569,8 +573,9 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
             </div>
           </div>
 
-          {/* Right: Notification Bell & Interactive Account Dropdown */}
+          {/* Right: Theme Toggle, Notification Bell & Interactive Account Dropdown */}
           <div className="flex items-center gap-2 shrink-0">
+            <ThemeToggle />
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
@@ -740,12 +745,12 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
         </header>
 
         {/* 3. Scrollable Work Area (Không overflow-x để giữ bố cục/footer cố định) */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-7">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-7 relative z-10">
           <div className="max-w-7xl mx-auto w-full min-w-0">{children}</div>
         </main>
 
         {/* Fixed Global Footer */}
-        <footer className="print:hidden h-[42px] px-6 border-t border-slate-200/80 bg-white flex items-center justify-center text-[11px] text-slate-400 shrink-0">
+        <footer className="print:hidden h-[42px] px-6 border-t border-slate-200/80 bg-white flex items-center justify-center text-[11px] text-slate-400 shrink-0 relative z-20">
           © 2026 DATN CRM Gia Sư — Hệ thống Kết nối & Quản lý Học Tập
         </footer>
       </div>

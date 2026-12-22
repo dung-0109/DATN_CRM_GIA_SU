@@ -125,6 +125,300 @@ input, select, textarea, button {
   background-size: 24px 24px;
 }
 
+.bg-grid-paper {
+  background-image:
+    linear-gradient(to right, rgba(99, 102, 241, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(99, 102, 241, 0.065) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+@keyframes study-bob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) rotate(3deg);
+  }
+}
+
+@keyframes study-bob-reverse {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, 9px, 0) rotate(-3deg);
+  }
+}
+
+.animate-study-bob {
+  animation: study-bob 7s ease-in-out infinite;
+}
+
+.animate-study-bob-reverse {
+  animation: study-bob-reverse 8.5s ease-in-out infinite;
+}
+
+.animate-study-bob-slow {
+  animation: study-bob 10s ease-in-out 1.4s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ken-burns,
+  .animate-blob,
+  .animate-blob-delayed,
+  .animate-study-bob,
+  .animate-study-bob-reverse,
+  .animate-study-bob-slow,
+  .animate-float,
+  .animate-float-delayed {
+    animation: none !important;
+  }
+}
+
+/* ============================================================
+   GLOBAL DARK MODE (toggled via html.dark from ThemeContext)
+   ============================================================ */
+html.dark {
+  color-scheme: dark;
+  color: #e2e8f0;
+  background-color: #0b1120;
+}
+
+html.dark body,
+html.dark #root {
+  background-color: #0b1120;
+  color: #e2e8f0;
+}
+
+/* Surfaces & page backgrounds */
+html.dark .bg-\[\#f8fafc\],
+html.dark .bg-\[\#f5f5f9\],
+html.dark .bg-\[\#f9f9fa\] {
+  background-color: #0b1120 !important;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85,
+html.dark .bg-white\/75,
+html.dark .bg-white\/70 {
+  background-color: #111827 !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/90,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/40,
+html.dark .bg-\[\#f8f9fa\],
+html.dark .bg-\[\#f8f9fa\]\/60,
+html.dark .bg-gray-50,
+html.dark .bg-gray-50\/50 {
+  background-color: #172033 !important;
+}
+
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/80,
+html.dark .bg-slate-200\/70,
+html.dark .bg-gray-100 {
+  background-color: #1e293b !important;
+}
+
+/* Soft tinted surfaces in dark mode */
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/80,
+html.dark .bg-indigo-50\/70,
+html.dark .bg-indigo-50\/40,
+html.dark .bg-\[\#e7e7ff\] {
+  background-color: rgba(79, 70, 229, 0.2) !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/80,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/60,
+html.dark .bg-\[\#f0fdf4\],
+html.dark .bg-\[\#e8fadf\] {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-50\/60,
+html.dark .bg-\[\#fff2d6\],
+html.dark .bg-\[\#fff8e1\] {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/70,
+html.dark .bg-rose-50\/60,
+html.dark .bg-rose-50\/35,
+html.dark .bg-\[\#ffe0db\] {
+  background-color: rgba(244, 63, 94, 0.16) !important;
+}
+
+html.dark .bg-sky-50,
+html.dark .bg-sky-50\/70,
+html.dark .bg-cyan-50,
+html.dark .bg-violet-50 {
+  background-color: rgba(56, 189, 248, 0.14) !important;
+}
+
+/* Text colors */
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-\[\#566a7f\] {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-slate-700,
+html.dark .text-slate-600,
+html.dark .text-\[\#697a8d\],
+html.dark .text-gray-700,
+html.dark .text-gray-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-500,
+html.dark .text-slate-400,
+html.dark .text-gray-500,
+html.dark .text-gray-400,
+html.dark .text-\[\#a1acb8\],
+html.dark .text-\[\#8592a3\] {
+  color: #94a3b8 !important;
+}
+
+/* Borders & dividers */
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/70,
+html.dark .border-slate-200\/60,
+html.dark .border-slate-300,
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-gray-200\/80,
+html.dark .border-gray-300,
+html.dark .border-white,
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #243044 !important;
+}
+
+/* Hover rows & surfaces */
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/80:hover,
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-gray-50:hover {
+  background-color: #1e293b !important;
+}
+
+/* Inputs, selects, textareas */
+html.dark input:not([type='checkbox']):not([type='radio']),
+html.dark select,
+html.dark textarea {
+  background-color: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Glass card & grid paper in dark mode */
+html.dark .glass-card {
+  background: rgba(15, 23, 42, 0.85) !important;
+  border-color: rgba(148, 163, 184, 0.2) !important;
+}
+
+/* Override light gradient cards & hero backdrops in dark mode */
+html.dark .from-emerald-50\/80,
+html.dark .from-emerald-50,
+html.dark .from-slate-50,
+html.dark .from-indigo-50\/90,
+html.dark .from-indigo-50,
+html.dark .from-white\/55,
+html.dark .from-white\/75 {
+  background-image: linear-gradient(135deg, #111827, #172033) !important;
+}
+
+html.dark .bg-indigo-100,
+html.dark .bg-indigo-100\/80 {
+  background-color: rgba(99, 102, 241, 0.24) !important;
+  color: #c7d2fe !important;
+}
+
+html.dark .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.22) !important;
+  color: #a7f3d0 !important;
+}
+
+html.dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.22) !important;
+  color: #fde68a !important;
+}
+
+html.dark .bg-rose-100 {
+  background-color: rgba(244, 63, 94, 0.22) !important;
+  color: #fecdd3 !important;
+}
+
+html.dark .text-indigo-700,
+html.dark .text-indigo-600 {
+  color: #a5b4fc !important;
+}
+
+html.dark .text-emerald-700,
+html.dark .text-emerald-600 {
+  color: #6ee7b7 !important;
+}
+
+html.dark .text-amber-700,
+html.dark .text-amber-600 {
+  color: #fcd34d !important;
+}
+
+html.dark .text-rose-700,
+html.dark .text-rose-600 {
+  color: #fda4af !important;
+}
+
+html.dark .bg-grid-paper {
+  background-image:
+    linear-gradient(to right, rgba(129, 140, 248, 0.12) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(129, 140, 248, 0.12) 1px, transparent 1px);
+}
+
+html.dark .bg-dot-grid {
+  background-image: radial-gradient(rgba(129, 140, 248, 0.2) 1px, transparent 1px);
+}
+
+/* Preserve white text on saturated buttons/badges */
+html.dark .bg-indigo-600,
+html.dark .bg-emerald-600,
+html.dark .bg-rose-600,
+html.dark .bg-amber-500,
+html.dark .bg-sky-500,
+html.dark .bg-slate-900 {
+  color: #ffffff;
+}
+
+/* Subtle transition on theme switch */
+body,
+header,
+aside,
+footer,
+main {
+  transition: background-color 200ms ease, border-color 200ms ease, color 150ms ease;
+}
+
 .animate-pulse-glow {
   animation: pulse-subtle 3s ease-in-out infinite;
 }

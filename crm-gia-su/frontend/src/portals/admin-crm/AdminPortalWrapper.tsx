@@ -19,6 +19,8 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { validatePhone, sanitizePhone, MAX_PASSWORD_LENGTH } from '../../utils/validation';
 import AdminCRM from './AdminCRM';
+import ThemeToggle from '../../components/ThemeToggle';
+import AnimatedStudyBackground from '../../components/AnimatedStudyBackground';
 import toast from 'react-hot-toast';
 
 export default function AdminPortalWrapper() {
@@ -153,14 +155,13 @@ export default function AdminPortalWrapper() {
         }
       `}</style>
 
-      {/* Ảnh nền động Ken Burns + lớp phủ sáng dịu */}
-      <img
-        src="/admin-login-bg.jpg"
-        alt=""
-        aria-hidden="true"
-        className="absolute inset-0 w-full h-full object-cover animate-admin-ken-burns pointer-events-none select-none"
-      />
-      <div className="absolute inset-0 bg-gradient-to-br from-white/55 via-indigo-50/45 to-sky-100/50 backdrop-blur-[1px] pointer-events-none" />
+      {/* Nút chuyển sáng / tối */}
+      <div className="fixed top-4 right-4 z-30">
+        <ThemeToggle />
+      </div>
+
+      {/* Nền ảnh động dùng chung tự đổi Sáng / Tối */}
+      <AnimatedStudyBackground imageSrc="/admin-login-bg.jpg" intensity="vivid" position="fixed" showIcons={false} />
 
       {/* Nền chấm bi mờ + 3 quầng sáng chuyển động */}
       <div className="absolute inset-0 admin-dot-grid pointer-events-none" />

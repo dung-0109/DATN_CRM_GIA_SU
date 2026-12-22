@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import AnimatedStudyBackground from '../../components/AnimatedStudyBackground';
+import ThemeToggle from '../../components/ThemeToggle';
 import { Phone, CheckCircle, ArrowLeft, ArrowRight, Loader } from 'lucide-react';
 import api from '../../services/api';
 import { validatePhone, validatePassword, sanitizePhone } from '../../utils/validation';
@@ -73,8 +75,12 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f5f9] font-sans text-[#566a7f] flex flex-col justify-center items-center px-4 py-12">
-      <div className="w-full max-w-md">
+    <div className="min-h-screen bg-[#f5f5f9] font-sans text-[#566a7f] flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden">
+      <AnimatedStudyBackground intensity="vivid" />
+      <div className="fixed top-4 right-4 z-30">
+        <ThemeToggle />
+      </div>
+      <div className="w-full max-w-md relative z-10">
         <div className="bg-white rounded-xl shadow-[0_2px_14px_0_rgba(67,89,113,0.1)] border border-gray-100 p-8 space-y-6">
           {/* Brand Header */}
           <div className="text-center space-y-2">

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import AnimatedStudyBackground from '../../components/AnimatedStudyBackground';
 import { Users, BookOpen, Wallet, LogOut, ArrowRight, ShieldCheck, UserCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -66,9 +67,10 @@ export default function PortalSelector() {
   }, [user, navigate]);
 
   return (
-    <div className="min-h-screen bg-[#f5f5f9] font-sans text-[#566a7f] flex flex-col justify-between p-6">
+    <div className="min-h-screen bg-[#f5f5f9] font-sans text-[#566a7f] flex flex-col justify-between p-6 relative overflow-hidden">
+      <AnimatedStudyBackground intensity="vivid" />
       {/* Top Navbar */}
-      <header className="max-w-6xl mx-auto w-full flex justify-between items-center py-2">
+      <header className="max-w-6xl mx-auto w-full flex justify-between items-center py-2 relative z-10">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-lg bg-[#696cff] flex items-center justify-center text-white font-bold shadow-[0_2px_4px_0_rgba(105,108,255,0.4)]">
             S

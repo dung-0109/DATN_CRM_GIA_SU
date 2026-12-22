@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
+import AnimatedStudyBackground from '../../components/AnimatedStudyBackground';
+import ThemeToggle from '../../components/ThemeToggle';
 import { useAuth } from '../../context/AuthContext';
 import {
   Phone, Lock, User, Mail, CheckCircle, ArrowRight, Loader, Eye, EyeOff,
@@ -89,11 +91,10 @@ export default function Register() {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] font-sans text-slate-700 flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
-      {/* Animated Background */}
-      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-        <div className="absolute inset-0 bg-dot-grid opacity-45" />
-        <div className="absolute -top-24 -left-24 w-96 h-96 bg-indigo-300/25 rounded-full blur-3xl animate-blob" />
-        <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-cyan-300/25 rounded-full blur-3xl animate-blob-delayed" />
+      {/* Animated Study Background */}
+      <AnimatedStudyBackground intensity="vivid" />
+      <div className="fixed top-4 right-4 z-30">
+        <ThemeToggle />
       </div>
 
       <div className="w-full max-w-6xl mx-auto relative z-10">

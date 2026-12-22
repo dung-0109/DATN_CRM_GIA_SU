@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import AnimatedStudyBackground from '../../components/AnimatedStudyBackground';
 import { useAuth } from '../../context/AuthContext';
 import { LogOut, Loader } from 'lucide-react';
 
@@ -81,9 +82,10 @@ export default function ProfileSelect() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f5f9] font-sans text-[#566a7f] flex flex-col justify-between p-6">
+    <div className="min-h-screen bg-[#f5f5f9] font-sans text-[#566a7f] flex flex-col justify-between p-6 relative overflow-hidden">
+      <AnimatedStudyBackground intensity="vivid" />
       {/* Brand Header */}
-      <header className="max-w-4xl mx-auto w-full flex justify-center items-center py-4">
+      <header className="max-w-4xl mx-auto w-full flex justify-center items-center py-4 relative z-10">
         <div className="flex items-center gap-2.5">
           <div className="w-10 h-10 rounded-xl bg-[#696cff] flex items-center justify-center text-white font-bold text-lg shadow-[0_2px_4px_0_rgba(105,108,255,0.4)]">
             S
@@ -93,7 +95,7 @@ export default function ProfileSelect() {
       </header>
 
       {/* Profile Selector Content */}
-      <main className="max-w-4xl mx-auto w-full my-auto py-8 text-center space-y-8">
+      <main className="max-w-4xl mx-auto w-full my-auto py-8 text-center space-y-8 relative z-10">
         <div>
           <h1 className="text-3xl font-extrabold text-[#566a7f] tracking-tight">
             Ai đang sử dụng hệ thống?
