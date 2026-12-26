@@ -16,12 +16,15 @@ const RequestTutor = lazy(() => import('./portals/client/RequestTutor'));
 const MyChildren = lazy(() => import('./portals/client/MyChildren'));
 const TutorJobs = lazy(() => import('./portals/tutor/TutorJobs'));
 const TutorAttendance = lazy(() => import('./portals/tutor/TutorAttendance'));
+const ParentClasses = lazy(() => import('./portals/client/ParentClasses'));
+const ParentClassDetails = lazy(() => import('./portals/client/ParentClassDetails'));
 const ParentAttendance = lazy(() => import('./portals/client/ParentAttendance'));
 const LeavesManager = lazy(() => import('./portals/shared/LeavesManager'));
 const AdminPortalWrapper = lazy(() => import('./portals/admin-crm/AdminPortalWrapper'));
 const MyRequests = lazy(() => import('./portals/client/MyRequests'));
 const TutorTransactions = lazy(() => import('./portals/tutor/TutorTransactions'));
 const TutorReviews = lazy(() => import('./portals/tutor/TutorReviews'));
+const TutorClasses = lazy(() => import('./portals/tutor/TutorClasses'));
 const TutorClassDetails = lazy(() => import('./portals/tutor/TutorClassDetails'));
 
 function App() {
@@ -42,6 +45,21 @@ function App() {
         {/* 3. Cổng Đăng nhập & Quản trị riêng biệt của Admin tại /admin */}
         <Route path="/admin" element={<AdminPortalWrapper />} />
         <Route path="/admin-crm" element={<AdminPortalWrapper />} />
+        <Route path="/admin/tutors/:tutorId" element={
+          <ProtectedRoute allowedRoles={['ADMIN']}>
+            <AdminPortalWrapper />
+          </ProtectedRoute>
+        } />
+        <Route path="/admin/requests/:requestId" element={
+          <ProtectedRoute allowedRoles={['ADMIN']}>
+            <AdminPortalWrapper />
+          </ProtectedRoute>
+        } />
+        <Route path="/admin/requests/:requestId/candidates" element={
+          <ProtectedRoute allowedRoles={['ADMIN']}>
+            <AdminPortalWrapper />
+          </ProtectedRoute>
+        } />
 
         {/* Protected routes requiring login but no active profile (Profile selector itself) */}
         <Route path="/profile-select" element={
@@ -76,6 +94,11 @@ function App() {
             <MyRequests />
           </ProtectedRoute>
         } />
+        <Route path="/client/requests/:requestId/edit" element={
+          <ProtectedRoute allowedRoles={['PARENT']}>
+            <RequestTutor />
+          </ProtectedRoute>
+        } />
         <Route path="/client/children" element={
           <ProtectedRoute allowedRoles={['PARENT']}>
             <MyChildren />
@@ -91,9 +114,24 @@ function App() {
             <MyChildren />
           </ProtectedRoute>
         } />
+        <Route path="/client/classes" element={
+          <ProtectedRoute allowedRoles={['PARENT']}>
+            <ParentClasses />
+          </ProtectedRoute>
+        } />
+        <Route path="/client/classes/:id" element={
+          <ProtectedRoute allowedRoles={['PARENT']}>
+            <ParentClassDetails />
+          </ProtectedRoute>
+        } />
         <Route path="/client/attendance" element={
           <ProtectedRoute allowedRoles={['PARENT']}>
-            <ParentAttendance />
+            <ParentAttendance forcedView="WEEKLY" />
+          </ProtectedRoute>
+        } />
+        <Route path="/client/tuition" element={
+          <ProtectedRoute allowedRoles={['PARENT']}>
+            <ParentAttendance forcedView="MONTHLY" />
           </ProtectedRoute>
         } />
         <Route path="/client/leaves" element={
@@ -113,17 +151,42 @@ function App() {
         } />
         <Route path="/tutor/jobs" element={
           <ProtectedRoute allowedRoles={['TUTOR']}>
-            <TutorJobs />
+            <TutorJobs mode="public" />
+          </ProtectedRoute>
+        } />
+        <Route path="/tutor/applications" element={
+          <ProtectedRoute allowedRoles={['TUTOR']}>
+            <TutorJobs mode="assigned" initialAppsView="submitted" />
+          </ProtectedRoute>
+        } />
+        <Route path="/tutor/trials" element={
+          <ProtectedRoute allowedRoles={['TUTOR']}>
+            <TutorJobs mode="assigned" initialAppsView="assigned" />
           </ProtectedRoute>
         } />
         <Route path="/tutor/attendance" element={
           <ProtectedRoute allowedRoles={['TUTOR']}>
-            <TutorAttendance />
+            <TutorAttendance forcedView="WEEKLY" />
           </ProtectedRoute>
         } />
         <Route path="/tutor/leaves" element={
           <ProtectedRoute allowedRoles={['TUTOR']}>
             <LeavesManager />
+          </ProtectedRoute>
+        } />
+        <Route path="/tutor/deposits" element={
+          <ProtectedRoute allowedRoles={['TUTOR']}>
+            <TutorTransactions initialTab="deposits" />
+          </ProtectedRoute>
+        } />
+        <Route path="/tutor/refund-slips" element={
+          <ProtectedRoute allowedRoles={['TUTOR']}>
+            <TutorTransactions initialTab="slips" />
+          </ProtectedRoute>
+        } />
+        <Route path="/tutor/earnings" element={
+          <ProtectedRoute allowedRoles={['TUTOR']}>
+            <TutorTransactions initialTab="earnings" />
           </ProtectedRoute>
         } />
         <Route path="/tutor/transactions" element={
@@ -134,6 +197,11 @@ function App() {
         <Route path="/tutor/reviews" element={
           <ProtectedRoute allowedRoles={['TUTOR']}>
             <TutorReviews />
+          </ProtectedRoute>
+        } />
+        <Route path="/tutor/classes" element={
+          <ProtectedRoute allowedRoles={['TUTOR']}>
+            <TutorClasses />
           </ProtectedRoute>
         } />
         <Route path="/tutor/classes/:id" element={

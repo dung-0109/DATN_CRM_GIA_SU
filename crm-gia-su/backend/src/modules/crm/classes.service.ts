@@ -47,6 +47,7 @@ export class ClassesService {
             id: true,
             fullName: true,
             ratingAvg: true,
+            qualification: true,
             user: { select: { phone: true, email: true } },
           },
         },
@@ -59,7 +60,7 @@ export class ClassesService {
           },
         },
         tutorRequest: true,
-        classSchedules: { where: { deletedAt: null, isActive: true } },
+        classSchedules: { where: { deletedAt: null, isActive: true }, orderBy: { dayOfWeek: 'asc' } },
         sessions: {
           where: { deletedAt: null },
           orderBy: { scheduledTime: 'desc' },
@@ -278,7 +279,13 @@ export class ClassesService {
     }
 
     if (toCreate.length > 0) {
-      await this.prisma.session.createMany({ data: toCreate });
+      await this.prisma.$transaction([
+        this.prisma.session.createMany({ data: toCreate }),
+        this.prisma.class.update({
+          where: { id: classId },
+          data: { remainingSessions: { increment: toCreate.length } },
+        }),
+      ]);
     }
 
     return {

@@ -1020,10 +1020,10 @@ export default function ClientPortal() {
               <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-100 flex justify-between items-center">
                 <div>
                   <h3 className="font-bold text-sm text-slate-800">
-                    Sổ Nhật Ký: {selectedClassForJournal.tutorRequest?.subject} — Bé {selectedClassForJournal.student?.fullName}
+                    Chi Tiết Lớp Học
                   </h3>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Gia sư: <strong>{selectedClassForJournal.tutor?.fullName || 'Chưa rõ'}</strong>
+                    {selectedClassForJournal.tutorRequest?.subject} — Bé <strong>{selectedClassForJournal.student?.fullName}</strong> • Gia sư: <strong>{selectedClassForJournal.tutor?.fullName || 'Chưa rõ'}</strong>
                   </p>
                 </div>
                 <button

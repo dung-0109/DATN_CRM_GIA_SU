@@ -119,7 +119,6 @@ export default function MyChildren() {
   // Form states
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [customPersonalityInput, setCustomPersonalityInput] = useState('');
-  const [customSubjectInput, setCustomSubjectInput] = useState('');
   const [initialStateSnapshot, setInitialStateSnapshot] = useState<string>('');
 
   // Validation
@@ -256,37 +255,6 @@ export default function MyChildren() {
     }
   };
 
-  const activeSubjects = useMemo(() => {
-    return form.subjectsNeeded
-      ? form.subjectsNeeded.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)
-      : [];
-  }, [form.subjectsNeeded]);
-
-  const toggleSubjectTag = (subj: string) => {
-    setForm((prev) => {
-      const current = prev.subjectsNeeded
-        ? prev.subjectsNeeded.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)
-        : [];
-      const updated = current.includes(subj) ? current.filter((t) => t !== subj) : [...current, subj];
-      return { ...prev, subjectsNeeded: updated.join(', ') };
-    });
-  };
-
-  const handleAddCustomSubject = () => {
-    const trimmed = customSubjectInput.trim();
-    if (!trimmed) return;
-    setForm((prev) => {
-      const current = prev.subjectsNeeded
-        ? prev.subjectsNeeded.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)
-        : [];
-      if (!current.includes(trimmed)) {
-        return { ...prev, subjectsNeeded: [...current, trimmed].join(', ') };
-      }
-      return prev;
-    });
-    setCustomSubjectInput('');
-  };
-
   const activeTraits = useMemo(() => {
     return form.personalityTraits
       ? form.personalityTraits.split(/[,;]+/).map((s) => s.trim()).filter(Boolean)
@@ -373,7 +341,6 @@ export default function MyChildren() {
       setEditingId(null);
       setForm(initialF);
       setCustomPersonalityInput('');
-      setCustomSubjectInput('');
       setErrors({});
       setTouched({});
       setGlobalError(null);
@@ -404,7 +371,6 @@ export default function MyChildren() {
       setEditingId(s.id);
       setForm(initialF);
       setCustomPersonalityInput('');
-      setCustomSubjectInput('');
       setErrors({});
       setTouched({});
       setGlobalError(null);
@@ -748,78 +714,8 @@ export default function MyChildren() {
                 {/* CỘT 2: MÔN HỌC, MỤC TIÊU & TÂM LÝ */}
                 <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
                   <div className="pb-2.5 border-b border-slate-100 flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-slate-800">2. Mục Tiêu, Môn Học & Tính Cách</h3>
-                    <span className="text-[11px] text-slate-400">Giúp ghép gia sư phù hợp</span>
-                  </div>
-
-                  {/* Môn cần cải thiện (Chuẩn UC_C1) */}
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                      Môn cần cải thiện / kèm cặp
-                    </label>
-                    <div className="flex flex-wrap gap-1.5 mb-2">
-                      {SUBJECT_SUGGESTIONS.map((subj) => {
-                        const isSelected = activeSubjects.includes(subj);
-                        return (
-                          <button
-                            key={subj}
-                            type="button"
-                            onClick={() => toggleSubjectTag(subj)}
-                            className={`text-xs px-2.5 py-1 rounded-lg border transition-colors cursor-pointer font-medium flex items-center gap-1 ${
-                              isSelected
-                                ? 'bg-emerald-50 border-emerald-300 text-emerald-700 font-semibold'
-                                : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
-                            }`}
-                          >
-                            <span className="text-[11px]">{isSelected ? '✓' : '+'}</span>
-                            <span>{subj}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {activeSubjects.filter((t) => !SUBJECT_SUGGESTIONS.includes(t)).length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 mb-2">
-                        {activeSubjects
-                          .filter((t) => !SUBJECT_SUGGESTIONS.includes(t))
-                          .map((customSubj) => (
-                            <span
-                              key={customSubj}
-                              className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium px-2 py-0.5 rounded-lg"
-                            >
-                              <span>{customSubj}</span>
-                              <button
-                                type="button"
-                                onClick={() => toggleSubjectTag(customSubj)}
-                                className="text-emerald-500 hover:text-emerald-700 p-0.5 rounded cursor-pointer"
-                              >
-                                <X size={11} />
-                              </button>
-                            </span>
-                          ))}
-                      </div>
-                    )}
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        placeholder="Thêm môn khác (nhấn Enter)..."
-                        value={customSubjectInput}
-                        onChange={(e) => setCustomSubjectInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddCustomSubject();
-                          }
-                        }}
-                        className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleAddCustomSubject}
-                        className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-xs rounded-lg transition-colors cursor-pointer shrink-0"
-                      >
-                        Thêm
-                      </button>
-                    </div>
+                    <h3 className="text-xs font-bold text-slate-800">2. Mục Tiêu & Tính Cách Học Tập</h3>
+                    <span className="text-[11px] text-slate-400">Thông tin nền — chọn môn học khi tạo yêu cầu tìm gia sư</span>
                   </div>
 
                   {/* Mục tiêu phấn đấu */}
@@ -944,15 +840,18 @@ export default function MyChildren() {
         ) : (
           /* DANH SÁCH CON - DẠNG THẺ 3 NGƯỜI / HÀNG GỌN GÀNG */
           <>
-            {/* Thanh công cụ gọn nhẹ */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="text-xs text-slate-500 font-medium">
-                Đang có <strong className="text-slate-800">{students.length}</strong> hồ sơ học sinh
+            {/* Tiêu đề & Thanh công cụ gọn nhẹ */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 px-5 py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-800">Quản Lý Hồ Sơ Con</h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Đang có <strong className="text-slate-700">{students.length}</strong> hồ sơ học sinh — cập nhật thông tin học lực để tìm gia sư chính xác hơn
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => openAddModal()}
-                className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5 self-start sm:self-center shrink-0"
               >
                 <Plus size={14} /> Thêm hồ sơ con
               </button>
@@ -1079,13 +978,6 @@ export default function MyChildren() {
                           <span className="text-slate-400">Học lực</span>
                           <span className="font-medium text-slate-800">{academicText}</span>
                         </div>
-
-                        {s.subjectsNeeded && (
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-slate-400 shrink-0">Môn cần cải thiện</span>
-                            <span className="font-medium text-slate-800 text-right">{s.subjectsNeeded}</span>
-                          </div>
-                        )}
 
                         {/* Mục hiển thị nhanh Lớp đang học hoặc Yêu cầu đang tìm */}
                         {hasClasses && (

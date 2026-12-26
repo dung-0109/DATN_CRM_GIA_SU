@@ -12,7 +12,10 @@ describe('USP 1: Explainable Smart Matching 5 tiêu chí', () => {
           tutorGenderPref: 'FEMALE',
           tutorTypePref: 'TEACHER',
           scheduleNotes: 'Ca rảnh: Thứ 3 (19:30 - 21:00)',
-          classApplications: [],
+          classApplications: [
+            { tutorId: 't-perfect', status: 'PENDING', deletedAt: null },
+            { tutorId: 't-conflict', status: 'PENDING', deletedAt: null },
+          ],
           parent: { district: 'Cầu Giấy', province: 'Hà Nội' },
         }),
       },
@@ -77,5 +80,25 @@ describe('USP 1: Explainable Smart Matching 5 tiêu chí', () => {
     expect(ranked[1].warnings.some((w: string) => w.includes('giới tính'))).toBe(true);
     expect(ranked[1].warnings.some((w: string) => w.includes('Karma'))).toBe(true);
     expect(ranked[1].matchScore).toBeLessThan(ranked[0].matchScore);
+  });
+
+  it('chỉ trả về gia sư đã ứng tuyển; không tự gợi ý người ngoài khi chưa có ứng viên', async () => {
+    const prismaMock: any = {
+      tutorRequest: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'req-empty',
+          subject: 'Toán',
+          grade: 'Lớp 9',
+          classApplications: [],
+          parent: { district: 'Cầu Giấy', province: 'Hà Nội' },
+        }),
+      },
+      tutor: { findMany: jest.fn() },
+    };
+
+    const service = new MatchingService(prismaMock);
+    const ranked = await service.suggestTutors('req-empty');
+    expect(ranked).toEqual([]);
+    expect(prismaMock.tutor.findMany).not.toHaveBeenCalled();
   });
 });

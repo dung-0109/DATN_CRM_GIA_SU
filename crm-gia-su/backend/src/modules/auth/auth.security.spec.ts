@@ -16,6 +16,7 @@ describe('Day 1 Auth Security Checks', () => {
         password: 'password123',
         fullName: 'Attacker',
         role: UserRole.ADMIN,
+        otp: '123456',
       });
       const errors = await validate(dto);
       expect(errors.some((e) => e.property === 'role')).toBe(true);
@@ -29,6 +30,7 @@ describe('Day 1 Auth Security Checks', () => {
           password: 'password123',
           fullName: 'Valid User',
           role,
+          otp: '123456',
         });
         const errors = await validate(dto);
         expect(errors).toHaveLength(0);
@@ -46,6 +48,7 @@ describe('Day 1 Auth Security Checks', () => {
           password: 'password123',
           fullName: 'Attacker',
           role: UserRole.ADMIN,
+          otp: '123456',
         }),
       ).rejects.toThrow('Chỉ được phép đăng ký tài khoản Phụ huynh hoặc Gia sư');
     });

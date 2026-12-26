@@ -72,6 +72,16 @@ export class UpdateRequestDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(50)
+  province?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  district?: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(255)
   address?: string;
 
@@ -92,6 +102,13 @@ export class OptionalReasonDto {
   reason?: string;
 }
 
+export class RejectTutorRequestDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Vui lòng nhập lý do từ chối yêu cầu' })
+  @MaxLength(1000)
+  reason: string;
+}
+
 export class ProposeTrialScheduleDto {
   @IsString()
   @IsNotEmpty({ message: 'Vui lòng nhập lịch dạy thử đề xuất' })
@@ -101,6 +118,26 @@ export class ProposeTrialScheduleDto {
   @IsOptional()
   @IsString()
   trialDate?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  trialStartTime?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  trialEndTime?: string;
+}
+
+export class RespondOfficialClassDto {
+  @IsBoolean({ message: 'Trường accept phải là true hoặc false' })
+  accept: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
 }
 
 export class EvaluateTrialClientDto {

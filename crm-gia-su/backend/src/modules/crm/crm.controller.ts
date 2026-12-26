@@ -8,6 +8,7 @@ import {
   LockUserDto,
   RespondReviewDto,
   ReviewTutorDto,
+  UpdateDepositBankConfigDto,
   UpdateParentProfileDto,
   UpdateSchedulesDto,
   UpdateTutorProfileDto,
@@ -153,6 +154,33 @@ export class CrmController {
     return this.crmService.requestTutorApproval(tutorId);
   }
 
+  // 7.4. Gia sư xem lịch sử phiên bản & bản nháp chưa gửi duyệt của mình
+  @Get('tutor/change-requests')
+  @Roles(UserRole.TUTOR)
+  async getMyChangeRequests(@CurrentUser('profileId') tutorId: string) {
+    return this.crmService.getTutorChangeRequests(tutorId, true);
+  }
+
+  // 7.5. Gia sư tự rút lại yêu cầu đang chờ duyệt (KYC lần đầu hoặc yêu cầu sửa hồ sơ) để chỉnh sửa lại
+  @Post('tutor/change-requests/:reqId/withdraw')
+  @Roles(UserRole.TUTOR)
+  async withdrawMyChangeRequest(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('reqId') reqId: string,
+  ) {
+    return this.crmService.withdrawTutorChangeRequest(tutorId, reqId);
+  }
+
+  // 7.6. Gia sư hủy bản nháp thay đổi chưa gửi duyệt (khôi phục về hồ sơ đã duyệt)
+  @Delete('tutor/change-requests/:reqId')
+  @Roles(UserRole.TUTOR)
+  async discardMyDraftChangeRequest(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('reqId') reqId: string,
+  ) {
+    return this.crmService.discardDraftChangeRequest(tutorId, reqId);
+  }
+
   // 8. Cập nhật hồ sơ cá nhân Phụ huynh
   @Post('parent/profile')
   @Roles(UserRole.PARENT)
@@ -288,6 +316,12 @@ export class CrmController {
     return this.crmService.getPendingTutors(status);
   }
 
+  @Get('tutors/:id/detail')
+  @Roles(UserRole.ADMIN)
+  async getTutorDetailForAdmin(@Param('id') tutorId: string) {
+    return this.crmService.getTutorDetailForAdmin(tutorId);
+  }
+
   @Post('tutors/:id/review')
   @Roles(UserRole.ADMIN)
   async reviewTutor(
@@ -295,7 +329,31 @@ export class CrmController {
     @Param('id') tutorId: string,
     @Body() body: ReviewTutorDto,
   ) {
-    return this.crmService.reviewTutor(tutorId, body.status, body.notes, adminUserId);
+    return this.crmService.reviewTutor(tutorId, body.status, body.notes, adminUserId, body.sections);
+  }
+
+  // Lịch sử phiên bản & duyệt yêu cầu chỉnh sửa hồ sơ (Maker-Checker) — ẩn bản nháp chưa gửi duyệt
+  @Get('tutors/:id/change-requests')
+  @Roles(UserRole.ADMIN)
+  async getTutorChangeRequests(@Param('id') tutorId: string) {
+    return this.crmService.getTutorChangeRequests(tutorId, false);
+  }
+
+  @Post('tutors/:id/change-requests/:reqId/review')
+  @Roles(UserRole.ADMIN)
+  async reviewTutorChangeRequest(
+    @CurrentUser('sub') adminUserId: string,
+    @Param('id') tutorId: string,
+    @Param('reqId') reqId: string,
+    @Body() body: { decision: 'APPROVED' | 'REJECTED'; note?: string },
+  ) {
+    return this.crmService.reviewTutorChangeRequest(
+      tutorId,
+      reqId,
+      body.decision,
+      body.note,
+      adminUserId,
+    );
   }
 
   // Tra cứu lớp học 360 độ
@@ -324,6 +382,12 @@ export class CrmController {
     return this.crmService.toggleReviewVisibility(reviewId);
   }
 
+  @Post('reviews/:id/toggle-featured')
+  @Roles(UserRole.ADMIN)
+  async toggleReviewFeatured(@Param('id') reviewId: string) {
+    return this.crmService.toggleReviewFeatured(reviewId);
+  }
+
   @Post('reviews/:id/respond')
   @Roles(UserRole.ADMIN)
   async respondReview(
@@ -340,11 +404,44 @@ export class CrmController {
     return this.crmService.getEscrowRevenueStats();
   }
 
+  // Sổ chi tiết giao dịch ký quỹ (Admin)
+  @Get('transactions')
+  @Roles(UserRole.ADMIN)
+  async getAdminTransactions() {
+    return this.crmService.getAdminTransactions();
+  }
+
+  // Cấu hình tài khoản ngân hàng nhận cọc (Admin cấu hình, Gia sư & PH xem để nộp cọc)
+  @Get('deposit-bank-config')
+  @Roles(UserRole.ADMIN, UserRole.TUTOR, UserRole.PARENT)
+  async getDepositBankConfig() {
+    return this.crmService.getDepositBankConfig();
+  }
+
+  @Put('deposit-bank-config')
+  @Roles(UserRole.ADMIN)
+  async updateDepositBankConfig(
+    @CurrentUser('sub') adminUserId: string,
+    @Body() body: UpdateDepositBankConfigDto,
+  ) {
+    return this.crmService.updateDepositBankConfig(body, adminUserId);
+  }
+
   // USP 4: Cảnh báo sớm sức khỏe lớp học (Xanh / Vàng / Đỏ)
   @Get('stats/class-health')
   @Roles(UserRole.ADMIN)
   async getClassHealthStats() {
     return this.crmService.getClassHealthStats();
+  }
+}
+
+@Controller('api/v1/crm/public')
+export class PublicCrmController {
+  constructor(private readonly crmService: CrmService) {}
+
+  @Get('reviews')
+  async getPublicFeaturedReviews(@Query('limit') limit?: string) {
+    return this.crmService.getPublicFeaturedReviews(limit ? Number(limit) : 6);
   }
 }
 

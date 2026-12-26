@@ -1,41 +1,54 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import * as crypto from 'crypto';
 
-export type OtpPurpose = 'VERIFY_ACCOUNT' | 'RESET_PASSWORD';
+export type OtpPurpose = 'VERIFY_ACCOUNT' | 'RESET_PASSWORD' | 'REGISTER_EMAIL';
 
 interface OtpEntry {
   codeHash: string;
   expiresAt: number;
+  createdAt: number;
   attempts: number;
 }
 
 @Injectable()
 export class OtpService {
   private readonly ttlMs = 5 * 60 * 1000; // 5 phút
+  private readonly resendCooldownMs = 60 * 1000; // 60 giây giữa các lần gửi lại
   private readonly maxAttempts = 5;
   private readonly store = new Map<string, OtpEntry>();
 
-  private buildKey(phone: string, purpose: OtpPurpose): string {
-    return `${purpose}:${phone.trim()}`;
+  private buildKey(identifier: string, purpose: OtpPurpose): string {
+    return `${purpose}:${identifier.trim().toLowerCase()}`;
   }
 
   private hashCode(code: string): string {
     return crypto.createHash('sha256').update(code).digest('hex');
   }
 
-  generateOtp(phone: string, purpose: OtpPurpose): string {
+  getCooldownRemainingSeconds(identifier: string, purpose: OtpPurpose): number {
+    const key = this.buildKey(identifier, purpose);
+    const entry = this.store.get(key);
+    if (!entry) return 0;
+    const elapsed = Date.now() - entry.createdAt;
+    if (elapsed >= this.resendCooldownMs) return 0;
+    return Math.ceil((this.resendCooldownMs - elapsed) / 1000);
+  }
+
+  generateOtp(identifier: string, purpose: OtpPurpose): string {
     const code = crypto.randomInt(100000, 1000000).toString();
-    const key = this.buildKey(phone, purpose);
+    const key = this.buildKey(identifier, purpose);
+    const now = Date.now();
     this.store.set(key, {
       codeHash: this.hashCode(code),
-      expiresAt: Date.now() + this.ttlMs,
+      expiresAt: now + this.ttlMs,
+      createdAt: now,
       attempts: 0,
     });
     return code;
   }
 
-  verifyAndConsumeOtp(phone: string, purpose: OtpPurpose, inputOtp: string): void {
-    const key = this.buildKey(phone, purpose);
+  verifyAndConsumeOtp(identifier: string, purpose: OtpPurpose, inputOtp: string): void {
+    const key = this.buildKey(identifier, purpose);
     const entry = this.store.get(key);
 
     if (!entry) {

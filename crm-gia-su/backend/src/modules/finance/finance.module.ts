@@ -2,8 +2,10 @@ import { Module } from '@nestjs/common';
 import { FinanceService } from './finance.service';
 import { FinanceController } from './finance.controller';
 import { PrismaService } from '../../prisma.service';
+import { KarmaModule } from '../karma/karma.module';
 
 @Module({
+  imports: [KarmaModule],
   controllers: [FinanceController],
   providers: [FinanceService, PrismaService],
   exports: [FinanceService],

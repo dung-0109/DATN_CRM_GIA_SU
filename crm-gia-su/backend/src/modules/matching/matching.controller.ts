@@ -1,6 +1,6 @@
 import { Controller, Post, Get, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { MatchingService } from './matching.service';
-import { ProposeTutorDto, VerdictTrialDto } from './dto/matching-actions.dto';
+import { ProposeTutorDto, RejectTutorRequestDto, VerdictTrialDto } from './dto/matching-actions.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/guards/roles.decorator';
@@ -23,6 +23,13 @@ export class MatchingController {
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
     });
+  }
+
+  // 1.1. Admin: Xem chi tiết 1 yêu cầu tìm gia sư
+  @Get('requests/:id')
+  @Roles(UserRole.ADMIN)
+  async getRequestDetail(@Param('id') id: string) {
+    return this.matchingService.findRequestById(id);
   }
 
   // 2. Admin: Gợi ý gia sư phù hợp
@@ -58,5 +65,57 @@ export class MatchingController {
   @Roles(UserRole.ADMIN)
   async rematchRequest(@Param('id') requestId: string) {
     return this.matchingService.rematchRequest(requestId);
+  }
+
+  // 6. Admin: Duyệt đăng yêu cầu lên Bảng tin lớp tuyển cho gia sư ứng tuyển
+  @Post('requests/:id/publish')
+  @Roles(UserRole.ADMIN)
+  async publishRequest(
+    @CurrentUser('sub') adminUserId: string,
+    @Param('id') requestId: string,
+  ) {
+    return this.matchingService.publishRequest(requestId, adminUserId);
+  }
+
+  // 7. Admin: Gỡ yêu cầu khỏi Bảng tin lớp tuyển
+  @Post('requests/:id/unpublish')
+  @Roles(UserRole.ADMIN)
+  async unpublishRequest(
+    @CurrentUser('sub') adminUserId: string,
+    @Param('id') requestId: string,
+  ) {
+    return this.matchingService.unpublishRequest(requestId, adminUserId);
+  }
+
+  // 8. Admin: Từ chối yêu cầu tìm gia sư kèm lý do bắt buộc
+  @Post('requests/:id/reject')
+  @Roles(UserRole.ADMIN)
+  async rejectRequest(
+    @CurrentUser('sub') adminUserId: string,
+    @Param('id') requestId: string,
+    @Body() body: RejectTutorRequestDto,
+  ) {
+    return this.matchingService.rejectRequestByAdmin(requestId, body.reason, adminUserId);
+  }
+
+  // 9. Admin: Xác nhận đã nhận tiền cọc từ ảnh bill gia sư tải lên
+  @Post('requests/:id/confirm-deposit')
+  @Roles(UserRole.ADMIN)
+  async confirmDeposit(
+    @CurrentUser('sub') adminUserId: string,
+    @Param('id') requestId: string,
+  ) {
+    return this.matchingService.adminConfirmDeposit(requestId, adminUserId);
+  }
+
+  // 10. Admin: Từ chối ảnh bill nộp cọc (yêu cầu gia sư gửi lại)
+  @Post('requests/:id/reject-deposit')
+  @Roles(UserRole.ADMIN)
+  async rejectDeposit(
+    @CurrentUser('sub') adminUserId: string,
+    @Param('id') requestId: string,
+    @Body() body: { reason?: string },
+  ) {
+    return this.matchingService.adminRejectDeposit(requestId, body?.reason || '', adminUserId);
   }
 }

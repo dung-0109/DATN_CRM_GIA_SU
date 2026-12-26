@@ -6,6 +6,7 @@ import {
   EvaluateTrialClientDto,
   OptionalReasonDto,
   ProposeTrialScheduleDto,
+  RespondOfficialClassDto,
   RespondTrialScheduleDto,
   TutorTrialNotesDto,
   UpdateRequestDto,
@@ -49,6 +50,16 @@ export class TutorRequestsController {
     return this.matchingService.updateRequest(parentId, id, dto);
   }
 
+  // 3.1. Phụ huynh: Gửi bản nháp chờ Admin duyệt đăng (DRAFT -> NEW)
+  @Post(':id/submit')
+  @Roles(UserRole.PARENT)
+  async submitDraftRequest(
+    @CurrentUser('profileId') parentId: string,
+    @Param('id') id: string,
+  ) {
+    return this.matchingService.submitDraftRequest(parentId, id);
+  }
+
   // 4. Phụ huynh: Hủy yêu cầu
   @Post(':id/cancel')
   @Roles(UserRole.PARENT)
@@ -88,7 +99,14 @@ export class TutorRequestsController {
     @Param('id') id: string,
     @Body() body: ProposeTrialScheduleDto,
   ) {
-    return this.matchingService.proposeTrialSchedule(parentId, id, body.trialSchedule, body.trialDate);
+    return this.matchingService.proposeTrialSchedule(
+      parentId,
+      id,
+      body.trialSchedule,
+      body.trialDate,
+      body.trialStartTime,
+      body.trialEndTime,
+    );
   }
 
   // 8. Phụ huynh: Đánh giá buổi dạy thử (Đạt -> chốt lịch chính thức, Không đạt -> Admin xét)
@@ -111,14 +129,22 @@ export class TutorRequestsController {
     return this.matchingService.getAssignedRequestsForTutor(tutorId);
   }
 
+  // 9.1. Gia sư: Xem các đơn ứng tuyển đã gửi
+  @Get('my-applications')
+  @Roles(UserRole.TUTOR)
+  async getMyApplications(@CurrentUser('profileId') tutorId: string) {
+    return this.matchingService.getMyApplications(tutorId);
+  }
+
   // 10. Gia sư: Nhận lớp & nộp cọc
   @Post(':id/accept-deposit')
   @Roles(UserRole.TUTOR)
   async acceptAndDeposit(
     @CurrentUser('profileId') tutorId: string,
     @Param('id') id: string,
+    @Body() body?: { receiptUrl?: string },
   ) {
-    return this.matchingService.tutorAcceptAndDeposit(tutorId, id);
+    return this.matchingService.tutorAcceptAndDeposit(tutorId, id, body?.receiptUrl);
   }
 
   // 11. Gia sư: Từ chối nhận lớp
@@ -162,6 +188,17 @@ export class TutorRequestsController {
     @Body() body: TutorTrialNotesDto,
   ) {
     return this.matchingService.tutorEvaluateTrial(tutorId, id, body.notes);
+  }
+
+  // 14.1. Gia sư: Xác nhận đồng ý dạy tiếp & mở lớp chính thức (chốt lớp 2 chiều)
+  @Post(':id/respond-official-class')
+  @Roles(UserRole.TUTOR)
+  async respondOfficialClass(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('id') id: string,
+    @Body() body: RespondOfficialClassDto,
+  ) {
+    return this.matchingService.tutorRespondOfficialClass(tutorId, id, body);
   }
 
   // 15. Lấy danh sách lớp tuyển công khai (dành cho Gia sư tham khảo)

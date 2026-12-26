@@ -1,10 +1,13 @@
 import { Controller, Post, Get, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { FinanceService } from './finance.service';
 import {
+  CloseClassDto,
   DisputeRefundSlipDto,
+  RequestCloseClassDto,
   ResolveRefundDisputeDto,
   ResolveWarrantyDto,
   TransferRefundSlipDto,
+  TutorConfirmCloseDto,
   WarrantyClaimDto,
 } from './dto/finance.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -78,7 +81,67 @@ export class FinanceController {
     return this.financeService.requestWarrantyClaim(parentId, classId, dto);
   }
 
-  // 5. Admin CRM Lấy danh sách yêu cầu bảo hành đổi gia sư
+  // 4.1. CHỈ Phụ huynh gửi yêu cầu hủy lớp (chờ Gia sư xác nhận & Admin đối soát đóng lớp CLOSED)
+  @Post('class/:classId/request-close')
+  @Roles(UserRole.PARENT)
+  async requestCloseClass(
+    @CurrentUser('role') role: string,
+    @CurrentUser('profileId') profileId: string,
+    @Param('classId') classId: string,
+    @Body() dto: RequestCloseClassDto,
+  ) {
+    return this.financeService.requestCloseClass(classId, { role, profileId }, dto);
+  }
+
+  // 4.1b. Phụ huynh tự rút lại yêu cầu hủy lớp (nếu bấm nhầm khi chờ duyệt)
+  @Post('class/:classId/withdraw-close-request')
+  @Roles(UserRole.PARENT)
+  async withdrawCloseClassRequest(
+    @CurrentUser('profileId') parentId: string,
+    @Param('classId') classId: string,
+  ) {
+    return this.financeService.withdrawCloseClassRequest(classId, parentId);
+  }
+
+  // 4.1c. Gia sư xác nhận (đồng ý hoặc phản đối) yêu cầu hủy lớp từ Phụ huynh
+  @Post('class/:classId/tutor-confirm-close')
+  @Roles(UserRole.TUTOR)
+  async tutorConfirmCloseClass(
+    @CurrentUser('profileId') tutorId: string,
+    @Param('classId') classId: string,
+    @Body() dto: TutorConfirmCloseDto,
+  ) {
+    return this.financeService.tutorConfirmCloseClass(classId, tutorId, dto);
+  }
+
+  // 4.1d. Lấy trạng thái yêu cầu hủy lớp & tóm tắt đối soát buổi học
+  @Get('class/:classId/close-request-status')
+  @Roles(UserRole.PARENT, UserRole.TUTOR, UserRole.ADMIN)
+  async getCloseRequestStatus(
+    @CurrentUser('role') role: string,
+    @CurrentUser('profileId') profileId: string,
+    @Param('classId') classId: string,
+  ) {
+    return this.financeService.getCloseRequestStatus(classId, { role, profileId });
+  }
+
+  // 4.2. Admin chủ động đóng / kết thúc lớp học (CLOSED) — kèm tùy chọn đối soát Karma & Hoàn cọc
+  @Post('class/:classId/close')
+  @Roles(UserRole.ADMIN)
+  async closeClassByAdmin(
+    @CurrentUser('sub') adminUserId: string,
+    @Param('classId') classId: string,
+    @Body() dto: CloseClassDto,
+  ) {
+    return this.financeService.closeClassByAdmin(classId, dto.reason, adminUserId, {
+      faultType: dto.faultType,
+      karmaPenalty: dto.karmaPenalty,
+      createRefundSlip: dto.createRefundSlip,
+      refundAmount: dto.refundAmount,
+    });
+  }
+
+  // 5. Admin CRM Lấy danh sách yêu cầu bảo hành đổi gia sư / kết thúc lớp
   @Get('warranty-requests')
   @Roles(UserRole.ADMIN)
   async getWarrantyRequests() {

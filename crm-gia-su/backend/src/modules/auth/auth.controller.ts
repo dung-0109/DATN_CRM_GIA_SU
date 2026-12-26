@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { SendRegisterOtpDto } from './dto/send-register-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { ProfileSwitchDto } from './dto/profile-switch.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -20,6 +21,12 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   async login(@Body() loginDto: LoginDto) {
     return this.authService.login(loginDto);
+  }
+
+  @Post('send-register-otp')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async sendRegisterOtp(@Body() sendRegisterOtpDto: SendRegisterOtpDto) {
+    return this.authService.sendRegisterOtp(sendRegisterOtpDto);
   }
 
   @Post('register')

@@ -20,11 +20,14 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const requestUrl = String(error.config?.url || '');
+    const isAuthAttempt = requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
+    if (error.response?.status === 401 && !isAuthAttempt) {
       const portal = resolvePortal(window.location.pathname);
       clearSession(portal);
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
+      const loginTarget = portal === 'STAFF' ? '/admin' : '/login';
+      if (window.location.pathname !== loginTarget) {
+        window.location.href = loginTarget;
       }
     }
     return Promise.reject(error);

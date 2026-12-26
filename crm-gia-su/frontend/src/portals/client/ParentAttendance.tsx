@@ -17,12 +17,13 @@ import {
   Phone,
   ShieldAlert,
   Info,
+  Eye,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
 import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
-import { formatDate, formatDateWithWeekday, formatDateTime } from '../../utils/date';
+import { formatDate, formatDateWithWeekday, formatDateTime, toLocalDateKey, addDaysToDateKey } from '../../utils/date';
 import DateInput from '../../components/DateInput';
 
 const DAY_LABELS: Record<number, string> = {
@@ -36,7 +37,7 @@ const DAY_LABELS: Record<number, string> = {
   8: 'Chủ Nhật',
 };
 
-export default function ParentAttendance() {
+export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY' | 'MONTHLY' }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryStudentId = searchParams.get('studentId');
   const querySessionId = searchParams.get('sessionId');
@@ -45,7 +46,7 @@ export default function ParentAttendance() {
   const queryView = searchParams.get('view');
 
   const [activeMainTab, setActiveMainTabState] = useState<'TEACHING' | 'CLOSED' | 'TRIAL'>(() =>
-    queryTab === 'CLOSED' || queryTab === 'TRIAL' ? queryTab : 'TEACHING',
+    queryTab === 'TRIAL' ? 'TRIAL' : 'TEACHING',
   );
 
   const [teachingClasses, setTeachingClasses] = useState<any[]>([]);
@@ -105,10 +106,53 @@ export default function ParentAttendance() {
   const [classReviewComment, setClassReviewComment] = useState<string>('');
   const [classReviewSubmitting, setClassReviewSubmitting] = useState(false);
 
-  // Modal Yêu cầu Đổi gia sư / Dừng lớp (Warranty Claim)
+  // Modal Yêu cầu Đổi gia sư / Hủy lớp (3 bước: PH gửi → GS xác nhận → Admin đối soát đóng lớp)
   const [supportPolicyOpen, setSupportPolicyOpen] = useState(false);
+  const [supportTargetClass, setSupportTargetClass] = useState<any | null>(null);
+  const [supportRequestType, setSupportRequestType] = useState<'REPLACE_TUTOR' | 'CLOSE_CLASS'>('CLOSE_CLASS');
   const [warrantyReason, setWarrantyReason] = useState('');
   const [warrantySubmitting, setWarrantySubmitting] = useState(false);
+  const [closeStatusByClassId, setCloseStatusByClassId] = useState<Record<string, any>>({});
+  const [withdrawingClose, setWithdrawingClose] = useState(false);
+  const [withdrawTargetClass, setWithdrawTargetClass] = useState<any | null>(null);
+
+  const fetchCloseRequestStatus = async (classId?: string | null) => {
+    if (!classId) return;
+    try {
+      const res = await api.get(`/api/v1/finance/class/${classId}/close-request-status`);
+      setCloseStatusByClassId((prev) => ({ ...prev, [classId]: res.data || null }));
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (activeMainTab !== 'TEACHING' || teachingClasses.length === 0) {
+      setCloseStatusByClassId({});
+      return;
+    }
+    let cancelled = false;
+    Promise.all(
+      teachingClasses.map(async (cls: any) => {
+        try {
+          const res = await api.get(`/api/v1/finance/class/${cls.id}/close-request-status`);
+          return [cls.id, res.data || null] as const;
+        } catch {
+          return [cls.id, null] as const;
+        }
+      }),
+    ).then((entries) => {
+      if (cancelled) return;
+      const next: Record<string, any> = {};
+      entries.forEach(([id, data]) => {
+        if (data) next[id] = data;
+      });
+      setCloseStatusByClassId(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMainTab, teachingClasses]);
 
   // Modal Báo nghỉ & Dời lịch ca học (UC-CLI-15)
   const [leaveModalSession, setLeaveModalSession] = useState<any | null>(null);
@@ -126,16 +170,15 @@ export default function ParentAttendance() {
   const [submitting, setSubmitting] = useState(false);
 
   // Chế độ xem: Thời khóa biểu tuần hoặc Tổng hợp theo tháng
-  const [viewMode, setViewModeState] = useState<'WEEKLY' | 'MONTHLY'>(() =>
-    queryView === 'MONTHLY' ? 'MONTHLY' : 'WEEKLY',
-  );
-  const setViewMode = (mode: 'WEEKLY' | 'MONTHLY') => {
-    setViewModeState(mode);
-    const next = new URLSearchParams(searchParams);
-    if (mode !== 'WEEKLY') next.set('view', mode);
-    else next.delete('view');
-    setSearchParams(next, { replace: true });
+  const resolveViewMode = (qv: string | null): 'WEEKLY' | 'MONTHLY' => {
+    if (forcedView === 'MONTHLY') return 'MONTHLY';
+    if (qv === 'MONTHLY') return 'MONTHLY';
+    return forcedView || 'WEEKLY';
   };
+  const [viewMode, setViewModeState] = useState<'WEEKLY' | 'MONTHLY'>(() => resolveViewMode(queryView));
+  useEffect(() => {
+    setViewModeState(resolveViewMode(queryView));
+  }, [queryView, forcedView]);
   const [selectedMonthYear, setSelectedMonthYear] = useState<{ month: number; year: number }>(() => {
     const now = new Date();
     return { month: now.getMonth() + 1, year: now.getFullYear() };
@@ -243,12 +286,12 @@ export default function ParentAttendance() {
   useEffect(() => {
     if (!sessions || sessions.length === 0) return;
     const weekDays = getWeekDays(weekAnchorDate);
-    const startKey = weekDays[0].toISOString().slice(0, 10);
-    const endKey = weekDays[6].toISOString().slice(0, 10);
+    const startKey = toLocalDateKey(weekDays[0]);
+    const endKey = toLocalDateKey(weekDays[6]);
     const hasInCurrentWeek = sessions.some((s) => {
       const raw = s.scheduledTime || s.sessionDate;
       if (!raw) return false;
-      const k = new Date(raw).toISOString().slice(0, 10);
+      const k = toLocalDateKey(raw);
       return k >= startKey && k <= endKey;
     });
     if (!hasInCurrentWeek) {
@@ -394,11 +437,11 @@ export default function ParentAttendance() {
         }
         setSelectedClassIdState((prev) => (prev && teachings.some((c: any) => c.id === prev) ? prev : teachings[0].id));
         if (!queryTab) setActiveMainTabState('TEACHING');
-      } else if (closeds.length > 0) {
-        setSelectedClassIdState(closeds[0].id);
-        if (!queryTab) setActiveMainTabState('CLOSED');
-      } else if (trials.length > 0) {
-        if (!queryTab) setActiveMainTabState('TRIAL');
+      } else if (queryTab === 'TRIAL' && trials.length > 0) {
+        setActiveMainTabState('TRIAL');
+      } else {
+        setSelectedClassIdState('');
+        setActiveMainTabState('TEACHING');
       }
     } catch (err) {
       console.error('Lỗi tải dữ liệu lớp học', err);
@@ -544,16 +587,27 @@ export default function ParentAttendance() {
     setLeaveReason('Việc bận gia đình đột xuất');
     setCustomLeaveReason('');
     setLeaveWithMakeup(true);
-    setMakeupDate(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+    setMakeupDate(addDaysToDateKey(new Date(), 3));
     setMakeupTime('19:30');
   };
 
   const handleLeaveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!leaveModalSession) return;
+    if (leaveModalSession.scheduledTime && new Date(leaveModalSession.scheduledTime).getTime() <= Date.now()) {
+      toast.error('Không thể xin nghỉ cho buổi học đã qua hoặc đang diễn ra');
+      return;
+    }
     if (leaveWithMakeup && !makeupDate) {
       toast.error('Vui lòng chọn ngày học bù hoặc chuyển sang "Nghỉ không học bù"');
       return;
+    }
+    if (leaveWithMakeup) {
+      const proposedDt = new Date(`${makeupDate}T${makeupTime}:00`);
+      if (isNaN(proposedDt.getTime()) || proposedDt.getTime() <= Date.now()) {
+        toast.error('Ngày giờ đề xuất học bù phải nằm ở tương lai');
+        return;
+      }
     }
     const finalReason = leaveReason === 'OTHER' ? customLeaveReason.trim() : leaveReason;
     if (!finalReason) {
@@ -892,7 +946,9 @@ export default function ParentAttendance() {
                       </>
                     )}
 
-                    {isScheduled && (
+                    {isScheduled &&
+                      detailSession.scheduledTime &&
+                      new Date(detailSession.scheduledTime).getTime() > Date.now() && (
                       <button
                         type="button"
                         onClick={() => openLeaveModal(detailSession)}
@@ -958,28 +1014,30 @@ export default function ParentAttendance() {
             <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm p-12 text-center space-y-3">
               <BookOpen size={42} className="mx-auto text-slate-300" />
               <h4 className="text-sm font-bold text-slate-800">
-                {activeMainTab === 'CLOSED' ? 'Chưa có lớp học nào đã kết thúc' : 'Chưa có lớp học chính thức nào'}
+                {activeMainTab === 'CLOSED'
+                  ? 'Chưa có lớp học nào đã kết thúc'
+                  : 'Hiện không có lớp học nào đang diễn ra'}
               </h4>
               <p className="text-xs text-slate-400 max-w-md mx-auto">
-                Lớp học chỉ xuất hiện tại đây sau khi bạn đánh giá buổi dạy thử Đạt và chốt lịch học chính thức trong mục Yêu cầu tìm gia sư.
+                {activeMainTab === 'CLOSED'
+                  ? 'Các lớp đã kết thúc hoặc ngừng học sẽ được lưu lịch sử đối soát tại đây.'
+                  : 'Lớp học đang diễn ra sẽ hiển thị tại đây sau khi bạn chốt lịch học chính thức trong mục Yêu cầu tìm gia sư.'}
               </p>
-              <div className="pt-2 flex items-center justify-center gap-2">
-                {activeMainTab === 'CLOSED' ? (
-                  <button
-                    type="button"
-                    onClick={() => handleTabSwitch('TEACHING')}
-                    className="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl"
-                  >
-                    Xem lớp đang học
-                  </button>
-                ) : (
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                {closedClasses.length > 0 && (
                   <Link
-                    to="/client/requests"
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm inline-flex items-center gap-1.5"
+                    to="/client/classes"
+                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors"
                   >
-                    Xem Yêu cầu tìm gia sư &rarr;
+                    Xem Danh sách lớp học
                   </Link>
                 )}
+                <Link
+                  to="/client/requests"
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm inline-flex items-center gap-1.5"
+                >
+                  Xem Yêu cầu tìm gia sư &rarr;
+                </Link>
               </div>
             </div>
           ) : (
@@ -1023,8 +1081,41 @@ export default function ParentAttendance() {
                   selectedTutorClassFilter !== 'ALL';
 
                 return (
-                  <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                  <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-800">
+                          {activeMainTab === 'CLOSED'
+                            ? 'Lớp Học Đã Kết Thúc'
+                            : viewMode === 'MONTHLY'
+                              ? 'Tổng Hợp Học Phí Theo Tháng'
+                              : 'Lịch Học & Điểm Danh Theo Tuần'}
+                        </h3>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {activeMainTab === 'CLOSED'
+                            ? 'Xem lại lịch sử các lớp học đã hoàn tất hoặc kết thúc'
+                            : viewMode === 'MONTHLY'
+                              ? 'Đối soát số buổi đã xác nhận và tổng học phí theo tháng của từng con'
+                              : 'Theo dõi thời khóa biểu tuần, xác nhận buổi học và quản lý gia sư phụ trách'}
+                        </p>
+                      </div>
+                      {currentClass?.status === 'TEACHING' && (
+                        <button
+                          type="button"
+                          onClick={() => handleGenerateMonthlySessions()}
+                          disabled={generatingMonth}
+                          className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-xl cursor-pointer transition-all disabled:opacity-50 self-start sm:self-center shrink-0"
+                        >
+                          {generatingMonth
+                            ? 'Đang sinh lịch...'
+                            : viewMode === 'MONTHLY'
+                              ? `+ Sinh lịch tháng ${selectedMonthYear.month}/${selectedMonthYear.year}`
+                              : `+ Sinh lịch tháng ${weekAnchorDate.getMonth() + 1}/${weekAnchorDate.getFullYear()}`}
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
                       {/* 1. Dropdown Học sinh */}
                       <select
                         aria-label="Lọc theo học sinh"
@@ -1114,20 +1205,6 @@ export default function ParentAttendance() {
                         </button>
                       )}
 
-                      {closedClasses.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => handleTabSwitch(activeMainTab === 'CLOSED' ? 'TEACHING' : 'CLOSED')}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
-                            activeMainTab === 'CLOSED'
-                              ? 'bg-slate-800 text-white'
-                              : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border border-slate-200'
-                          }`}
-                        >
-                          {activeMainTab === 'CLOSED' ? '← Về lớp đang học' : `Lớp đã kết thúc (${closedClasses.length})`}
-                        </button>
-                      )}
-
                       {trialClasses.length > 0 && (
                         <button
                           type="button"
@@ -1138,54 +1215,12 @@ export default function ParentAttendance() {
                         </button>
                       )}
                     </div>
-
-                    {/* View switcher & Sinh lịch */}
-                    <div className="flex items-center gap-2 self-end lg:self-auto shrink-0">
-                      <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200">
-                        <button
-                          type="button"
-                          onClick={() => setViewMode('WEEKLY')}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            viewMode === 'WEEKLY'
-                              ? 'bg-white text-indigo-700 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-800'
-                          }`}
-                        >
-                          Lịch học theo tuần
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setViewMode('MONTHLY')}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            viewMode === 'MONTHLY'
-                              ? 'bg-white text-indigo-700 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-800'
-                          }`}
-                        >
-                          Tổng hợp theo tháng
-                        </button>
-                      </div>
-
-                      {currentClass?.status === 'TEACHING' && (
-                        <button
-                          type="button"
-                          onClick={() => handleGenerateMonthlySessions()}
-                          disabled={generatingMonth}
-                          className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-xl cursor-pointer transition-all disabled:opacity-50"
-                        >
-                          {generatingMonth
-                            ? 'Đang sinh lịch...'
-                            : viewMode === 'MONTHLY'
-                            ? `+ Sinh lịch tháng ${selectedMonthYear.month}/${selectedMonthYear.year}`
-                            : `+ Sinh lịch tháng ${weekAnchorDate.getMonth() + 1}/${weekAnchorDate.getFullYear()}`}
-                        </button>
-                      )}
                     </div>
                   </div>
                 );
               })()}
 
-              {/* DANH SÁCH GIA SƯ ĐANG PHỤ TRÁCH (Dạng kéo ngang, luôn gọn 1 hàng dù có 10-20 lớp) */}
+              {/* DANH SÁCH GIA SƯ ĐANG PHỤ TRÁCH (Mỗi thẻ lớp tự quản lý trạng thái yêu cầu hủy / đổi GS riêng) */}
               {(() => {
                 const studentClasses = (activeMainTab === 'CLOSED' ? closedClasses : teachingClasses).filter((c: any) => {
                   if (selectedStudentFilter !== 'ALL' && c.student?.id !== selectedStudentFilter) return false;
@@ -1199,12 +1234,14 @@ export default function ParentAttendance() {
                   <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-3">
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <div className="text-xs font-bold text-slate-700 flex items-center gap-2">
-                        <BookOpen size={15} className="text-indigo-600" />
+                        <BookOpen size={15} className={activeMainTab === 'CLOSED' ? 'text-slate-500' : 'text-indigo-600'} />
                         <span>
-                          Gia sư đang phụ trách ({studentClasses.length} lớp)
+                          {activeMainTab === 'CLOSED'
+                            ? `Lớp học đã kết thúc (${studentClasses.length} lớp)`
+                            : `Gia sư đang phụ trách (${studentClasses.length} lớp)`}
                         </span>
                         <span className="text-[11px] font-normal text-slate-400">
-                          • Bấm vào thẻ để lọc riêng lịch & học phí
+                          • Bấm vào thẻ để lọc riêng lịch &amp; học phí
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1284,9 +1321,16 @@ export default function ParentAttendance() {
                                   )}
                                 </div>
                               </div>
-                              <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg shrink-0">
-                                {fee.toLocaleString('vi-VN')} đ
-                              </span>
+                              <div className="flex flex-col items-end gap-1 shrink-0">
+                                <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
+                                  {fee.toLocaleString('vi-VN')} đ
+                                </span>
+                                {cls.status === 'CLOSED' && (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-600">
+                                    Đã kết thúc
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
                             <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 text-[11px]">
@@ -1301,30 +1345,77 @@ export default function ParentAttendance() {
                               ) : (
                                 <span className="text-slate-400">Chưa có SĐT</span>
                               )}
-
-                              <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedClassId(cls.id);
-                                    setClassReviewModal({ open: true, isComplaint: false });
-                                  }}
-                                  className="px-2 py-1 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg font-bold cursor-pointer"
-                                >
-                                  Đánh giá
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedClassId(cls.id);
-                                    setClassReviewModal({ open: true, isComplaint: true });
-                                  }}
-                                  className="px-2 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-lg font-bold cursor-pointer"
-                                >
-                                  Khiếu nại
-                                </button>
-                              </div>
                             </div>
+
+                            {cls.status === 'TEACHING' && (() => {
+                              const clsCloseStatus = closeStatusByClassId[cls.id];
+                              if (clsCloseStatus?.hasPending) {
+                                const isReplace = clsCloseStatus.requestType === 'REPLACE_TUTOR';
+                                const tDec = clsCloseStatus.claim?.tutorDecision;
+                                return (
+                                  <div
+                                    className={`pt-2 border-t border-slate-200/70 space-y-1.5 text-[11px]`}
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <div
+                                      className={`p-2 rounded-lg border space-y-1 ${
+                                        tDec === 'AGREED'
+                                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                          : tDec === 'DISPUTED'
+                                            ? 'bg-rose-50 border-rose-200 text-rose-900'
+                                            : 'bg-amber-50 border-amber-200 text-amber-900'
+                                      }`}
+                                    >
+                                      <div className="flex items-center justify-between gap-1.5">
+                                        <span className="font-bold truncate">
+                                          {isReplace ? 'Đang đổi GS' : 'Đang hủy lớp'} •{' '}
+                                          {tDec === 'AGREED'
+                                            ? 'GS đồng ý'
+                                            : tDec === 'DISPUTED'
+                                              ? 'GS phản đối'
+                                              : 'Chờ GS xác nhận'}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          disabled={withdrawingClose}
+                                          onClick={() => setWithdrawTargetClass(cls)}
+                                          className="px-2 py-0.5 bg-white hover:bg-slate-50 border border-black/15 text-slate-700 rounded font-bold cursor-pointer shrink-0"
+                                        >
+                                          Rút lại
+                                        </button>
+                                      </div>
+                                      {clsCloseStatus.claim?.reason && (
+                                        <p className="text-[10px] opacity-85 line-clamp-2" title={clsCloseStatus.claim.reason}>
+                                          Lý do: {clsCloseStatus.claim.reason}
+                                        </p>
+                                      )}
+                                      {clsCloseStatus.claim?.tutorNote && (
+                                        <p className="text-[10px] italic opacity-90 line-clamp-2" title={clsCloseStatus.claim.tutorNote}>
+                                          GS: “{clsCloseStatus.claim.tutorNote}”
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              }
+                              return (
+                                <div className="pt-1.5 border-t border-slate-200/70 flex justify-end" onClick={(e) => e.stopPropagation()}>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedClassId(cls.id);
+                                      setSupportTargetClass(cls);
+                                      setSupportRequestType('CLOSE_CLASS');
+                                      setWarrantyReason('');
+                                      setSupportPolicyOpen(true);
+                                    }}
+                                    className="px-2.5 py-1 bg-rose-50/70 hover:bg-rose-100 text-rose-700 border border-rose-200/80 rounded-lg text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 transition-colors"
+                                  >
+                                    <AlertTriangle size={11} /> Hủy lớp / Đổi GS
+                                  </button>
+                                </div>
+                              );
+                            })()}
                           </div>
                         );
                       })}
@@ -1354,7 +1445,7 @@ export default function ParentAttendance() {
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <div className="w-36">
                             <DateInput
-                              value={weekAnchorDate.toISOString().slice(0, 10)}
+                              value={toLocalDateKey(weekAnchorDate)}
                               onChange={(iso) => {
                                 if (iso) setWeekAnchorDate(new Date(iso));
                               }}
@@ -1416,7 +1507,7 @@ export default function ParentAttendance() {
                                   {shift.label}
                                 </td>
                                 {weekDays.map((d, idx) => {
-                                  const dayKey = d.toISOString().slice(0, 10);
+                                  const dayKey = toLocalDateKey(d);
                                   const sourceList = (
                                     allClassesSessions.length > 0 ? allClassesSessions : sessions
                                   ).filter((s) => {
@@ -1431,7 +1522,7 @@ export default function ParentAttendance() {
                                     const rawDate = s.scheduledTime || s.sessionDate;
                                     if (!rawDate) return false;
                                     const dObj = new Date(rawDate);
-                                    const sDate = dObj.toISOString().slice(0, 10);
+                                    const sDate = toLocalDateKey(dObj);
                                     const timeStr =
                                       s.slotStart ||
                                       `${String(dObj.getHours()).padStart(2, '0')}:${String(dObj.getMinutes()).padStart(2, '0')}`;
@@ -1961,10 +2052,11 @@ export default function ParentAttendance() {
                                     <td className="p-3 text-center whitespace-nowrap">
                                       <button
                                         type="button"
+                                        title="Xem chi tiết buổi học"
                                         onClick={() => handleOpenDetailSession(session, clsObj)}
-                                        className="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold rounded-lg cursor-pointer transition-all"
+                                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
                                       >
-                                        Chi tiết &rarr;
+                                        <Eye size={15} />
                                       </button>
                                     </td>
                                   </tr>
@@ -2246,7 +2338,7 @@ export default function ParentAttendance() {
                       <label className="block font-semibold text-slate-700 mb-1">Ngày đề xuất học bù *</label>
                       <DateInput
                         required
-                        min={new Date().toISOString().split('T')[0]}
+                        min={toLocalDateKey(new Date())}
                         value={makeupDate}
                         onChange={(iso) => setMakeupDate(iso)}
                         className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs"
@@ -2289,32 +2381,79 @@ export default function ParentAttendance() {
           </div>
         )}
 
-        {/* MODAL: CHÍNH SÁCH ĐỔI GIA SƯ / DỪNG LỚP (Theo UC chốt: Tạm treo tự động hóa) */}
+        {/* MODAL: CHÍNH SÁCH ĐỔI GIA SƯ / KẾT THÚC LỚP */}
         {supportPolicyOpen && (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-100">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <h4 className="text-base font-bold text-slate-800">Yêu Cầu Đổi Gia Sư / Bảo Hành Lớp</h4>
-                <button onClick={() => setSupportPolicyOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-100 text-left">
+              <div className="flex items-start justify-between pb-2 border-b border-slate-100 gap-3">
+                <div>
+                  <h4 className="text-base font-bold text-slate-800">
+                    {supportRequestType === 'CLOSE_CLASS' ? 'Yêu Cầu Hủy Lớp Học' : 'Yêu Cầu Đổi Gia Sư Mới'}
+                  </h4>
+                  {supportTargetClass && (
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      <strong className="text-slate-700">{supportTargetClass.tutorRequest?.subject || 'Môn học'}</strong>
+                      {' • '}Bé {supportTargetClass.student?.fullName || 'Học sinh'}
+                      {' • '}GS. {supportTargetClass.tutor?.fullName || 'Gia sư'}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSupportPolicyOpen(false)}
+                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
                   <X size={18} />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl text-xs">
+                <button
+                  type="button"
+                  onClick={() => setSupportRequestType('CLOSE_CLASS')}
+                  className={`py-2 rounded-lg font-bold transition-all cursor-pointer ${
+                    supportRequestType === 'CLOSE_CLASS'
+                      ? 'bg-white text-rose-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-800'
+                  }`}
+                >
+                  Hủy lớp (ngừng học)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSupportRequestType('REPLACE_TUTOR')}
+                  className={`py-2 rounded-lg font-bold transition-all cursor-pointer ${
+                    supportRequestType === 'REPLACE_TUTOR'
+                      ? 'bg-white text-indigo-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-800'
+                  }`}
+                >
+                  Đổi gia sư mới
                 </button>
               </div>
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  if (!selectedClassId || !warrantyReason.trim()) {
-                    toast.error('Vui lòng nhập lý do cần đổi gia sư hoặc dừng lớp');
+                  const targetId = supportTargetClass?.id || selectedClassId;
+                  if (!targetId || !warrantyReason.trim()) {
+                    toast.error('Vui lòng nhập lý do cụ thể');
                     return;
                   }
                   setWarrantySubmitting(true);
                   try {
-                    const res = await api.post(`/api/v1/finance/class/${selectedClassId}/warranty-claim`, {
-                      reason: warrantyReason.trim(),
-                    });
-                    toast.success(res.data?.message || 'Đã gửi yêu cầu đổi gia sư tới trung tâm!');
+                    const endpoint =
+                      supportRequestType === 'CLOSE_CLASS'
+                        ? `/api/v1/finance/class/${targetId}/request-close`
+                        : `/api/v1/finance/class/${targetId}/warranty-claim`;
+                    const res = await api.post(endpoint, { reason: warrantyReason.trim() });
+                    toast.success(
+                      res.data?.message ||
+                        (supportRequestType === 'CLOSE_CLASS'
+                          ? 'Đã gửi yêu cầu hủy lớp tới gia sư xác nhận!'
+                          : 'Đã gửi yêu cầu đổi gia sư tới trung tâm!'),
+                    );
                     setSupportPolicyOpen(false);
                     setWarrantyReason('');
-                    await fetchAllData();
+                    await Promise.all([fetchAllData(), fetchCloseRequestStatus(targetId)]);
                   } catch (err: any) {
                     toast.error(err.response?.data?.message || 'Gửi yêu cầu thất bại');
                   } finally {
@@ -2324,7 +2463,15 @@ export default function ParentAttendance() {
                 className="space-y-3 text-xs"
               >
                 <p className="text-slate-600 leading-relaxed">
-                  Gửi yêu cầu trực tiếp tới bộ phận Học vụ để được hỗ trợ <strong>đổi gia sư mới phù hợp hơn</strong> hoặc tạm dừng lớp học.
+                  {supportRequestType === 'CLOSE_CLASS' ? (
+                    <>
+                      Gửi yêu cầu <strong>hủy lớp (ngừng học, không thuê gia sư nữa)</strong>. Yêu cầu sẽ được gửi tới <strong>gia sư xác nhận trước</strong> (tránh bấm nhầm), sau đó <strong>Admin đối soát</strong> số buổi đã dạy và chốt đóng lớp.
+                    </>
+                  ) : (
+                    <>
+                      Gửi yêu cầu <strong>đổi sang gia sư mới phù hợp hơn</strong>. Yêu cầu sẽ chuyển tới <strong>gia sư hiện tại xác nhận đối soát</strong>, sau đó <strong>Admin</strong> đóng lớp cũ (tách bạch học phí) và tự mở yêu cầu ghép gia sư mới lên bảng tin.
+                    </>
+                  )}
                 </p>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Lý do yêu cầu *</label>
@@ -2333,7 +2480,11 @@ export default function ParentAttendance() {
                     required
                     value={warrantyReason}
                     onChange={(e) => setWarrantyReason(e.target.value)}
-                    placeholder="VD: Phương pháp giảng dạy chưa phù hợp với con, mong muốn đổi gia sư khác..."
+                    placeholder={
+                      supportRequestType === 'CLOSE_CLASS'
+                        ? 'VD: Gia đình thay đổi kế hoạch học tập, không có nhu cầu học tiếp...'
+                        : 'VD: Phương pháp giảng dạy chưa phù hợp với con, mong muốn đổi gia sư khác...'
+                    }
                     className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500"
                   />
                 </div>
@@ -2348,15 +2499,79 @@ export default function ParentAttendance() {
                   <button
                     type="submit"
                     disabled={warrantySubmitting}
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl cursor-pointer disabled:opacity-50"
+                    className={`px-4 py-2 text-white font-semibold rounded-xl cursor-pointer disabled:opacity-50 ${
+                      supportRequestType === 'CLOSE_CLASS'
+                        ? 'bg-rose-600 hover:bg-rose-700'
+                        : 'bg-indigo-600 hover:bg-indigo-700'
+                    }`}
                   >
-                    {warrantySubmitting ? 'Đang gửi...' : 'Gửi yêu cầu đổi gia sư'}
+                    {warrantySubmitting
+                      ? 'Đang gửi...'
+                      : supportRequestType === 'CLOSE_CLASS'
+                        ? 'Gửi yêu cầu kết thúc lớp'
+                        : 'Gửi yêu cầu đổi gia sư'}
                   </button>
                 </div>
               </form>
             </div>
           </div>
         )}
+
+        {/* MODAL XÁC NHẬN RÚT LẠI YÊU CẦU HỦY LỚP / ĐỔI GIA SƯ */}
+        {withdrawTargetClass && (() => {
+          const targetStatus = closeStatusByClassId[withdrawTargetClass.id];
+          const isReplace = targetStatus?.requestType === 'REPLACE_TUTOR';
+          return (
+          <div className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-100 text-left">
+              <div>
+                <h4 className="text-base font-bold text-slate-800">
+                  {isReplace ? 'Rút lại yêu cầu đổi gia sư?' : 'Rút lại yêu cầu hủy lớp?'}
+                </h4>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  <strong className="text-slate-700">{withdrawTargetClass.tutorRequest?.subject || 'Môn học'}</strong>
+                  {' • '}Bé {withdrawTargetClass.student?.fullName || 'Học sinh'}
+                  {' • '}GS. {withdrawTargetClass.tutor?.fullName || 'Gia sư'}
+                </p>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Lớp học sẽ tiếp tục hoạt động bình thường và hệ thống sẽ thông báo cho gia sư biết bạn đã rút lại yêu cầu.
+              </p>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={withdrawingClose}
+                  onClick={() => setWithdrawTargetClass(null)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl cursor-pointer"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="button"
+                  disabled={withdrawingClose}
+                  onClick={async () => {
+                    const tid = withdrawTargetClass.id;
+                    setWithdrawingClose(true);
+                    try {
+                      const res = await api.post(`/api/v1/finance/class/${tid}/withdraw-close-request`);
+                      toast.success(res.data?.message || 'Đã rút lại yêu cầu!');
+                      setWithdrawTargetClass(null);
+                      await fetchCloseRequestStatus(tid);
+                    } catch (err: any) {
+                      toast.error(err.response?.data?.message || 'Không thể rút lại yêu cầu');
+                    } finally {
+                      setWithdrawingClose(false);
+                    }
+                  }}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  {withdrawingClose ? 'Đang xử lý...' : 'Xác nhận rút lại'}
+                </button>
+              </div>
+            </div>
+          </div>
+          );
+        })()}
 
         {/* LEGACY MODAL: ĐÁNH GIÁ DẠY THỬ (chỉ mở nếu có Class.status === TRIAL) */}
         {reviewingClass && (

@@ -93,9 +93,9 @@ describe('Concurrency, State Machine & Đối soát học phí tháng', () => {
       };
       const service = new MatchingService(prismaMock);
 
-      await expect(service.tutorAcceptAndDeposit('tutor-1', 'req-1')).rejects.toThrow(
-        ConflictException,
-      );
+      await expect(
+        service.tutorAcceptAndDeposit('tutor-1', 'req-1', '/api/v1/uploads/deposit-receipt/tutor-1_bill.jpg'),
+      ).rejects.toThrow(ConflictException);
       expect(txMock.transaction.create).not.toHaveBeenCalled();
     });
   });
@@ -149,7 +149,8 @@ describe('Concurrency, State Machine & Đối soát học phí tháng', () => {
 
     it('rematchRequest tự sinh RefundSlip 100% khi GS cũ đã nộp cọc', async () => {
       const txMock = {
-        tutorRequest: { update: jest.fn().mockResolvedValue({ id: 'req-1', status: RequestStatus.NEW }) },
+        tutorRequest: { update: jest.fn().mockResolvedValue({ id: 'req-1', status: RequestStatus.PUBLISHED }) },
+        classApplication: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
         refundSlip: { create: jest.fn().mockResolvedValue({}) },
         transaction: { create: jest.fn().mockResolvedValue({}) },
         notification: { create: jest.fn().mockResolvedValue({}) },
@@ -200,7 +201,15 @@ describe('Concurrency, State Machine & Đối soát học phí tháng', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('evaluateTrialClient từ chối nếu chưa nộp cọc hoặc chưa hoàn thành dạy thử', async () => {
+    it('evaluateTrialClient từ chối nếu chưa nộp cọc, chưa chốt lịch hoặc chưa qua giờ dạy thử (và cho phép tự mở đánh giá khi đã qua giờ)', async () => {
+      const futureDate = new Date(Date.now() + 2 * 60 * 60 * 1000);
+      const pastDate = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      const txMock = {
+        tutorRequest: {
+          update: jest.fn().mockResolvedValue({ id: 'req-1', trialCompleted: true, clientTrialPassed: true }),
+        },
+        notification: { create: jest.fn().mockResolvedValue({}) },
+      };
       const prismaMock: any = {
         tutorRequest: {
           findFirst: jest
@@ -218,8 +227,30 @@ describe('Concurrency, State Machine & Đối soát học phí tháng', () => {
               proposedTutorId: 'tutor-1',
               depositPaid: true,
               trialCompleted: false,
+              trialScheduleTutor: null,
+            })
+            .mockResolvedValueOnce({
+              id: 'req-1',
+              status: RequestStatus.CONSULTING,
+              proposedTutorId: 'tutor-1',
+              depositPaid: true,
+              trialCompleted: false,
+              trialScheduleTutor: 'Đồng ý',
+              trialDate: futureDate,
+            })
+            .mockResolvedValueOnce({
+              id: 'req-1',
+              subject: 'Toán',
+              sessionsPerWeek: 2,
+              status: RequestStatus.CONSULTING,
+              proposedTutorId: 'tutor-1',
+              depositPaid: true,
+              trialCompleted: false,
+              trialScheduleTutor: 'Đồng ý',
+              trialDate: pastDate,
             }),
         },
+        $transaction: jest.fn((cb: any) => cb(txMock)),
       };
       const service = new MatchingService(prismaMock);
 
@@ -228,7 +259,21 @@ describe('Concurrency, State Machine & Đối soát học phí tháng', () => {
       ).rejects.toThrow(/chưa nộp cọc/);
       await expect(
         service.evaluateTrialClient('parent-1', 'req-1', { passed: true }),
-      ).rejects.toThrow(/chưa xác nhận hoàn thành buổi dạy thử/);
+      ).rejects.toThrow(/chưa được gia sư đồng ý/);
+      await expect(
+        service.evaluateTrialClient('parent-1', 'req-1', { passed: true }),
+      ).rejects.toThrow(/Chưa qua giờ dạy thử/);
+
+      const result = await service.evaluateTrialClient('parent-1', 'req-1', { passed: true });
+      expect(result.pendingTutorConfirmation).toBe(true);
+      expect(txMock.tutorRequest.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            trialCompleted: true,
+            clientTrialPassed: true,
+          }),
+        }),
+      );
     });
 
     it('RefundSlip chặn nhảy cóc trạng thái (PENDING_TRANSFER không thể confirm/dispute; COMPLETED không thể transfer lại)', async () => {

@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
-import { ApprovalStatus, ClassStatus, RequestStatus, ReviewStatus, TutorStatus, UserRole } from '@prisma/client';
+import { ApprovalStatus, ClassStatus, NotificationType, ProfileChangeStatus, RequestStatus, ReviewStatus, SessionStatus, TutorStatus, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import {
@@ -16,6 +16,11 @@ import {
   buildPaginatedResponse,
   resolvePagination,
 } from '../../common/dto/pagination.dto';
+import {
+  findScheduleOverlap,
+  isValidVnDayOfWeek,
+  parseTimeToMinutes,
+} from '../../common/utils/schedule-conflict.util';
 
 @Injectable()
 export class CrmService {
@@ -67,8 +72,9 @@ export class CrmService {
       this.prisma.tutor.findMany({
         where,
         include: {
-          user: { select: { phone: true, email: true } },
+          user: { select: { id: true, phone: true, email: true, isActive: true, lockReason: true } },
           tutorBankAccounts: { where: { isDefault: true } },
+          _count: { select: { classes: true, reviews: true } },
         },
         orderBy: { createdAt: 'desc' },
         ...(hasPagination ? { skip, take } : {}),
@@ -90,9 +96,10 @@ export class CrmService {
   async getAllParents() {
     return this.prisma.parent.findMany({
       include: {
-        user: { select: { phone: true, email: true, isActive: true } },
-        _count: { select: { classes: true, tutorRequests: true } }
+        user: { select: { id: true, phone: true, email: true, isActive: true, lockReason: true } },
+        _count: { select: { students: true, classes: true, tutorRequests: true } },
       },
+      orderBy: { user: { createdAt: 'desc' } },
     });
   }
 
@@ -114,10 +121,16 @@ export class CrmService {
       this.prisma.class.findMany({
         where,
         include: {
-          parent: { select: { fullName: true } },
-          student: { select: { fullName: true } },
-          tutor: { select: { fullName: true } },
-          tutorRequest: { select: { subject: true, grade: true } },
+          parent: { select: { fullName: true, user: { select: { phone: true } } } },
+          student: { select: { fullName: true, grade: true } },
+          tutor: { select: { fullName: true, user: { select: { phone: true } } } },
+          tutorRequest: { select: { subject: true, grade: true, learningMode: true, sessionsPerWeek: true } },
+          classSchedules: {
+            where: { isActive: true, deletedAt: null },
+            select: { dayOfWeek: true, slotStart: true, slotEnd: true },
+            orderBy: { dayOfWeek: 'asc' },
+          },
+          _count: { select: { sessions: true } },
         },
         orderBy: { createdAt: 'desc' },
         ...(hasPagination ? { skip, take } : {}),
@@ -193,14 +206,63 @@ export class CrmService {
   }
 
   async updateSchedules(tutorId: string, schedules: { dayOfWeek: number; slotStart: string; slotEnd: string }[]) {
-    return this.prisma.$transaction(async (tx) => {
+    await this.assertNotLockedByPending(tutorId);
+
+    const normalized = (schedules || [])
+      .map((s) => ({
+        dayOfWeek: Number(s.dayOfWeek),
+        slotStart: String(s.slotStart || '').trim(),
+        slotEnd: String(s.slotEnd || '').trim(),
+      }))
+      .sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.slotStart.localeCompare(b.slotStart));
+
+    if (normalized.length > 0) {
+      for (const s of normalized) {
+        if (!isValidVnDayOfWeek(s.dayOfWeek)) {
+          throw new BadRequestException(
+            `Thứ trong tuần không hợp lệ (${s.dayOfWeek}). Vui lòng dùng chuẩn VN: 2–7 (Thứ 2–7), 8 (Chủ Nhật).`,
+          );
+        }
+        const startMin = parseTimeToMinutes(s.slotStart);
+        const endMin = parseTimeToMinutes(s.slotEnd);
+        if (endMin <= startMin) {
+          throw new BadRequestException(
+            `Khung giờ (${s.slotStart} - ${s.slotEnd}) không hợp lệ: giờ kết thúc phải sau giờ bắt đầu.`,
+          );
+        }
+      }
+      const internalOverlap = findScheduleOverlap([], normalized);
+      if (internalOverlap) {
+        throw new BadRequestException(internalOverlap);
+      }
+    }
+
+    const tutor = await this.loadFullTutorForSnapshot(tutorId);
+    if (!tutor) {
+      throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
+    }
+
+    const baseSnap = this.buildFullTutorSnapshot(tutor);
+    if (tutor.approvalStatus === ApprovalStatus.APPROVED) {
+      const draft = await this.upsertDraftChangeRequest(tutorId, baseSnap, { schedules: normalized });
+      return {
+        schedules: normalized,
+        draftSaved: true,
+        draftChangeRequest: draft,
+        message: draft
+          ? `Đã lưu lịch rảnh vào bản nháp v${draft.version} (chưa gửi duyệt).`
+          : 'Lịch rảnh giống bản đã duyệt.',
+      };
+    }
+
+    const saved = await this.prisma.$transaction(async (tx) => {
       await tx.tutorSchedule.deleteMany({
         where: { tutorId },
       });
 
-      if (schedules && schedules.length > 0) {
+      if (normalized.length > 0) {
         await tx.tutorSchedule.createMany({
-          data: schedules.map((s) => ({
+          data: normalized.map((s) => ({
             tutorId,
             dayOfWeek: s.dayOfWeek,
             slotStart: s.slotStart,
@@ -215,6 +277,539 @@ export class CrmService {
         orderBy: [{ dayOfWeek: 'asc' }, { slotStart: 'asc' }],
       });
     });
+
+    await this.upsertDraftChangeRequest(tutorId, baseSnap, { schedules: normalized });
+    return saved;
+  }
+
+  private normalizeSubjectsList(subjects?: Array<{ subject: string; grade: string }>) {
+    if (!Array.isArray(subjects)) return [];
+    const seen = new Set<string>();
+    const out: Array<{ subject: string; grade: string }> = [];
+    for (const s of subjects) {
+      const subject = String(s?.subject || '').trim();
+      const grade = String(s?.grade || '').trim();
+      if (!subject || !grade) continue;
+      const key = `${subject}||${grade}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ subject, grade });
+    }
+    return out.sort((a, b) => a.subject.localeCompare(b.subject, 'vi') || a.grade.localeCompare(b.grade, 'vi'));
+  }
+
+  private normalizeSchedulesList(schedules?: Array<{ dayOfWeek: number; slotStart: string; slotEnd: string }>) {
+    if (!Array.isArray(schedules)) return [];
+    const seen = new Set<string>();
+    const out: Array<{ dayOfWeek: number; slotStart: string; slotEnd: string }> = [];
+    for (const s of schedules) {
+      const dayOfWeek = Number(s?.dayOfWeek);
+      const slotStart = String(s?.slotStart || '').trim();
+      const slotEnd = String(s?.slotEnd || '').trim();
+      if (!Number.isInteger(dayOfWeek) || !slotStart || !slotEnd) continue;
+      const key = `${dayOfWeek}|${slotStart}-${slotEnd}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ dayOfWeek, slotStart, slotEnd });
+    }
+    return out.sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.slotStart.localeCompare(b.slotStart));
+  }
+
+  private buildFullTutorSnapshot(tutor: any, emailOverride?: string): Record<string, any> {
+    const pub = (tutor?.publicProfile as any) || {};
+    const certs = (tutor?.certificatesJson as any) || {};
+    const dob = tutor?.dateOfBirth ? new Date(tutor.dateOfBirth).toISOString().split('T')[0] : '';
+    const teachingModes = Array.isArray(pub.teachingModes) ? [...pub.teachingModes].sort() : [];
+    const degreeDocs = Array.isArray(certs.degreeDocs)
+      ? certs.degreeDocs.filter(Boolean)
+      : certs.degree
+        ? [certs.degree]
+        : [];
+    const teachingDocs = Array.isArray(certs.teachingDocs) ? certs.teachingDocs.filter(Boolean) : [];
+    const subjects = this.normalizeSubjectsList(tutor?.tutorSubjects || []);
+    const schedules = this.normalizeSchedulesList(tutor?.tutorSchedules || []);
+    return {
+      fullName: (tutor?.fullName || '').trim(),
+      gender: (tutor?.gender || '').trim(),
+      dateOfBirth: dob,
+      email: (emailOverride ?? tutor?.user?.email ?? '').trim(),
+      identityNumber:
+        tutor?.identityNumber && tutor.identityNumber !== 'Chưa cập nhật' ? String(tutor.identityNumber).trim() : '',
+      hometown: (pub.hometown || '').trim(),
+      voiceAccent: (pub.voiceAccent || '').trim(),
+      province: (pub.province || '').trim(),
+      currentAddress: (pub.currentAddress || '').trim(),
+      tutorType: tutor?.tutorType || 'STUDENT',
+      qualification: (tutor?.qualification || '').trim(),
+      occupation: (tutor?.occupation || '').trim(),
+      experience: (pub.experience || pub.bio || '').trim(),
+      achievements: (pub.achievements || '').trim(),
+      university: (pub.university || '').trim(),
+      studentYear: (pub.studentYear || '').trim(),
+      graduationYear: (pub.graduationYear || '').trim(),
+      major: (pub.major || '').trim(),
+      educationLevel: (pub.educationLevel || '').trim(),
+      workplace: (pub.workplace || '').trim(),
+      teachingModes,
+      subjects,
+      schedules,
+      avatarUrl: pub.avatarUrl || '',
+      idFront: certs.idFront || '',
+      degreeDocs,
+      teachingDocs,
+    };
+  }
+
+  private getChangedFullFields(oldSnap: Record<string, any>, newSnap: Record<string, any>): string[] {
+    const keys = [
+      'fullName',
+      'gender',
+      'dateOfBirth',
+      'email',
+      'identityNumber',
+      'hometown',
+      'voiceAccent',
+      'province',
+      'currentAddress',
+      'tutorType',
+      'qualification',
+      'occupation',
+      'experience',
+      'achievements',
+      'university',
+      'studentYear',
+      'graduationYear',
+      'major',
+      'educationLevel',
+      'workplace',
+      'teachingModes',
+      'subjects',
+      'schedules',
+      'avatarUrl',
+      'idFront',
+      'degreeDocs',
+      'teachingDocs',
+    ];
+    return keys.filter((k) => JSON.stringify(oldSnap?.[k] ?? '') !== JSON.stringify(newSnap?.[k] ?? ''));
+  }
+
+  private async loadFullTutorForSnapshot(tutorId: string) {
+    return this.prisma.tutor.findUnique({
+      where: { id: tutorId },
+      include: {
+        user: { select: { phone: true, email: true } },
+        tutorSubjects: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
+        tutorSchedules: { where: { deletedAt: null, isActive: true }, orderBy: [{ dayOfWeek: 'asc' }, { slotStart: 'asc' }] },
+      },
+    });
+  }
+
+  private async assertNotLockedByPending(tutorId: string) {
+    const pendingReq = await this.prisma.tutorProfileChangeRequest.findFirst({
+      where: { tutorId, status: ProfileChangeStatus.PENDING },
+      orderBy: { version: 'desc' },
+    });
+    if (pendingReq) {
+      throw new BadRequestException(
+        `Hồ sơ (v${pendingReq.version}) đang chờ Admin duyệt nên tạm khóa chỉnh sửa. Vui lòng bấm "Rút lại yêu cầu" trước khi sửa tiếp.`,
+      );
+    }
+  }
+
+  // Cách 1 (Option A): Mọi thay đổi đều gộp vào duy nhất 1 bản nháp APPLIED (chưa gửi duyệt)
+  private async upsertDraftChangeRequest(
+    tutorId: string,
+    baseSnap: Record<string, any>,
+    patch: Record<string, any>,
+  ) {
+    const latestRow = await this.prisma.tutorProfileChangeRequest.findFirst({
+      where: { tutorId },
+      orderBy: { version: 'desc' },
+    });
+
+    if (latestRow && latestRow.status === ProfileChangeStatus.APPLIED) {
+      const baseOld = { ...baseSnap, ...((latestRow.oldSnapshot as any) || {}) };
+      const mergedNew = {
+        ...baseSnap,
+        ...((latestRow.newSnapshot as any) || {}),
+        ...patch,
+      };
+      const mergedChanged = this.getChangedFullFields(baseOld, mergedNew);
+      if (mergedChanged.length === 0) {
+        await this.prisma.tutorProfileChangeRequest.delete({ where: { id: latestRow.id } });
+        return null;
+      }
+      return this.prisma.tutorProfileChangeRequest.update({
+        where: { id: latestRow.id },
+        data: {
+          changedFields: mergedChanged,
+          oldSnapshot: baseOld,
+          newSnapshot: mergedNew,
+          reviewNote: 'Bản nháp thay đổi (chưa gửi duyệt)',
+          reviewedAt: null,
+        },
+      });
+    }
+
+    const nextSnap = { ...baseSnap, ...patch };
+    const changed = this.getChangedFullFields(baseSnap, nextSnap);
+    if (changed.length === 0) return null;
+
+    return this.prisma.tutorProfileChangeRequest.create({
+      data: {
+        tutorId,
+        version: (latestRow?.version || 0) + 1,
+        status: ProfileChangeStatus.APPLIED,
+        changedFields: changed,
+        oldSnapshot: baseSnap,
+        newSnapshot: nextSnap,
+        reviewNote: 'Bản nháp thay đổi (chưa gửi duyệt)',
+      },
+    });
+  }
+
+  async getTutorDetailForAdmin(tutorId: string) {
+    const tutor = await this.prisma.tutor.findFirst({
+      where: { id: tutorId, deletedAt: null },
+      include: {
+        user: {
+          select: {
+            id: true,
+            phone: true,
+            email: true,
+            isActive: true,
+            lockReason: true,
+            createdAt: true,
+          },
+        },
+        tutorSubjects: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'asc' },
+        },
+        tutorSchedules: {
+          where: { deletedAt: null, isActive: true },
+          orderBy: [{ dayOfWeek: 'asc' }, { slotStart: 'asc' }],
+        },
+        changeRequests: {
+          where: { status: { not: ProfileChangeStatus.APPLIED } },
+          orderBy: { version: 'desc' },
+        },
+        classes: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 15,
+          include: {
+            student: { select: { fullName: true, grade: true } },
+            parent: { select: { fullName: true } },
+            tutorRequest: { select: { subject: true, grade: true } },
+          },
+        },
+        reviews: {
+          orderBy: { createdAt: 'desc' },
+          take: 15,
+          include: {
+            parent: { select: { fullName: true } },
+            class: {
+              select: {
+                id: true,
+                tutorRequest: { select: { subject: true, grade: true } },
+              },
+            },
+          },
+        },
+        _count: {
+          select: { classes: true, reviews: true },
+        },
+      },
+    });
+    if (!tutor) {
+      throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
+    }
+    return tutor;
+  }
+
+  async getTutorChangeRequests(tutorId: string, includeDrafts = true) {
+    return this.prisma.tutorProfileChangeRequest.findMany({
+      where: includeDrafts
+        ? { tutorId }
+        : { tutorId, status: { not: ProfileChangeStatus.APPLIED } },
+      orderBy: { version: 'desc' },
+    });
+  }
+
+  async discardDraftChangeRequest(tutorId: string, reqId: string) {
+    const draft = await this.prisma.tutorProfileChangeRequest.findFirst({
+      where: { id: reqId, tutorId },
+    });
+    if (!draft) {
+      throw new NotFoundException('Không tìm thấy bản nháp cần hủy');
+    }
+    if (draft.status !== ProfileChangeStatus.APPLIED) {
+      throw new BadRequestException('Chỉ có thể hủy bản nháp chưa gửi duyệt');
+    }
+    const tutor = await this.prisma.tutor.findUnique({ where: { id: tutorId } });
+    if (!tutor) throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
+    if (tutor.approvalStatus !== ApprovalStatus.APPROVED) {
+      throw new BadRequestException('Hồ sơ chưa duyệt KYC lần đầu không thể hủy bản nháp theo cách này');
+    }
+    await this.prisma.tutorProfileChangeRequest.delete({ where: { id: reqId } });
+    return { message: `Đã hủy bản nháp v${draft.version} và khôi phục về hồ sơ đã duyệt.` };
+  }
+
+  async withdrawTutorChangeRequest(tutorId: string, reqId: string) {
+    const changeReq = await this.prisma.tutorProfileChangeRequest.findFirst({
+      where: { id: reqId, tutorId },
+    });
+    if (!changeReq) {
+      throw new NotFoundException('Không tìm thấy yêu cầu đang chờ duyệt');
+    }
+    if (changeReq.status !== ProfileChangeStatus.PENDING) {
+      throw new BadRequestException('Chỉ có thể rút lại yêu cầu đang ở trạng thái Chờ duyệt');
+    }
+
+    const tutor = await this.prisma.tutor.findUnique({ where: { id: tutorId } });
+    if (!tutor) throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Cả hồ sơ đã duyệt và chưa duyệt đều hạ chính vX từ PENDING về bản nháp APPLIED để gia sư sửa tiếp & gửi lại đúng vX
+      const updatedReq = await tx.tutorProfileChangeRequest.update({
+        where: { id: reqId },
+        data: {
+          status: ProfileChangeStatus.APPLIED,
+          reviewNote: 'Bản nháp thay đổi (chưa gửi duyệt)',
+          reviewedAt: null,
+        },
+      });
+      if (tutor.approvalStatus !== ApprovalStatus.APPROVED) {
+        await tx.tutor.update({
+          where: { id: tutorId },
+          data: {
+            approvalStatus: ApprovalStatus.NEED_UPDATE,
+            approvalNotes: 'Gia sư đã rút lại hồ sơ chờ duyệt để chỉnh sửa bổ sung.',
+          },
+        });
+      }
+      return {
+        changeRequest: updatedReq,
+        message: `Đã rút lại yêu cầu (v${changeReq.version}) về bản nháp. Bạn có thể chỉnh sửa và gửi duyệt lại!`,
+      };
+    });
+
+    await this.auditLog?.log({
+      userId: tutorId,
+      action: 'TUTOR_PROFILE_CHANGE_WITHDRAW',
+      entityType: 'TutorProfileChangeRequest',
+      entityId: reqId,
+      oldValue: { status: ProfileChangeStatus.PENDING, version: changeReq.version },
+      newValue: { status: result.changeRequest.status },
+    });
+
+    return result;
+  }
+
+  async reviewTutorChangeRequest(
+    tutorId: string,
+    reqId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    note?: string,
+    adminUserId?: string,
+  ) {
+    if (decision !== 'APPROVED' && decision !== 'REJECTED') {
+      throw new BadRequestException('Quyết định phải là APPROVED hoặc REJECTED');
+    }
+    if (decision === 'REJECTED' && (!note || !note.trim())) {
+      throw new BadRequestException('Vui lòng nhập lý do từ chối yêu cầu chỉnh sửa');
+    }
+
+    const changeReq = await this.prisma.tutorProfileChangeRequest.findFirst({
+      where: { id: reqId, tutorId },
+    });
+    if (!changeReq) {
+      throw new NotFoundException('Không tìm thấy yêu cầu chỉnh sửa hồ sơ');
+    }
+    if (changeReq.status !== ProfileChangeStatus.PENDING) {
+      throw new BadRequestException('Yêu cầu chỉnh sửa này đã được xử lý trước đó');
+    }
+
+    const tutor = await this.prisma.tutor.findUnique({ where: { id: tutorId } });
+    if (!tutor) throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
+
+    const newSnap = (changeReq.newSnapshot as any) || {};
+    const reviewedAt = new Date();
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      if (decision === 'APPROVED') {
+        const existingPub = (tutor.publicProfile as any) || {};
+        const existingCerts = (tutor.certificatesJson as any) || {};
+        const degreeDocs = Array.isArray(newSnap.degreeDocs) ? newSnap.degreeDocs.filter(Boolean) : [];
+        const teachingDocs = Array.isArray(newSnap.teachingDocs) ? newSnap.teachingDocs.filter(Boolean) : [];
+
+        // Cập nhật email nếu có trong snapshot và không trùng user khác
+        if (newSnap.email !== undefined) {
+          const cleanEmail = String(newSnap.email || '').trim();
+          if (cleanEmail) {
+            const dupEmail = await tx.user.findFirst({
+              where: { email: cleanEmail, id: { not: tutorId } },
+            });
+            if (dupEmail) {
+              throw new BadRequestException(`Email "${cleanEmail}" đã được sử dụng bởi tài khoản khác`);
+            }
+          }
+          await tx.user.update({
+            where: { id: tutorId },
+            data: { email: cleanEmail || null },
+          });
+        }
+
+        // Chuẩn bị CCCD nếu có thay đổi trong snapshot
+        const nextIdData: Record<string, any> = {};
+        if (newSnap.identityNumber !== undefined) {
+          const cleanedId = String(newSnap.identityNumber || '').replace(/\s+/g, '').trim();
+          if (cleanedId && cleanedId !== 'Chưa cập nhật' && /^(\d{9}|\d{12})$/.test(cleanedId)) {
+            const hash = crypto.createHash('sha256').update(cleanedId).digest('hex');
+            const dupId = await tx.tutor.findFirst({
+              where: { identityNumberHash: hash, id: { not: tutorId }, deletedAt: null },
+            });
+            if (dupId) {
+              throw new BadRequestException('Số CCCD/CMND trong yêu cầu đã được sử dụng cho hồ sơ khác');
+            }
+            nextIdData.identityNumber = cleanedId;
+            nextIdData.identityNumberHash = hash;
+          }
+        }
+
+        // Chuẩn bị ngày sinh nếu có trong snapshot
+        let nextDob: Date | undefined;
+        if (newSnap.dateOfBirth) {
+          const parsedDob = new Date(newSnap.dateOfBirth);
+          if (!isNaN(parsedDob.getTime())) nextDob = parsedDob;
+        }
+
+        await tx.tutor.update({
+          where: { id: tutorId },
+          data: {
+            fullName: newSnap.fullName || tutor.fullName,
+            gender: newSnap.gender || tutor.gender,
+            ...(nextDob ? { dateOfBirth: nextDob } : {}),
+            ...nextIdData,
+            tutorType:
+              newSnap.tutorType === 'TEACHER'
+                ? 'TEACHER'
+                : newSnap.tutorType === 'STUDENT'
+                  ? 'STUDENT'
+                  : tutor.tutorType,
+            qualification: newSnap.qualification ?? tutor.qualification,
+            occupation: newSnap.occupation ?? tutor.occupation,
+            approvalStatus: ApprovalStatus.APPROVED,
+            approvalNotes: null,
+            publicProfile: {
+              ...existingPub,
+              hometown: newSnap.hometown ?? existingPub.hometown,
+              voiceAccent: newSnap.voiceAccent ?? existingPub.voiceAccent,
+              province: newSnap.province ?? existingPub.province,
+              currentAddress: newSnap.currentAddress ?? existingPub.currentAddress,
+              experience: newSnap.experience ?? existingPub.experience,
+              bio: newSnap.experience ?? existingPub.bio,
+              achievements: newSnap.achievements ?? existingPub.achievements,
+              teachingModes: Array.isArray(newSnap.teachingModes)
+                ? newSnap.teachingModes
+                : existingPub.teachingModes,
+              avatarUrl: newSnap.avatarUrl ?? existingPub.avatarUrl,
+              university: newSnap.university ?? existingPub.university,
+              studentYear: newSnap.studentYear || undefined,
+              graduationYear: newSnap.graduationYear || undefined,
+              major: newSnap.major ?? existingPub.major,
+              educationLevel: newSnap.educationLevel ?? existingPub.educationLevel,
+              workplace: newSnap.workplace || undefined,
+              kycNeedUpdateSections: [],
+            },
+            certificatesJson: {
+              ...existingCerts,
+              idFront: newSnap.idFront ?? existingCerts.idFront,
+              degreeDocs,
+              degree: degreeDocs[0] || '',
+              teachingDocs,
+            },
+          },
+        });
+
+        // Áp dụng Môn dạy từ snapshot (nếu có)
+        if (Array.isArray(newSnap.subjects)) {
+          const normSubjects = this.normalizeSubjectsList(newSnap.subjects);
+          await tx.tutorSubject.deleteMany({ where: { tutorId } });
+          if (normSubjects.length > 0) {
+            await tx.tutorSubject.createMany({
+              data: normSubjects.map((s) => ({
+                tutorId,
+                subject: s.subject,
+                grade: s.grade,
+              })),
+            });
+          }
+        }
+
+        // Áp dụng Lịch rảnh từ snapshot (nếu có)
+        if (Array.isArray(newSnap.schedules)) {
+          const normSchedules = this.normalizeSchedulesList(newSnap.schedules);
+          await tx.tutorSchedule.deleteMany({ where: { tutorId } });
+          if (normSchedules.length > 0) {
+            await tx.tutorSchedule.createMany({
+              data: normSchedules.map((s) => ({
+                tutorId,
+                dayOfWeek: s.dayOfWeek,
+                slotStart: s.slotStart,
+                slotEnd: s.slotEnd,
+                isActive: true,
+              })),
+            });
+          }
+        }
+      }
+
+      const updatedReq = await tx.tutorProfileChangeRequest.update({
+        where: { id: reqId },
+        data: {
+          status: decision === 'APPROVED' ? ProfileChangeStatus.APPROVED : ProfileChangeStatus.REJECTED,
+          reviewNote: note?.trim() || null,
+          reviewedById: adminUserId || null,
+          reviewedAt,
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          userId: tutorId,
+          type: NotificationType.SYSTEM,
+          title:
+            decision === 'APPROVED'
+              ? `Đã duyệt yêu cầu cập nhật hồ sơ v${changeReq.version}`
+              : `Từ chối yêu cầu cập nhật hồ sơ v${changeReq.version}`,
+          content:
+            decision === 'APPROVED'
+              ? `Admin đã phê duyệt phiên bản hồ sơ v${changeReq.version}. Thông tin mới đã được áp dụng công khai.`
+              : `Admin chưa duyệt yêu cầu cập nhật v${changeReq.version}. Lý do: ${note?.trim()}. Hồ sơ đã xác thực cũ vẫn được giữ nguyên.`,
+        },
+      });
+
+      return updatedReq;
+    });
+
+    await this.auditLog?.log({
+      userId: adminUserId,
+      action: decision === 'APPROVED' ? 'TUTOR_CHANGE_APPROVE' : 'TUTOR_CHANGE_REJECT',
+      entityType: 'TutorProfileChangeRequest',
+      entityId: reqId,
+      oldValue: changeReq.oldSnapshot,
+      newValue: { decision, version: changeReq.version, note: note?.trim() || null },
+    });
+
+    return {
+      message:
+        decision === 'APPROVED'
+          ? `Đã phê duyệt và áp dụng bản cập nhật v${changeReq.version}!`
+          : `Đã từ chối bản cập nhật v${changeReq.version} (hồ sơ cũ vẫn giữ nguyên).`,
+      changeRequest: result,
+    };
   }
 
   async updateTutorProfile(
@@ -232,10 +827,16 @@ export class CrmService {
       email?: string;
     },
   ) {
-    const current = await this.prisma.tutor.findUnique({ where: { id: tutorId } });
+    const current = await this.loadFullTutorForSnapshot(tutorId);
     if (!current) {
       throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
     }
+
+    // Khóa tạm chỉnh sửa khi đang có phiên bản Chờ duyệt để tránh xung đột với Admin
+    await this.assertNotLockedByPending(tutorId);
+
+    const prevEmail = (current.user?.email || '').trim();
+    const nextEmail = data.email !== undefined ? data.email.trim() : prevEmail;
 
     if (data.email !== undefined) {
       const trimmedEmail = data.email.trim();
@@ -247,10 +848,12 @@ export class CrmService {
           throw new BadRequestException('Email này đã được sử dụng bởi tài khoản khác');
         }
       }
-      await this.prisma.user.update({
-        where: { id: current.id },
-        data: { email: trimmedEmail || null },
-      });
+      if (current.approvalStatus !== ApprovalStatus.APPROVED) {
+        await this.prisma.user.update({
+          where: { id: current.id },
+          data: { email: trimmedEmail || null },
+        });
+      }
     }
 
     const updateData: any = {};
@@ -322,38 +925,94 @@ export class CrmService {
       };
     }
 
-    // Kiểm tra nhóm thông tin nhạy cảm / định danh (Họ tên, Số CCCD, Phân loại, Bằng cấp/Học vị, Ảnh KYC)
-    const fullNameChanged =
-      updateData.fullName !== undefined && updateData.fullName !== (current.fullName || '').trim();
-    const identityChanged =
-      updateData.identityNumber !== undefined && updateData.identityNumber !== (current.identityNumber || '').trim();
-    const qualificationChanged =
-      updateData.qualification !== undefined && updateData.qualification !== (current.qualification || '').trim();
-    const tutorTypeChanged =
-      updateData.tutorType !== undefined && updateData.tutorType !== current.tutorType;
-    const kycDocsChanged =
-      updateData.certificatesJson !== undefined &&
-      JSON.stringify(updateData.certificatesJson) !== JSON.stringify(current.certificatesJson);
+    // Option A: Toàn bộ chỉnh sửa gom vào đúng 1 bản nháp vX (chưa gửi duyệt). Admin CHƯA thấy cho tới khi bấm "Gửi duyệt"!
+    const baseSnap = this.buildFullTutorSnapshot(current, prevEmail);
+    const mergedCandidate = {
+      ...current,
+      ...updateData,
+      publicProfile: updateData.publicProfile ?? current.publicProfile,
+      certificatesJson: updateData.certificatesJson ?? current.certificatesJson,
+    };
+    const nextSnap = this.buildFullTutorSnapshot(mergedCandidate, nextEmail);
 
-    const sensitiveChanged =
-      fullNameChanged || identityChanged || qualificationChanged || tutorTypeChanged || kycDocsChanged;
-    const requiresReApproval = current.approvalStatus === 'APPROVED' && sensitiveChanged;
+    const patch: Record<string, any> = {};
+    if (data.fullName !== undefined) patch.fullName = nextSnap.fullName;
+    if (data.gender !== undefined) patch.gender = nextSnap.gender;
+    if (data.dateOfBirth !== undefined) patch.dateOfBirth = nextSnap.dateOfBirth;
+    if (data.email !== undefined) patch.email = nextSnap.email;
+    if (data.identityNumber !== undefined) patch.identityNumber = nextSnap.identityNumber;
+    if (data.tutorType !== undefined) patch.tutorType = nextSnap.tutorType;
+    if (data.qualification !== undefined) patch.qualification = nextSnap.qualification;
+    if (data.occupation !== undefined) patch.occupation = nextSnap.occupation;
+    if (data.publicProfile !== undefined && data.publicProfile && typeof data.publicProfile === 'object') {
+      const pubKeys = [
+        'hometown',
+        'voiceAccent',
+        'province',
+        'currentAddress',
+        'experience',
+        'achievements',
+        'university',
+        'studentYear',
+        'graduationYear',
+        'major',
+        'educationLevel',
+        'workplace',
+        'teachingModes',
+        'avatarUrl',
+      ];
+      for (const k of pubKeys) {
+        if (
+          Object.prototype.hasOwnProperty.call(data.publicProfile, k) ||
+          (k === 'experience' && Object.prototype.hasOwnProperty.call(data.publicProfile, 'bio'))
+        ) {
+          patch[k] = nextSnap[k];
+        }
+      }
+    }
+    if (data.certificatesJson !== undefined && data.certificatesJson && typeof data.certificatesJson === 'object') {
+      if (Object.prototype.hasOwnProperty.call(data.certificatesJson, 'idFront')) {
+        patch.idFront = nextSnap.idFront;
+      }
+      if (
+        Object.prototype.hasOwnProperty.call(data.certificatesJson, 'degreeDocs') ||
+        Object.prototype.hasOwnProperty.call(data.certificatesJson, 'degree')
+      ) {
+        patch.degreeDocs = nextSnap.degreeDocs;
+      }
+      if (Object.prototype.hasOwnProperty.call(data.certificatesJson, 'teachingDocs')) {
+        patch.teachingDocs = nextSnap.teachingDocs;
+      }
+    }
 
-    if (requiresReApproval) {
-      updateData.approvalStatus = 'PENDING_REVIEW';
-      updateData.approvalNotes = 'Gia sư vừa cập nhật thông tin định danh/bằng cấp/KYC (Cần Admin thẩm định lại)';
+    if (current.approvalStatus === ApprovalStatus.APPROVED) {
+      const draft = await this.upsertDraftChangeRequest(tutorId, baseSnap, patch);
+      return {
+        ...current,
+        requiresReApproval: false,
+        changeRequestPending: false,
+        draftSaved: true,
+        draftChangeRequest: draft,
+        message: draft
+          ? `Đã lưu thay đổi vào bản nháp v${draft.version} (chưa gửi duyệt). Hồ sơ cũ vẫn giữ nguyên cho đến khi bạn bấm "Gửi duyệt thay đổi" và Admin phê duyệt!`
+          : 'Không có thay đổi mới so với hồ sơ đã duyệt.',
+      };
     }
 
     const updated = await this.prisma.tutor.update({
       where: { id: tutorId },
       data: updateData,
     });
+    const draft = await this.upsertDraftChangeRequest(tutorId, baseSnap, patch);
 
     return {
       ...updated,
-      requiresReApproval,
-      message: requiresReApproval
-        ? 'Đã lưu hồ sơ. Do bạn thay đổi thông tin định danh/bằng cấp/KYC, hồ sơ đã chuyển sang Chờ Admin duyệt lại!'
+      requiresReApproval: false,
+      changeRequestPending: false,
+      draftSaved: Boolean(draft),
+      draftChangeRequest: draft,
+      message: draft
+        ? `Đã lưu vào bản nháp v${draft.version} (chưa gửi duyệt KYC)!`
         : 'Đã cập nhật thông tin hồ sơ thành công!',
     };
   }
@@ -362,7 +1021,37 @@ export class CrmService {
     if (!subject || !grade) {
       throw new BadRequestException('Vui lòng chọn môn học và khối lớp');
     }
-    return this.prisma.tutorSubject.upsert({
+    await this.assertNotLockedByPending(tutorId);
+
+    const tutor = await this.loadFullTutorForSnapshot(tutorId);
+    if (!tutor) throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
+    const baseSnap = this.buildFullTutorSnapshot(tutor);
+
+    if (tutor.approvalStatus === ApprovalStatus.APPROVED) {
+      const existingDraft = await this.prisma.tutorProfileChangeRequest.findFirst({
+        where: { tutorId, status: ProfileChangeStatus.APPLIED },
+        orderBy: { version: 'desc' },
+      });
+      const currentDraftSubjects = Array.isArray((existingDraft?.newSnapshot as any)?.subjects)
+        ? (existingDraft!.newSnapshot as any).subjects
+        : baseSnap.subjects;
+      const nextSubjects = this.normalizeSubjectsList([
+        ...currentDraftSubjects,
+        { subject: subject.trim(), grade: grade.trim() },
+      ]);
+      const draft = await this.upsertDraftChangeRequest(tutorId, baseSnap, { subjects: nextSubjects });
+      return {
+        id: `draft:${subject.trim()}||${grade.trim()}`,
+        tutorId,
+        subject: subject.trim(),
+        grade: grade.trim(),
+        isVerified: false,
+        draftSaved: true,
+        draftChangeRequest: draft,
+      };
+    }
+
+    const created = await this.prisma.tutorSubject.upsert({
       where: {
         tutorId_subject_grade: {
           tutorId,
@@ -377,65 +1066,287 @@ export class CrmService {
         grade,
       },
     });
+    const refreshed = await this.loadFullTutorForSnapshot(tutorId);
+    if (refreshed) {
+      await this.upsertDraftChangeRequest(tutorId, baseSnap, {
+        subjects: this.normalizeSubjectsList(refreshed.tutorSubjects),
+      });
+    }
+    return created;
   }
 
   async deleteTutorSubject(tutorId: string, subjectId: string) {
-    return this.prisma.tutorSubject.deleteMany({
+    await this.assertNotLockedByPending(tutorId);
+
+    const tutor = await this.loadFullTutorForSnapshot(tutorId);
+    if (!tutor) throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
+    const baseSnap = this.buildFullTutorSnapshot(tutor);
+
+    if (tutor.approvalStatus === ApprovalStatus.APPROVED) {
+      const existingDraft = await this.prisma.tutorProfileChangeRequest.findFirst({
+        where: { tutorId, status: ProfileChangeStatus.APPLIED },
+        orderBy: { version: 'desc' },
+      });
+      const currentDraftSubjects: Array<{ subject: string; grade: string }> = Array.isArray(
+        (existingDraft?.newSnapshot as any)?.subjects,
+      )
+        ? (existingDraft!.newSnapshot as any).subjects
+        : baseSnap.subjects;
+
+      let targetSubject = '';
+      let targetGrade = '';
+      if (subjectId.startsWith('draft:')) {
+        const raw = subjectId.slice('draft:'.length);
+        const [s, g] = raw.split('||');
+        targetSubject = (s || '').trim();
+        targetGrade = (g || '').trim();
+      } else {
+        const found = (tutor.tutorSubjects || []).find((s: any) => s.id === subjectId);
+        if (found) {
+          targetSubject = found.subject;
+          targetGrade = found.grade;
+        }
+      }
+
+      const nextSubjects = currentDraftSubjects.filter(
+        (s) => !(s.subject === targetSubject && s.grade === targetGrade),
+      );
+      const draft = await this.upsertDraftChangeRequest(tutorId, baseSnap, { subjects: nextSubjects });
+      return { ok: true, draftSaved: true, draftChangeRequest: draft };
+    }
+
+    const res = await this.prisma.tutorSubject.deleteMany({
       where: { id: subjectId, tutorId },
     });
+    const refreshed = await this.loadFullTutorForSnapshot(tutorId);
+    if (refreshed) {
+      await this.upsertDraftChangeRequest(tutorId, baseSnap, {
+        subjects: this.normalizeSubjectsList(refreshed.tutorSubjects),
+      });
+    }
+    return res;
   }
 
   private assertTutorKycComplete(tutor: any) {
-    if (!tutor.fullName || tutor.fullName.trim().length < 2 || tutor.fullName === 'Gia sư chưa đặt tên') {
-      throw new BadRequestException('Vui lòng cập nhật đầy đủ Họ và tên thật trước khi gửi thẩm định');
-    }
-    if (!/^(\d{9}|\d{12})$/.test((tutor.identityNumber || '').trim())) {
-      throw new BadRequestException('Vui lòng cập nhật số CCCD/CMND hợp lệ (9 hoặc 12 chữ số)');
-    }
-    if (
-      !tutor.qualification ||
-      tutor.qualification === 'Chưa cập nhật' ||
-      !tutor.occupation ||
-      tutor.occupation === 'Chưa cập nhật'
-    ) {
-      throw new BadRequestException('Vui lòng điền đầy đủ Học vị/Trình độ và Nghề nghiệp hiện tại');
-    }
-
+    const pub = (tutor.publicProfile as any) || {};
     const docs = (tutor.certificatesJson as any) || {};
-    if (!docs.idFront || !docs.idBack) {
-      throw new BadRequestException('Hồ sơ gia sư chưa có đầy đủ ảnh CCCD mặt trước và mặt sau');
+
+    // A. Thông tin cá nhân
+    if (!tutor.fullName || tutor.fullName.trim().length < 2 || tutor.fullName === 'Gia sư chưa đặt tên') {
+      throw new BadRequestException('Mục A: Vui lòng nhập đầy đủ Họ và tên');
     }
-    if (!docs.selfieWithId) {
-      throw new BadRequestException('Hồ sơ gia sư chưa có ảnh chân dung cầm CCCD (Selfie KYC) để đối chiếu danh tính');
+    if (!tutor.gender || tutor.gender === 'Chưa rõ') {
+      throw new BadRequestException('Mục A: Vui lòng chọn Giới tính');
     }
-    const hasDegree = Boolean(docs.degree) || (Array.isArray(docs.extraDocs) && docs.extraDocs.length > 0);
-    if (!hasDegree) {
-      throw new BadRequestException('Hồ sơ gia sư chưa có ảnh Thẻ sinh viên, Bằng tốt nghiệp hoặc Chứng chỉ');
+    if (!pub.hometown?.trim()) {
+      throw new BadRequestException('Mục A: Vui lòng nhập/chọn Quê quán');
+    }
+    if (!tutor.dateOfBirth) {
+      throw new BadRequestException('Mục A: Vui lòng chọn Ngày sinh');
+    }
+    if (!pub.voiceAccent?.trim()) {
+      throw new BadRequestException('Mục A: Vui lòng chọn Giọng nói (Miền Bắc / Trung / Nam)');
+    }
+    if (!tutor.user?.email?.trim()) {
+      throw new BadRequestException('Mục A: Vui lòng cập nhật Email liên hệ');
+    }
+    if (!pub.province?.trim()) {
+      throw new BadRequestException('Mục A: Vui lòng chọn Khu vực dạy (Tỉnh / Thành phố)');
+    }
+    if (!pub.currentAddress?.trim()) {
+      throw new BadRequestException('Mục A: Vui lòng nhập Địa chỉ hiện tại');
     }
 
+    // B. Hồ sơ chuyên môn
+    if (!pub.experience?.trim() && !pub.bio?.trim()) {
+      throw new BadRequestException('Mục B: Vui lòng nhập Kinh nghiệm gia sư & dạy học');
+    }
+    if (!pub.achievements?.trim()) {
+      throw new BadRequestException('Mục B: Vui lòng nhập Thành tích học tập & dạy học');
+    }
+    if (!pub.university?.trim()) {
+      throw new BadRequestException(
+        tutor.tutorType === 'TEACHER'
+          ? 'Mục B: Vui lòng nhập Trường tốt nghiệp'
+          : 'Mục B: Vui lòng nhập Trường đang học',
+      );
+    }
+    if (tutor.tutorType === 'STUDENT' && !pub.studentYear?.trim()) {
+      throw new BadRequestException('Mục B: Vui lòng chọn Sinh viên năm');
+    }
+    if (tutor.tutorType === 'TEACHER' && !pub.graduationYear?.trim()) {
+      throw new BadRequestException('Mục B: Vui lòng nhập Năm tốt nghiệp');
+    }
+    if (!pub.major?.trim()) {
+      throw new BadRequestException('Mục B: Vui lòng nhập Chuyên ngành');
+    }
+    if (!pub.educationLevel?.trim()) {
+      throw new BadRequestException(
+        tutor.tutorType === 'TEACHER'
+          ? 'Mục B: Vui lòng chọn Bằng cấp cao nhất'
+          : 'Mục B: Vui lòng chọn Bậc học',
+      );
+    }
+    if (tutor.tutorType === 'TEACHER' && !pub.workplace?.trim()) {
+      throw new BadRequestException('Mục B: Vui lòng nhập Nơi công tác / Làm việc');
+    }
+    if (!Array.isArray(pub.teachingModes) || pub.teachingModes.length === 0) {
+      throw new BadRequestException('Mục B: Vui lòng chọn Hình thức dạy (Offline / Online)');
+    }
     if (!tutor.tutorSubjects || tutor.tutorSubjects.length === 0) {
-      throw new BadRequestException('Hồ sơ gia sư chưa đăng ký tối thiểu 1 môn dạy và khối lớp');
+      throw new BadRequestException('Mục B: Vui lòng đăng ký tối thiểu 1 môn dạy');
+    }
+
+    // C. Hình ảnh xác thực
+    if (!pub.avatarUrl) {
+      throw new BadRequestException('Mục C: Vui lòng tải lên Ảnh đại diện');
+    }
+    if (!docs.idFront) {
+      throw new BadRequestException('Mục C: Vui lòng tải lên ảnh CCCD mặt trước');
+    }
+    const degreeDocs = Array.isArray(docs.degreeDocs) ? docs.degreeDocs.filter(Boolean) : [];
+    const hasDegree = degreeDocs.length > 0 || Boolean(docs.degree) || (Array.isArray(docs.extraDocs) && docs.extraDocs.length > 0);
+    if (!hasDegree) {
+      throw new BadRequestException('Mục C: Vui lòng tải lên tối thiểu 1 ảnh Bằng cấp / chứng chỉ (tối đa 3 ảnh)');
+    }
+    const teachingDocs = Array.isArray(docs.teachingDocs) ? docs.teachingDocs.filter(Boolean) : [];
+    if (teachingDocs.length === 0) {
+      throw new BadRequestException('Mục C: Vui lòng tải lên tối thiểu 1 ảnh Dạy học / bằng khen (tối đa 6 ảnh)');
     }
   }
 
   async requestTutorApproval(tutorId: string) {
-    const tutor = await this.prisma.tutor.findUnique({
-      where: { id: tutorId },
-      include: { tutorSubjects: { where: { deletedAt: null } } },
-    });
+    const tutor = await this.loadFullTutorForSnapshot(tutorId);
     if (!tutor) {
       throw new NotFoundException('Không tìm thấy hồ sơ gia sư');
     }
 
+    const existingPending = await this.prisma.tutorProfileChangeRequest.findFirst({
+      where: { tutorId, status: ProfileChangeStatus.PENDING },
+      orderBy: { version: 'desc' },
+    });
+    if (existingPending) {
+      throw new BadRequestException(
+        `Hồ sơ (v${existingPending.version}) đã được gửi và đang chờ Admin duyệt. Vui lòng rút lại yêu cầu nếu bạn muốn chỉnh sửa bổ sung.`,
+      );
+    }
+
+    const latestRow = await this.prisma.tutorProfileChangeRequest.findFirst({
+      where: { tutorId },
+      orderBy: { version: 'desc' },
+    });
+
+    // Nhánh 1: Gia sư ĐÃ DUYỆT KYC → gửi bản nháp APPLIED vX lên PENDING (giữ nguyên hồ sơ live cũ!)
+    if (tutor.approvalStatus === ApprovalStatus.APPROVED) {
+      if (
+        !latestRow ||
+        latestRow.status !== ProfileChangeStatus.APPLIED ||
+        !Array.isArray(latestRow.changedFields) ||
+        latestRow.changedFields.length === 0
+      ) {
+        throw new BadRequestException('Bạn chưa có thay đổi nào trong bản nháp để gửi duyệt');
+      }
+
+      const ns = (latestRow.newSnapshot as any) || {};
+      const candidateTutor = {
+        ...tutor,
+        fullName: ns.fullName ?? tutor.fullName,
+        gender: ns.gender ?? tutor.gender,
+        dateOfBirth: ns.dateOfBirth ? new Date(ns.dateOfBirth) : tutor.dateOfBirth,
+        tutorType: ns.tutorType ?? tutor.tutorType,
+        user: { ...tutor.user, email: ns.email ?? tutor.user?.email },
+        tutorSubjects: Array.isArray(ns.subjects) ? ns.subjects : tutor.tutorSubjects,
+        publicProfile: {
+          ...((tutor.publicProfile as any) || {}),
+          hometown: ns.hometown,
+          voiceAccent: ns.voiceAccent,
+          province: ns.province,
+          currentAddress: ns.currentAddress,
+          experience: ns.experience,
+          achievements: ns.achievements,
+          university: ns.university,
+          studentYear: ns.studentYear,
+          graduationYear: ns.graduationYear,
+          major: ns.major,
+          educationLevel: ns.educationLevel,
+          workplace: ns.workplace,
+          teachingModes: ns.teachingModes,
+          avatarUrl: ns.avatarUrl,
+        },
+        certificatesJson: {
+          ...((tutor.certificatesJson as any) || {}),
+          idFront: ns.idFront,
+          degreeDocs: ns.degreeDocs,
+          teachingDocs: ns.teachingDocs,
+        },
+      };
+      this.assertTutorKycComplete(candidateTutor);
+
+      const submitted = await this.prisma.tutorProfileChangeRequest.update({
+        where: { id: latestRow.id },
+        data: {
+          status: ProfileChangeStatus.PENDING,
+          reviewNote: 'Đã gửi duyệt thay đổi — chờ Admin thẩm định',
+          reviewedAt: null,
+          createdAt: new Date(),
+        },
+      });
+      return {
+        ...tutor,
+        changeRequest: submitted,
+        changeRequestPending: true,
+        message: `Đã gửi duyệt thay đổi (v${submitted.version})! Hồ sơ cũ vẫn hiển thị bình thường cho tới khi Admin phê duyệt.`,
+      };
+    }
+
+    // Nhánh 2: Chưa duyệt KYC lần đầu
     this.assertTutorKycComplete(tutor);
 
-    return this.prisma.tutor.update({
+    const existingPub = (tutor.publicProfile as any) || {};
+    const updated = await this.prisma.tutor.update({
       where: { id: tutorId },
       data: {
         approvalStatus: 'PENDING_REVIEW',
         approvalNotes: null,
+        publicProfile: {
+          ...existingPub,
+          kycNeedUpdateSections: [],
+        },
       },
     });
+
+    const snap = this.buildFullTutorSnapshot({
+      ...updated,
+      user: tutor.user,
+      tutorSubjects: tutor.tutorSubjects,
+      tutorSchedules: tutor.tutorSchedules,
+    });
+    if (latestRow && latestRow.status === ProfileChangeStatus.APPLIED) {
+      await this.prisma.tutorProfileChangeRequest.update({
+        where: { id: latestRow.id },
+        data: {
+          status: ProfileChangeStatus.PENDING,
+          newSnapshot: snap,
+          reviewNote: 'Đã gửi duyệt KYC — chờ Admin thẩm định',
+          reviewedAt: null,
+          createdAt: new Date(),
+        },
+      });
+    } else {
+      await this.prisma.tutorProfileChangeRequest.create({
+        data: {
+          tutorId,
+          version: (latestRow?.version || 0) + 1,
+          status: ProfileChangeStatus.PENDING,
+          changedFields: [],
+          oldSnapshot: snap,
+          newSnapshot: snap,
+          reviewNote: 'Đã gửi duyệt KYC — chờ Admin thẩm định',
+        },
+      });
+    }
+
+    return updated;
   }
 
   async updateParentProfile(
@@ -489,13 +1400,23 @@ export class CrmService {
     if (!tutorId) {
       throw new BadRequestException('Không tìm thấy định danh Gia sư');
     }
-    return this.prisma.tutor.findUnique({
+    const tutor = await this.prisma.tutor.findUnique({
       where: { id: tutorId },
       include: {
         tutorSubjects: { where: { deletedAt: null } },
+        tutorSchedules: { where: { deletedAt: null, isActive: true }, orderBy: [{ dayOfWeek: 'asc' }, { slotStart: 'asc' }] },
         user: { select: { phone: true, email: true } },
       },
     });
+    if (!tutor) return null;
+    const draftChangeRequest = await this.prisma.tutorProfileChangeRequest.findFirst({
+      where: { tutorId, status: ProfileChangeStatus.APPLIED },
+      orderBy: { version: 'desc' },
+    });
+    return {
+      ...tutor,
+      draftChangeRequest: draftChangeRequest || null,
+    };
   }
 
   async getParentProfile(parentId: string) {
@@ -559,6 +1480,18 @@ export class CrmService {
     });
   }
 
+  private async recalculateTutorRating(client: any, tutorId: string) {
+    const agg = await client.review.aggregate({
+      where: { tutorId, isComplaint: false, status: ReviewStatus.VISIBLE },
+      _avg: { rating: true },
+    });
+    const nextRating = agg._avg.rating !== null ? Number(agg._avg.rating.toFixed(2)) : 5.0;
+    await client.tutor.update({
+      where: { id: tutorId },
+      data: { ratingAvg: nextRating },
+    });
+  }
+
   async createParentReview(
     parentId: string,
     body: {
@@ -582,6 +1515,34 @@ export class CrmService {
     }
 
     const isComplaint = Boolean(body.isComplaint);
+    const isClosed = targetClass.status === ClassStatus.CLOSED;
+    const existingReview = !isComplaint
+      ? await this.prisma.review.findFirst({
+          where: { classId: targetClass.id, parentId, isComplaint: false },
+          orderBy: { createdAt: 'desc' },
+        })
+      : null;
+
+    if (isClosed) {
+      if (isComplaint) {
+        throw new BadRequestException('Lớp học đã kết thúc, không thể gửi khiếu nại mới');
+      }
+      const taughtSessionsCount = await this.prisma.session.count({
+        where: {
+          classId: targetClass.id,
+          deletedAt: null,
+          status: { in: [SessionStatus.CONFIRMED, SessionStatus.ATTENDED] },
+        },
+      });
+      if (taughtSessionsCount === 0) {
+        throw new BadRequestException(
+          'Lớp học đã kết thúc khi chưa có buổi học thực tế nào nên không thể gửi đánh giá',
+        );
+      }
+      if (existingReview) {
+        throw new BadRequestException('Bạn đã gửi đánh giá cho lớp học đã kết thúc này rồi');
+      }
+    }
     if (isComplaint && (!body.comment || !body.comment.trim())) {
       throw new BadRequestException('Vui lòng nhập nội dung khiếu nại chi tiết');
     }
@@ -591,7 +1552,7 @@ export class CrmService {
       : Math.min(5, Math.max(1, Number(body.rating ?? 5)));
 
     return this.prisma.$transaction(async (tx) => {
-      // Kiểm tra trước khi tạo để chống spam đánh giá 5 sao cày Karma (+2 tối đa 1 lần / lớp)
+      // Kiểm tra đã từng thưởng Karma cho đánh giá 5 sao ở lớp này chưa (tối đa 1 lần / lớp)
       const priorFiveStarCount = !isComplaint && ratingNum === 5
         ? await tx.review.count({
             where: {
@@ -603,30 +1564,51 @@ export class CrmService {
           })
         : 0;
 
-      const review = await tx.review.create({
-        data: {
-          classId: targetClass.id,
-          tutorId: targetClass.tutorId!,
-          parentId,
-          rating: ratingNum,
-          comment: body.comment?.trim() || null,
-          status: 'VISIBLE',
-          isComplaint,
-          complaintStatus: isComplaint ? 'PENDING' : 'NONE',
-        },
-      });
-
-      if (!isComplaint) {
-        const agg = await tx.review.aggregate({
-          where: { tutorId: targetClass.tutorId!, isComplaint: false, status: 'VISIBLE' },
-          _avg: { rating: true },
-        });
-        if (agg._avg.rating !== null) {
-          await tx.tutor.update({
-            where: { id: targetClass.tutorId! },
-            data: { ratingAvg: Number(agg._avg.rating.toFixed(2)) },
+      // Mỗi lớp học chỉ có 1 đánh giá chính thức (nếu đang học mà gửi lại thì lưu bản cũ vào editHistory rồi cập nhật đè)
+      const isUpdating = Boolean(!isComplaint && existingReview);
+      const nextComment = body.comment?.trim() || null;
+      let nextHistory: any[] | undefined;
+      if (isUpdating && existingReview) {
+        const prevHistory = Array.isArray(existingReview.editHistory)
+          ? [...(existingReview.editHistory as any[])]
+          : [];
+        const changed =
+          existingReview.rating !== ratingNum ||
+          (existingReview.comment || null) !== nextComment;
+        if (changed) {
+          prevHistory.unshift({
+            rating: existingReview.rating,
+            comment: existingReview.comment || null,
+            changedAt: (existingReview.updatedAt || existingReview.createdAt).toISOString(),
           });
         }
+        nextHistory = prevHistory;
+      }
+
+      const review = isUpdating && existingReview
+        ? await tx.review.update({
+            where: { id: existingReview.id },
+            data: {
+              rating: ratingNum,
+              comment: nextComment,
+              ...(nextHistory !== undefined ? { editHistory: nextHistory } : {}),
+            },
+          })
+        : await tx.review.create({
+            data: {
+              classId: targetClass.id,
+              tutorId: targetClass.tutorId!,
+              parentId,
+              rating: ratingNum,
+              comment: nextComment,
+              status: ReviewStatus.VISIBLE,
+              isComplaint,
+              complaintStatus: isComplaint ? 'PENDING' : 'NONE',
+            },
+          });
+
+      if (!isComplaint) {
+        await this.recalculateTutorRating(tx, targetClass.tutorId!);
         if (ratingNum === 5 && priorFiveStarCount === 0) {
           await this.karma?.adjustKarma(
             {
@@ -644,7 +1626,9 @@ export class CrmService {
       return {
         message: isComplaint
           ? 'Đã gửi khiếu nại tới trung tâm. Bộ phận Quản trị sẽ xác minh và phản hồi sớm nhất!'
-          : 'Cảm ơn phụ huynh! Đánh giá chất lượng gia sư đã được ghi nhận.',
+          : isUpdating
+            ? 'Đã cập nhật đánh giá chất lượng gia sư cho lớp học!'
+            : 'Cảm ơn phụ huynh! Đánh giá chất lượng gia sư đã được ghi nhận.',
         review,
       };
     });
@@ -672,8 +1656,9 @@ export class CrmService {
       where: { tutorId, deletedAt: null },
       include: {
         student: { select: { fullName: true, grade: true } },
-        parent: { select: { fullName: true } },
+        parent: { select: { fullName: true, user: { select: { phone: true } } } },
         tutorRequest: { select: { subject: true, grade: true, scheduleNotes: true, learningMode: true, address: true } },
+        classSchedules: { orderBy: { dayOfWeek: 'asc' } },
         _count: { select: { sessions: true } },
       },
       orderBy: { createdAt: 'desc' }
@@ -682,7 +1667,7 @@ export class CrmService {
 
   async getTutorReviews(tutorId: string) {
     return this.prisma.review.findMany({
-      where: { tutorId },
+      where: { tutorId, isComplaint: false, status: ReviewStatus.VISIBLE },
       include: {
         parent: { select: { fullName: true } },
         class: {
@@ -999,13 +1984,19 @@ export class CrmService {
   async getPendingTutors(status?: string) {
     const where: any = { deletedAt: null };
     if (status && status !== 'ALL') {
-      if (status === 'PENDING') {
-        where.approvalStatus = 'PENDING_REVIEW';
+      if (status === 'PENDING' || status === 'PENDING_REVIEW') {
+        where.OR = [
+          { approvalStatus: 'PENDING_REVIEW' },
+          { changeRequests: { some: { status: ProfileChangeStatus.PENDING } } },
+        ];
       } else {
         where.approvalStatus = status;
       }
     } else if (!status) {
-      where.approvalStatus = { in: ['PENDING_REVIEW', 'NEED_UPDATE'] };
+      where.OR = [
+        { approvalStatus: { in: ['PENDING_REVIEW', 'NEED_UPDATE'] } },
+        { changeRequests: { some: { status: ProfileChangeStatus.PENDING } } },
+      ];
     }
 
     return this.prisma.tutor.findMany({
@@ -1013,41 +2004,170 @@ export class CrmService {
       include: {
         user: { select: { phone: true, email: true, createdAt: true, isActive: true } },
         tutorSubjects: { where: { deletedAt: null } },
+        changeRequests: {
+          where: { status: { not: ProfileChangeStatus.APPLIED } },
+          orderBy: { version: 'desc' },
+          take: 5,
+        },
       },
       orderBy: { updatedAt: 'desc' },
     });
   }
 
-  async reviewTutor(tutorId: string, status: string, notes?: string, adminUserId?: string) {
+  async reviewTutor(
+    tutorId: string,
+    status: string,
+    notes?: string,
+    adminUserId?: string,
+    sections?: string[],
+  ) {
     const tutor = await this.prisma.tutor.findUnique({
       where: { id: tutorId },
-      include: { tutorSubjects: { where: { deletedAt: null } } },
+      include: {
+        user: { select: { phone: true, email: true } },
+        tutorSubjects: { where: { deletedAt: null } },
+      },
     });
     if (!tutor) throw new NotFoundException('Không tìm thấy hồ sơ Gia sư');
 
     const normalizedStatus = (status === 'NEEDS_UPDATE' ? 'NEED_UPDATE' : status) as ApprovalStatus;
+    const KYC_SECTION_LABELS: Record<string, string> = {
+      'a1-personal': 'A1. Thông tin cá nhân',
+      'a2-contact': 'A2. Liên hệ',
+      'a3-address': 'A3. Địa chỉ & khu vực dạy',
+      'b1-exp': 'B1. Kinh nghiệm & thành tích',
+      'b2-edu': 'B2. Học vấn',
+      'b3-teaching': 'B3. Thông tin & môn dạy',
+      'b4-schedule': 'B4. Lịch dạy (3×8)',
+      'c1-identity': 'C1. Ảnh đại diện & CCCD',
+      'c2-docs': 'C2. Bằng cấp & bằng khen',
+    };
+    const cleanSections = Array.isArray(sections)
+      ? sections.filter((k) => Boolean(KYC_SECTION_LABELS[k]))
+      : [];
+    const sectionLabelText = cleanSections.map((k) => KYC_SECTION_LABELS[k]).join(', ');
 
-    if ((normalizedStatus === ApprovalStatus.REJECTED || normalizedStatus === ApprovalStatus.NEED_UPDATE) && (!notes || notes.trim().length === 0)) {
-      throw new BadRequestException('Vui lòng nhập lý do từ chối hoặc yêu cầu bổ sung');
+    if (
+      normalizedStatus === ApprovalStatus.REJECTED &&
+      (!notes || notes.trim().length === 0)
+    ) {
+      throw new BadRequestException('Vui lòng nhập lý do từ chối hồ sơ');
+    }
+    if (
+      normalizedStatus === ApprovalStatus.NEED_UPDATE &&
+      (!notes || notes.trim().length === 0) &&
+      cleanSections.length === 0
+    ) {
+      throw new BadRequestException('Vui lòng chọn ít nhất 1 mục cần bổ sung hoặc nhập ghi chú phản hồi');
     }
 
     if (normalizedStatus === ApprovalStatus.APPROVED) {
       this.assertTutorKycComplete(tutor);
     }
 
+    const existingPub = (tutor.publicProfile as any) || {};
+    const trimmedNotes = notes?.trim() || '';
+    const displayReason =
+      normalizedStatus === ApprovalStatus.NEED_UPDATE
+        ? [sectionLabelText ? `Mục cần sửa: ${sectionLabelText}` : '', trimmedNotes].filter(Boolean).join(' — ')
+        : trimmedNotes;
+
     const updateData: any = {
       approvalStatus: normalizedStatus,
-      approvalNotes: notes?.trim() || null,
+      approvalNotes: displayReason || null,
+      publicProfile: {
+        ...existingPub,
+        kycNeedUpdateSections: normalizedStatus === ApprovalStatus.NEED_UPDATE ? cleanSections : [],
+      },
     };
     if (normalizedStatus === ApprovalStatus.APPROVED) {
       updateData.status = TutorStatus.ACTIVE;
-    } else if (normalizedStatus === ApprovalStatus.REJECTED) {
-      updateData.status = TutorStatus.BANNED;
+    } else if (normalizedStatus === ApprovalStatus.REJECTED && tutor.status !== TutorStatus.BANNED) {
+      // Giữ trạng thái tài khoản ở PENDING_REVIEW để phân biệt "từ chối hồ sơ KYC" với "khóa tài khoản vĩnh viễn (BANNED)"
+      updateData.status = TutorStatus.PENDING_REVIEW;
     }
 
     const updated = await this.prisma.tutor.update({
       where: { id: tutorId },
       data: updateData,
+    });
+    // Cách 1: Đóng chính version PENDING (hoặc bản nháp APPLIED mới nhất) thành kết quả thẩm định APPROVED / REJECTED
+    const latestRow = await this.prisma.tutorProfileChangeRequest.findFirst({
+      where: { tutorId },
+      orderBy: { version: 'desc' },
+    });
+    const reviewStatus =
+      normalizedStatus === ApprovalStatus.APPROVED ? ProfileChangeStatus.APPROVED : ProfileChangeStatus.REJECTED;
+    const defaultNote =
+      normalizedStatus === ApprovalStatus.APPROVED
+        ? 'Phê duyệt hồ sơ KYC thành công'
+        : normalizedStatus === ApprovalStatus.NEED_UPDATE
+          ? 'Admin yêu cầu bổ sung hồ sơ KYC'
+          : 'Admin từ chối hồ sơ KYC';
+    const effectiveNote =
+      normalizedStatus === ApprovalStatus.NEED_UPDATE
+        ? displayReason
+          ? `[Yêu cầu bổ sung] ${displayReason}`
+          : defaultNote
+        : notes?.trim() || defaultNote;
+
+    if (
+      latestRow &&
+      (latestRow.status === ProfileChangeStatus.PENDING || latestRow.status === ProfileChangeStatus.APPLIED)
+    ) {
+      await this.prisma.tutorProfileChangeRequest.update({
+        where: { id: latestRow.id },
+        data: {
+          status: reviewStatus,
+          reviewNote: effectiveNote,
+          reviewedById: adminUserId || null,
+          reviewedAt: new Date(),
+        },
+      });
+    } else if (normalizedStatus === ApprovalStatus.APPROVED) {
+      const hasApproved = await this.prisma.tutorProfileChangeRequest.count({
+        where: { tutorId, status: ProfileChangeStatus.APPROVED },
+      });
+      if (hasApproved === 0) {
+        const fullForBaseline = await this.loadFullTutorForSnapshot(tutorId);
+        const baselineSnap = this.buildFullTutorSnapshot(fullForBaseline || updated);
+        await this.prisma.tutorProfileChangeRequest.create({
+          data: {
+            tutorId,
+            version: (latestRow?.version || 0) + 1,
+            status: ProfileChangeStatus.APPROVED,
+            changedFields: [],
+            oldSnapshot: baselineSnap,
+            newSnapshot: baselineSnap,
+            reviewNote: notes?.trim() || 'Phê duyệt hồ sơ KYC lần đầu (mốc gốc)',
+            reviewedById: adminUserId || null,
+            reviewedAt: new Date(),
+          },
+        });
+      }
+    }
+
+    // Gửi thông báo chuông cho gia sư về kết quả thẩm định KYC
+    const notifTitle =
+      normalizedStatus === ApprovalStatus.APPROVED
+        ? 'Hồ sơ KYC đã được phê duyệt!'
+        : normalizedStatus === ApprovalStatus.NEED_UPDATE
+          ? 'Admin yêu cầu bổ sung hồ sơ KYC'
+          : 'Hồ sơ KYC đã bị từ chối';
+    const notifMessage =
+      normalizedStatus === ApprovalStatus.APPROVED
+        ? 'Chúc mừng! Hồ sơ năng lực gia sư của bạn đã được xác thực. Bạn có thể bắt đầu ứng tuyển nhận lớp ngay bây giờ.'
+        : normalizedStatus === ApprovalStatus.NEED_UPDATE
+          ? `Vui lòng chỉnh sửa bổ sung hồ sơ và gửi duyệt lại. ${displayReason}`
+          : `Hồ sơ của bạn chưa đạt yêu cầu thẩm định. Lý do: ${notes?.trim()}`;
+
+    await this.prisma.notification.create({
+      data: {
+        userId: tutorId,
+        type: NotificationType.SYSTEM,
+        title: notifTitle,
+        content: notifMessage,
+      },
     });
     await this.auditLog?.log({
       userId: adminUserId,
@@ -1102,11 +2222,13 @@ export class CrmService {
     return targetClass;
   }
 
-  // 4. Quản lý đánh giá & khiếu nại
+  // 4. Quản lý đánh giá chất lượng (chỉ lấy đánh giá, tách riêng khiếu nại)
   async getAllReviews(pagination?: PaginationParams) {
     const { hasPagination, page, limit, skip, take } = resolvePagination(pagination);
+    const where = { isComplaint: false };
     const [list, total] = await Promise.all([
       this.prisma.review.findMany({
+        where,
         include: {
           parent: { select: { fullName: true } },
           tutor: { select: { fullName: true } },
@@ -1121,20 +2243,73 @@ export class CrmService {
         orderBy: { createdAt: 'desc' },
         ...(hasPagination ? { skip, take } : {}),
       }),
-      hasPagination ? this.prisma.review.count() : Promise.resolve(0),
+      hasPagination ? this.prisma.review.count({ where }) : Promise.resolve(0),
     ]);
     return hasPagination ? buildPaginatedResponse(list, total, page, limit) : list;
+  }
+
+  async getPublicFeaturedReviews(limit = 6) {
+    const take = Math.min(12, Math.max(1, Number(limit) || 6));
+    return this.prisma.review.findMany({
+      where: {
+        status: ReviewStatus.VISIBLE,
+        isComplaint: false,
+        isFeatured: true,
+      },
+      select: {
+        id: true,
+        rating: true,
+        comment: true,
+        createdAt: true,
+        parent: { select: { fullName: true } },
+        tutor: { select: { fullName: true } },
+        class: {
+          select: {
+            tutorRequest: { select: { subject: true, grade: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take,
+    });
   }
 
   async toggleReviewVisibility(reviewId: string) {
     const review = await this.prisma.review.findUnique({ where: { id: reviewId } });
     if (!review) throw new NotFoundException('Không tìm thấy đánh giá');
 
+    const nextStatus =
+      review.status === ReviewStatus.VISIBLE ? ReviewStatus.HIDDEN : ReviewStatus.VISIBLE;
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.review.update({
+        where: { id: reviewId },
+        data: {
+          status: nextStatus,
+          // Khi ẩn đánh giá thì tự động bỏ ghim khỏi Trang chủ
+          ...(nextStatus === ReviewStatus.HIDDEN ? { isFeatured: false } : {}),
+        },
+      });
+      if (!review.isComplaint) {
+        await this.recalculateTutorRating(tx, review.tutorId);
+      }
+      return updated;
+    });
+  }
+
+  async toggleReviewFeatured(reviewId: string) {
+    const review = await this.prisma.review.findUnique({ where: { id: reviewId } });
+    if (!review) throw new NotFoundException('Không tìm thấy đánh giá');
+
+    if (review.status === ReviewStatus.HIDDEN && !review.isFeatured) {
+      throw new BadRequestException(
+        'Không thể ghim đánh giá đang bị ẩn lên Trang chủ. Vui lòng hiện đánh giá trước.',
+      );
+    }
+
     return this.prisma.review.update({
       where: { id: reviewId },
-      data: {
-        status: review.status === ReviewStatus.VISIBLE ? ReviewStatus.HIDDEN : ReviewStatus.VISIBLE,
-      },
+      data: { isFeatured: !review.isFeatured },
     });
   }
 
@@ -1176,6 +2351,35 @@ export class CrmService {
       totalDepositRefunded: Number(totalRefunded._sum.amount ?? 0),
       netEscrowRevenue: centerRevenue,
     };
+  }
+
+  async getAdminTransactions() {
+    return this.prisma.transaction.findMany({
+      include: {
+        tutor: {
+          select: {
+            id: true,
+            fullName: true,
+            user: { select: { phone: true } },
+          },
+        },
+        parent: {
+          select: {
+            id: true,
+            fullName: true,
+          },
+        },
+        class: {
+          select: {
+            id: true,
+            student: { select: { fullName: true } },
+            tutorRequest: { select: { subject: true, grade: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 300,
+    });
   }
 
   // USP 4: Cảnh báo sớm nguy cơ rời bỏ / hỏng lớp (Class Health Early-Warning)
@@ -1311,6 +2515,94 @@ export class CrmService {
         green: analyzed.filter((c) => c.health === 'GREEN').length,
       },
       classes: analyzed,
+    };
+  }
+
+  // --- CẤU HÌNH TÀI KHOẢN NGÂN HÀNG NHẬN CỌC CỦA TRUNG TÂM ---
+  private readonly DEPOSIT_BANK_SETTING_KEY = 'DEPOSIT_BANK_CONFIG';
+
+  async getDepositBankConfig() {
+    const defaultConfig = {
+      bankName: 'MB Bank (Quân Đội)',
+      bankCode: 'MB',
+      accountNumber: '0901234567',
+      accountHolder: 'TRUNG TAM GIA SU SNEAT TUTOR',
+      isConfigured: false,
+      updatedAt: null as string | null,
+    };
+
+    const row = await this.prisma.systemSetting.findUnique({
+      where: { key: this.DEPOSIT_BANK_SETTING_KEY },
+    });
+
+    if (!row || !row.value || typeof row.value !== 'object') {
+      return defaultConfig;
+    }
+
+    const val = row.value as Record<string, any>;
+    return {
+      bankName: String(val.bankName || defaultConfig.bankName),
+      bankCode: String(val.bankCode || defaultConfig.bankCode),
+      accountNumber: String(val.accountNumber || defaultConfig.accountNumber),
+      accountHolder: String(val.accountHolder || defaultConfig.accountHolder),
+      isConfigured: true,
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async updateDepositBankConfig(
+    dto: { bankName: string; bankCode: string; accountNumber: string; accountHolder: string },
+    adminUserId?: string,
+  ) {
+    const cleanAccountNumber = dto.accountNumber.replace(/\s+/g, '').trim();
+    const cleanBankName = dto.bankName.trim();
+    const cleanBankCode = dto.bankCode.trim().toUpperCase();
+    const cleanAccountHolder = dto.accountHolder.trim().toUpperCase();
+
+    if (!cleanAccountNumber) {
+      throw new BadRequestException('Số tài khoản không được để trống');
+    }
+
+    const prev = await this.getDepositBankConfig();
+    const nextValue = {
+      bankName: cleanBankName,
+      bankCode: cleanBankCode,
+      accountNumber: cleanAccountNumber,
+      accountHolder: cleanAccountHolder,
+    };
+
+    const saved = await this.prisma.systemSetting.upsert({
+      where: { key: this.DEPOSIT_BANK_SETTING_KEY },
+      create: {
+        key: this.DEPOSIT_BANK_SETTING_KEY,
+        value: nextValue,
+      },
+      update: {
+        value: nextValue,
+      },
+    });
+
+    await this.auditLog?.log({
+      userId: adminUserId,
+      action: 'DEPOSIT_BANK_CONFIG_UPDATED',
+      entityType: 'SystemSetting',
+      entityId: adminUserId || '00000000-0000-0000-0000-000000000000',
+      oldValue: {
+        bankName: prev.bankName,
+        accountNumber: prev.accountNumber,
+        accountHolder: prev.accountHolder,
+      },
+      newValue: {
+        bankName: nextValue.bankName,
+        accountNumber: nextValue.accountNumber,
+        accountHolder: nextValue.accountHolder,
+      },
+    });
+
+    return {
+      ...nextValue,
+      isConfigured: true,
+      updatedAt: saved.updatedAt.toISOString(),
     };
   }
 }

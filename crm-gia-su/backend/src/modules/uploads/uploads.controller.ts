@@ -108,7 +108,7 @@ function makeMulterOptions(subdir: 'kyc' | 'receipts') {
       filename: (req: any, file: UploadedImageFile, cb: (error: Error | null, filename: string) => void) => {
         const ext = ALLOWED_MIME_TO_EXT[file.mimetype] || 'jpg';
         const ownerId =
-          subdir === 'kyc' && req?.user?.profileId
+          req?.user?.profileId && (subdir === 'kyc' || req?.user?.role === UserRole.TUTOR)
             ? `${String(req.user.profileId).replace(/[^a-zA-Z0-9-]/g, '')}_`
             : '';
         cb(null, `${ownerId}${crypto.randomUUID()}.${ext}`);
@@ -214,6 +214,109 @@ export class UploadsController {
     const fullPath = path.resolve(RECEIPT_DIR, filename);
     if (!fullPath.startsWith(RECEIPT_DIR + path.sep) || !fs.existsSync(fullPath)) {
       throw new NotFoundException('Không tìm thấy ảnh biên lai');
+    }
+
+    return res.sendFile(fullPath);
+  }
+
+  /**
+   * Gia sư tải ảnh biên lai (bill) chuyển khoản nộp cọc giữ lớp
+   */
+  @Post('deposit-receipt')
+  @Roles(UserRole.TUTOR)
+  @UseInterceptors(FileInterceptor('file', makeMulterOptions('receipts')))
+  uploadDepositReceipt(@UploadedFile() file?: UploadedImageFile) {
+    if (!file) {
+      throw new BadRequestException('Vui lòng chọn ảnh bill chuyển khoản (JPG/PNG/WEBP, tối đa 5MB).');
+    }
+    if (!hasValidImageMagicBytes(file.path)) {
+      fs.unlinkSync(file.path);
+      throw new BadRequestException('Nội dung file không phải ảnh JPG/PNG/WEBP hợp lệ.');
+    }
+    return {
+      filename: file.filename,
+      url: `/api/v1/uploads/deposit-receipt/${file.filename}`,
+      size: file.size,
+      mimetype: file.mimetype,
+    };
+  }
+
+  /**
+   * Xem ảnh bill nộp cọc của gia sư (chỉ Admin hoặc chính gia sư sở hữu)
+   */
+  @Get('deposit-receipt/:filename')
+  @Roles(UserRole.ADMIN, UserRole.TUTOR)
+  getDepositReceiptFile(
+    @Param('filename') rawFilename: string,
+    @CurrentUser() user: { role: string; profileId: string },
+    @Res() res: Response,
+  ) {
+    const filename = path.basename(rawFilename || '');
+    if (!isSafeFilename(filename) || filename !== rawFilename) {
+      throw new BadRequestException('Tên file không hợp lệ');
+    }
+    if (user.role !== UserRole.ADMIN) {
+      const ownerPrefix = `${user.profileId}_`;
+      if (!filename.startsWith(ownerPrefix)) {
+        throw new ForbiddenException('Bạn không có quyền xem ảnh biên lai cọc của người khác');
+      }
+    }
+    const fullPath = path.resolve(RECEIPT_DIR, filename);
+    if (!fullPath.startsWith(RECEIPT_DIR + path.sep) || !fs.existsSync(fullPath)) {
+      throw new NotFoundException('Không tìm thấy ảnh biên lai nộp cọc');
+    }
+    return res.sendFile(fullPath);
+  }
+
+  /**
+   * Cho phép Phụ huynh xem ảnh Bằng cấp / Bằng khen (TUYỆT ĐỐI KHÔNG cho xem CCCD)
+   * của đúng Gia sư đang được trung tâm đề xuất cho yêu cầu của phụ huynh đó.
+   */
+  @Get('public-credential/:tutorId/:filename')
+  @Roles(UserRole.PARENT, UserRole.ADMIN)
+  async getPublicCredentialFile(
+    @Param('tutorId') tutorId: string,
+    @Param('filename') rawFilename: string,
+    @CurrentUser() user: { role: string; profileId: string },
+    @Res() res: Response,
+  ) {
+    const filename = path.basename(rawFilename || '');
+    if (!isSafeFilename(filename) || filename !== rawFilename) {
+      throw new BadRequestException('Tên file không hợp lệ');
+    }
+
+    if (user.role !== UserRole.ADMIN) {
+      const assignedReq = await this.prisma?.tutorRequest.findFirst({
+        where: {
+          parentId: user.profileId,
+          proposedTutorId: tutorId,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (!assignedReq) {
+        throw new ForbiddenException('Bạn không có quyền xem tài liệu của gia sư này');
+      }
+    }
+
+    const tutor = await this.prisma?.tutor.findFirst({
+      where: { id: tutorId, deletedAt: null },
+      select: { certificatesJson: true },
+    });
+    const certs = (tutor?.certificatesJson as any) || {};
+    const degreeDocs: string[] = Array.isArray(certs.degreeDocs) ? certs.degreeDocs : [];
+    const teachingDocs: string[] = Array.isArray(certs.teachingDocs) ? certs.teachingDocs : [];
+    const legacyDegree = typeof certs.degree === 'string' && certs.degree ? [certs.degree] : [];
+    const allowedUrls = [...degreeDocs, ...teachingDocs, ...legacyDegree].filter(Boolean);
+    const matchesAllowed = allowedUrls.some((u) => path.basename(String(u)) === filename);
+
+    if (!matchesAllowed) {
+      throw new ForbiddenException('Tài liệu này không được phép hiển thị công khai');
+    }
+
+    const fullPath = path.resolve(KYC_DIR, filename);
+    if (!fullPath.startsWith(KYC_DIR + path.sep) || !fs.existsSync(fullPath)) {
+      throw new NotFoundException('Không tìm thấy file ảnh tài liệu');
     }
 
     return res.sendFile(fullPath);

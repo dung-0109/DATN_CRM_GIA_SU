@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import {
   Loader,
@@ -17,10 +17,12 @@ import {
   Search,
   ChevronDown,
   Check,
+  ArrowLeft,
+  Phone,
 } from 'lucide-react';
 import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
-import { formatDate, formatDateWithWeekday, formatDateTime } from '../../utils/date';
+import { formatDate, formatDateWithWeekday, formatDateTime, toLocalDateKey } from '../../utils/date';
 import DateInput from '../../components/DateInput';
 
 const DAY_LABELS: Record<number, string> = {
@@ -34,11 +36,15 @@ const DAY_LABELS: Record<number, string> = {
   8: 'Chủ Nhật',
 };
 
-export default function TutorAttendance() {
+export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' | 'LEAVES' }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryTab = searchParams.get('tab');
-  const initialTab: 'WEEKLY' | 'LEAVES' | 'MONTHLY' =
-    queryTab === 'LEAVES' || queryTab === 'MONTHLY' ? queryTab : 'WEEKLY';
+  const resolveView = (qt: string | null): 'WEEKLY' | 'LEAVES' | 'MONTHLY' => {
+    if (forcedView === 'LEAVES') return 'LEAVES';
+    if (qt === 'LEAVES' || qt === 'MONTHLY') return qt;
+    return forcedView || 'WEEKLY';
+  };
+  const initialTab = resolveView(queryTab);
   const [classes, setClasses] = useState<any[]>([]);
   const [allSessions, setAllSessions] = useState<any[]>([]);
   const [selectedClassFilter, setSelectedClassFilterState] = useState<string>(
@@ -102,11 +108,22 @@ export default function TutorAttendance() {
     setSearchParams(next, { replace: true });
   };
 
+  const navigate = useNavigate();
+
   useEffect(() => {
-    setViewModeState(queryTab === 'LEAVES' || queryTab === 'MONTHLY' ? queryTab : 'WEEKLY');
-  }, [queryTab]);
+    if (queryTab === 'LEAVES' && !forcedView) {
+      navigate('/tutor/leaves', { replace: true });
+      return;
+    }
+    setViewModeState(resolveView(queryTab));
+  }, [queryTab, forcedView, navigate]);
   const [leaveFilter, setLeaveFilter] = useState<'ALL' | 'PENDING' | 'TUTOR' | 'STUDENT' | 'APPROVED'>('ALL');
   const [approvingLeaveId, setApprovingLeaveId] = useState<string | null>(null);
+  const [detailSessionId, setDetailSessionId] = useState<string | null>(null);
+  const detailSession = useMemo(
+    () => (detailSessionId ? allSessions.find((s) => s.id === detailSessionId) || null : null),
+    [detailSessionId, allSessions],
+  );
   const [weekAnchorDate, setWeekAnchorDate] = useState<Date>(() => new Date());
   const [selectedMonthYear, setSelectedMonthYear] = useState<{ month: number; year: number }>(() => {
     const now = new Date();
@@ -133,7 +150,7 @@ export default function TutorAttendance() {
     session: null,
     classObj: null,
     classId: '',
-    dateIso: new Date().toISOString().slice(0, 10),
+    dateIso: toLocalDateKey(new Date()),
     startHM: '19:30',
     endHM: '21:00',
     notes: '',
@@ -195,12 +212,12 @@ export default function TutorAttendance() {
         // Tự động nhảy tới tuần đầu tiên có buổi học nếu tuần hiện tại trống
         if (merged.length > 0) {
           const weekDays = getWeekDays(new Date());
-          const startKey = weekDays[0].toISOString().slice(0, 10);
-          const endKey = weekDays[6].toISOString().slice(0, 10);
+          const startKey = toLocalDateKey(weekDays[0]);
+          const endKey = toLocalDateKey(weekDays[6]);
           const hasInThisWeek = merged.some((s) => {
             const raw = s.scheduledTime || s.sessionDate;
             if (!raw) return false;
-            const k = new Date(raw).toISOString().slice(0, 10);
+            const k = toLocalDateKey(raw);
             return k >= startKey && k <= endKey;
           });
           if (!hasInThisWeek) {
@@ -291,12 +308,37 @@ export default function TutorAttendance() {
     return null;
   };
 
+  // Chỉ cho phép điểm danh khi đã đến trước giờ bắt đầu tối đa 30 phút (khớp backend)
+  const getAttendanceWindow = (session: any): { canAttend: boolean; reason: string } => {
+    const raw = session?.scheduledTime || session?.sessionDate;
+    if (!raw) return { canAttend: true, reason: '' };
+    const startMs = new Date(raw).getTime();
+    if (isNaN(startMs)) return { canAttend: true, reason: '' };
+    const openAtMs = startMs - 30 * 60 * 1000;
+    if (Date.now() < openAtMs) {
+      const openDate = new Date(openAtMs);
+      const hh = String(openDate.getHours()).padStart(2, '0');
+      const mm = String(openDate.getMinutes()).padStart(2, '0');
+      const dd = String(openDate.getDate()).padStart(2, '0');
+      const mo = String(openDate.getMonth() + 1).padStart(2, '0');
+      return { canAttend: false, reason: `Chưa đến giờ học — mở điểm danh từ ${hh}:${mm} ngày ${dd}/${mo}` };
+    }
+    return { canAttend: true, reason: '' };
+  };
+
   const openQuickAttendModal = (session: any | null, classObj: any | null) => {
+    if (session) {
+      const win = getAttendanceWindow(session);
+      if (!win.canAttend) {
+        toast.error(win.reason);
+        return;
+      }
+    }
     const cls = classObj || session?.classInfo || classes[0];
     if (!cls) return;
     const raw = session?.scheduledTime || session?.sessionDate;
     const d = raw ? new Date(raw) : new Date();
-    const dateIso = d.toISOString().slice(0, 10);
+    const dateIso = toLocalDateKey(d);
     const startHM = session
       ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
       : '19:30';
@@ -355,8 +397,14 @@ export default function TutorAttendance() {
   }, [allSessions, selectedClassFilter]);
 
   const availableSessionsForLeave = useMemo(() => {
+    const nowMs = Date.now();
     return filteredSourceSessions
-      .filter((s) => s.status === 'SCHEDULED' && !getSessionPendingLeave(s.id))
+      .filter(
+        (s) =>
+          s.status === 'SCHEDULED' &&
+          new Date(s.scheduledTime || s.sessionDate || 0).getTime() > nowMs &&
+          !getSessionPendingLeave(s.id),
+      )
       .sort(
         (a, b) =>
           new Date(a.scheduledTime || a.sessionDate || 0).getTime() -
@@ -403,7 +451,7 @@ export default function TutorAttendance() {
       session: chosen,
       reason: '',
       withMakeup: true,
-      rescheduleDate: suggested.toISOString().slice(0, 10),
+      rescheduleDate: toLocalDateKey(suggested),
       rescheduleTime: '19:30',
     });
   };
@@ -416,9 +464,20 @@ export default function TutorAttendance() {
       toast.error('Vui lòng chọn buổi học và nhập lý do xin nghỉ');
       return;
     }
+    if (new Date(targetSession.scheduledTime || targetSession.sessionDate || 0).getTime() <= Date.now()) {
+      toast.error('Không thể xin nghỉ cho buổi học đã qua hoặc đang diễn ra');
+      return;
+    }
     if (leaveModal.withMakeup && !leaveModal.rescheduleDate) {
       toast.error('Vui lòng chọn ngày đề xuất dạy bù hoặc chuyển sang "Nghỉ không dạy bù"');
       return;
+    }
+    if (leaveModal.withMakeup) {
+      const proposedDt = new Date(`${leaveModal.rescheduleDate}T${leaveModal.rescheduleTime}:00`);
+      if (isNaN(proposedDt.getTime()) || proposedDt.getTime() <= Date.now()) {
+        toast.error('Ngày giờ đề xuất dạy bù phải nằm ở tương lai');
+        return;
+      }
     }
     setSubmittingLeave(true);
     try {
@@ -465,11 +524,28 @@ export default function TutorAttendance() {
     }
   };
 
+  const handleRejectStudentLeave = async (leaveId: string) => {
+    setApprovingLeaveId(leaveId);
+    try {
+      const res = await api.post(`/api/v1/leaves/student/${leaveId}/reject`);
+      toast.success(res.data?.message || 'Đã từ chối đơn xin nghỉ học.');
+      await fetchAllData();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Từ chối đơn xin nghỉ thất bại');
+    } finally {
+      setApprovingLeaveId(null);
+    }
+  };
+
   return (
     <PageTemplate
-      title="Lịch Dạy, Điểm Danh & Báo Dời Lịch"
-      subtitle="Xem thời khóa biểu tuần, điểm danh buổi học, gửi đơn dời lịch và duyệt yêu cầu đổi lịch từ phụ huynh"
-      badge="Gia Sư"
+      title={viewMode === 'LEAVES' ? 'Quản Lý Dời Lịch' : 'Lịch Dạy & Điểm Danh'}
+      subtitle={
+        viewMode === 'LEAVES'
+          ? 'Gửi đơn báo dời lịch dạy và phê duyệt yêu cầu xin nghỉ / học bù từ phụ huynh'
+          : 'Xem thời khóa biểu tuần, điểm danh buổi học và báo dời lịch'
+      }
+      badge="Quản lý giảng dạy"
     >
       <div className="w-full space-y-5 text-left font-sans text-slate-700">
         {loading ? (
@@ -477,7 +553,303 @@ export default function TutorAttendance() {
             <Loader size={24} className="animate-spin text-indigo-600" />
             <span>Đang tải thời khóa biểu giảng dạy...</span>
           </div>
-        ) : classes.length === 0 ? (
+        ) : detailSession ? (() => {
+          const detailClass =
+            detailSession.classInfo || classes.find((c: any) => c.id === detailSession.classId);
+          const schedDate = new Date(
+            detailSession.scheduledTime || detailSession.actualStart || detailSession.sessionDate,
+          );
+          const isConfirmed = detailSession.status === 'CONFIRMED';
+          const isAttended = detailSession.status === 'ATTENDED';
+          const isScheduled = detailSession.status === 'SCHEDULED';
+          const isDisputed = detailSession.status === 'DISPUTED';
+          const pendingLeave = getSessionPendingLeave(detailSession.id);
+          const isMakeup =
+            detailSession.status === 'MAKEUP' ||
+            detailSession.isMakeup ||
+            Boolean(detailSession.tutorNotes?.includes('Dạy bù') || detailSession.lessonSummary?.includes('Dạy bù'));
+          const isCancelled =
+            detailSession.status === 'CANCELLED_BY_TUTOR' ||
+            detailSession.status === 'CANCELLED_BY_STUDENT' ||
+            detailSession.status === 'CANCELLED';
+
+          const statusBadge = pendingLeave?.type === 'TUTOR_PENDING' ? (
+            <span className="px-3 py-1 bg-amber-100 text-amber-800 border border-amber-300 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+              <Clock size={14} /> Chờ phụ huynh duyệt dời lịch
+            </span>
+          ) : pendingLeave?.type === 'STUDENT_PENDING' ? (
+            <span className="px-3 py-1 bg-purple-100 text-purple-800 border border-purple-300 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+              <AlertTriangle size={14} /> Học sinh xin nghỉ (Chờ bạn duyệt)
+            </span>
+          ) : isMakeup ? (
+            <span className="px-3 py-1 bg-purple-100 text-purple-800 border border-purple-200 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+              Buổi dạy bù
+            </span>
+          ) : isConfirmed ? (
+            <span className="px-3 py-1 bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+              <CheckCircle2 size={14} /> PH đã xác nhận
+            </span>
+          ) : isAttended ? (
+            <span className="px-3 py-1 bg-amber-100 text-amber-800 border border-amber-200 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+              <Clock size={14} /> Đã điểm danh (Chờ PH xác nhận)
+            </span>
+          ) : isCancelled ? (
+            <span className="px-3 py-1 bg-rose-100 text-rose-800 border border-rose-200 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+              <AlertTriangle size={14} /> {detailSession.status === 'CANCELLED_BY_TUTOR' ? 'Gia sư báo nghỉ' : 'Gia đình báo nghỉ'}
+            </span>
+          ) : isDisputed ? (
+            <span className="px-3 py-1 bg-rose-100 text-rose-800 border border-rose-200 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+              <ShieldAlert size={14} /> Đang khiếu nại
+            </span>
+          ) : (
+            <span className="px-3 py-1 bg-sky-100 text-sky-800 border border-sky-200 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+              <Calendar size={14} /> Lịch sắp tới
+            </span>
+          );
+
+          const feeNumber =
+            detailClass?.tutorWageRate ||
+            detailClass?.hourlyRate ||
+            detailClass?.tutorRequest?.budgetPerSession ||
+            200000;
+          const parentPhone = detailClass?.parent?.user?.phone || detailClass?.parent?.phone;
+          const win = isScheduled ? getAttendanceWindow(detailSession) : null;
+          const canRequestLeave =
+            isScheduled &&
+            !pendingLeave &&
+            schedDate.getTime() > Date.now();
+
+          return (
+            <div className="space-y-5">
+              {/* Banner đơn xin nghỉ / dời lịch nếu có */}
+              {pendingLeave?.type === 'TUTOR_PENDING' && (
+                <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-amber-900 shadow-xs">
+                  <div className="flex items-center gap-2.5">
+                    <Clock size={18} className="text-amber-600 shrink-0" />
+                    <div>
+                      <strong className="block text-sm">Đơn báo dời lịch của bạn đang chờ phụ huynh phản hồi</strong>
+                      <span className="text-slate-600">
+                        Lý do: <em>"{pendingLeave.leave?.reason}"</em>.
+                        Lịch dạy bù đề xuất:{' '}
+                        <strong className="text-amber-800">
+                          {pendingLeave.leave?.rescheduleSuggested
+                            ? formatDateTime(pendingLeave.leave.rescheduleSuggested)
+                            : 'Nghỉ không dạy bù'}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                  <Link
+                    to="/tutor/leaves"
+                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl shrink-0 transition-all inline-flex items-center gap-1"
+                  >
+                    Xem đơn nghỉ &rarr;
+                  </Link>
+                </div>
+              )}
+
+              {pendingLeave?.type === 'STUDENT_PENDING' && (
+                <div className="bg-purple-50 border border-purple-300 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-purple-900 shadow-xs">
+                  <div className="flex items-center gap-2.5">
+                    <AlertTriangle size={18} className="text-purple-600 shrink-0" />
+                    <div>
+                      <strong className="block text-sm">Phụ huynh xin phép cho học sinh nghỉ ca học này</strong>
+                      <span className="text-slate-600">
+                        Lý do: <em>"{pendingLeave.leave?.reason}"</em>.
+                        Lịch học bù phụ huynh đề xuất:{' '}
+                        <strong className="text-purple-800">
+                          {pendingLeave.leave?.rescheduledTo
+                            ? formatDateTime(pendingLeave.leave.rescheduledTo)
+                            : 'Nghỉ không học bù'}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={approvingLeaveId === pendingLeave.leave?.id}
+                      onClick={() => handleRejectStudentLeave(pendingLeave.leave.id)}
+                      className="px-3 py-1.5 bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 font-bold rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      Từ chối
+                    </button>
+                    <button
+                      type="button"
+                      disabled={approvingLeaveId === pendingLeave.leave?.id}
+                      onClick={() => handleApproveStudentLeave(pendingLeave.leave.id)}
+                      className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition-all inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <Check size={13} />
+                      {approvingLeaveId === pendingLeave.leave?.id ? 'Đang duyệt...' : 'Đồng ý lịch bù'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Thanh điều hướng quay lại & Tiêu đề buổi dạy */}
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setDetailSessionId(null)}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all cursor-pointer shadow-xs"
+                  >
+                    <ArrowLeft size={15} /> Quay lại Thời khóa biểu tuần
+                  </button>
+                  <div>
+                    <div className="text-xs font-bold text-indigo-600 uppercase tracking-wider">
+                      {detailClass?.tutorRequest?.subject || 'Lớp học'} • Bé {detailClass?.student?.fullName || 'Học sinh'}
+                    </div>
+                    <h3 className="text-base font-extrabold text-slate-900 mt-0.5">
+                      Chi Tiết Ca Dạy
+                    </h3>
+                  </div>
+                </div>
+                <div>{statusBadge}</div>
+              </div>
+
+              {/* Card Thông tin ca học */}
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 space-y-4">
+                <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                  <Clock size={16} className="text-indigo-600" /> Thông tin ca học
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
+                    <span className="text-slate-400 text-[11px] block font-medium">Thời gian dạy</span>
+                    <strong className="text-slate-800 text-sm block">
+                      {formatDateWithWeekday(schedDate)}
+                    </strong>
+                    <span className="text-indigo-700 font-bold block text-sm">
+                      {formatSessionTimeSlot(detailSession, detailClass)}
+                    </span>
+                    <span className="text-slate-500 text-[10px] block font-medium">
+                      Thời lượng cố định: 90 phút (1 ca)
+                    </span>
+                  </div>
+
+                  <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
+                    <span className="text-slate-400 text-[11px] block font-medium">Học sinh & Khối lớp</span>
+                    <strong className="text-slate-800 text-sm block">
+                      {detailClass?.student?.fullName || 'Học sinh'}
+                    </strong>
+                    <span className="text-slate-500 font-medium block">
+                      Khối {detailClass?.student?.grade || detailClass?.tutorRequest?.grade || 'Lớp học'}
+                    </span>
+                  </div>
+
+                  <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
+                    <span className="text-slate-400 text-[11px] block font-medium">Phụ huynh liên hệ</span>
+                    <strong className="text-indigo-700 text-sm block truncate">
+                      {detailClass?.parent?.fullName || 'Phụ huynh'}
+                    </strong>
+                    {parentPhone && (
+                      <a
+                        href={`tel:${parentPhone}`}
+                        className="text-[11px] text-slate-600 hover:text-indigo-600 inline-flex items-center gap-1 font-semibold"
+                      >
+                        <Phone size={11} /> {parentPhone}
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
+                    <span className="text-slate-400 text-[11px] block font-medium">Thù lao ca này</span>
+                    <strong className="text-emerald-700 text-sm block">
+                      {Number(feeNumber).toLocaleString('vi-VN')} đ/buổi
+                    </strong>
+                    <span className="text-slate-400 text-[10px] block">
+                      Phụ huynh thanh toán trực tiếp cuối tháng
+                    </span>
+                  </div>
+                </div>
+
+                {/* Nhật ký bài giảng & Ghi chú của gia sư */}
+                <div className="space-y-1.5 pt-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                    <MessageSquare size={14} className="text-indigo-600" />
+                    <span>Nhật ký bài học &amp; Nhận xét của gia sư:</span>
+                  </div>
+                  <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-700 leading-relaxed min-h-[60px]">
+                    {detailSession.tutorNotes || detailSession.lessonSummary ? (
+                      <p className="whitespace-pre-line">
+                        {detailSession.tutorNotes || detailSession.lessonSummary}
+                      </p>
+                    ) : isScheduled ? (
+                      <p className="text-slate-400 italic">
+                        Buổi dạy chưa diễn ra. Khi tới giờ học, bạn bấm &ldquo;Điểm danh&rdquo; để ghi nhận nội dung bài giảng và nhận xét học sinh.
+                      </p>
+                    ) : (
+                      <p className="text-slate-400 italic">
+                        Chưa có ghi chép nội dung bài học cho ca này.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Đánh giá của phụ huynh nếu ca đã hoàn thành */}
+                {isConfirmed && (detailSession.parentRating || detailSession.parentFeedback) && (
+                  <div className="p-3.5 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 space-y-1">
+                    <div className="font-bold flex items-center gap-1">
+                      <Star size={13} className="fill-amber-400 text-amber-400" />
+                      <span>
+                        Đánh giá của phụ huynh: {'★'.repeat(detailSession.parentRating || 5)} ({detailSession.parentRating || 5}/5 sao)
+                      </span>
+                    </div>
+                    {detailSession.parentFeedback && (
+                      <p className="text-emerald-800">{detailSession.parentFeedback}</p>
+                    )}
+                  </div>
+                )}
+
+                {/* Khiếu nại nếu có */}
+                {isDisputed && detailSession.disputeReason && (
+                  <div className="p-3.5 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-800">
+                    <strong>Lý do phụ huynh khiếu nại:</strong> {detailSession.disputeReason}
+                  </div>
+                )}
+
+                {/* Thanh thao tác của Gia sư cho ca học này */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                  <div className="text-xs text-slate-500">
+                    {isScheduled && !pendingLeave && 'Cần dời lịch hoặc có việc bận? Bạn nên gửi đơn báo nghỉ trước ca dạy tối thiểu 24 tiếng.'}
+                    {isAttended && 'Bạn đã điểm danh buổi dạy này. Đang chờ phụ huynh xác nhận hoàn thành.'}
+                    {isConfirmed && '✓ Ca dạy đã được phụ huynh xác nhận và tính vào đối soát thu nhập tháng.'}
+                    {isCancelled && 'Buổi dạy này đã được hủy / dời lịch theo thỏa thuận.'}
+                    {isDisputed && 'Buổi dạy đang có khiếu nại từ phụ huynh và chờ Admin kiểm tra.'}
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {isScheduled && !pendingLeave && win && (
+                      <button
+                        type="button"
+                        disabled={!win.canAttend}
+                        title={win.reason || 'Điểm danh buổi học'}
+                        onClick={() => openQuickAttendModal(detailSession, detailClass)}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5 ${
+                          win.canAttend
+                            ? 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer shadow-xs'
+                            : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        <CheckCircle2 size={14} />
+                        {win.canAttend ? 'Điểm danh buổi dạy' : 'Chưa tới giờ điểm danh'}
+                      </button>
+                    )}
+                    {canRequestLeave && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenLeaveModal(detailSession)}
+                        className="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold rounded-xl cursor-pointer shadow-xs inline-flex items-center gap-1.5"
+                      >
+                        <Calendar size={14} /> Báo nghỉ &amp; Dời lịch ca này
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })() : classes.length === 0 ? (
           <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm p-12 text-center space-y-3">
             <BookOpen size={42} className="mx-auto text-slate-300" />
             <h4 className="text-sm font-bold text-slate-800">Bạn chưa có lớp học nào đang giảng dạy</h4>
@@ -495,8 +867,19 @@ export default function TutorAttendance() {
           </div>
         ) : (
           <>
-            {/* THANH ĐIỀU KHIỂN: LỌC LỚP + CHUYỂN CHẾ ĐỘ + ĐIỂM DANH NGOÀI LỊCH */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            {/* THANH ĐIỀU KHIỂN: TIÊU ĐỀ + LỌC LỚP + HÀNH ĐỘNG */}
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-4">
+              <div className="pb-3 border-b border-slate-100">
+                <h3 className="text-sm font-bold text-slate-800">
+                  {viewMode === 'LEAVES' ? 'Quản Lý Đơn Báo Dời Lịch' : 'Lịch Dạy & Điểm Danh Theo Tuần'}
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {viewMode === 'LEAVES'
+                    ? 'Gửi đơn báo dời lịch dạy và phê duyệt yêu cầu xin nghỉ / học bù từ phụ huynh'
+                    : 'Xem thời khóa biểu tuần, điểm danh buổi học và báo dời lịch'}
+                </p>
+              </div>
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="relative w-full lg:w-72 shrink-0" ref={classDropdownRef}>
                 <button
                   type="button"
@@ -633,41 +1016,6 @@ export default function TutorAttendance() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('WEEKLY')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      viewMode === 'WEEKLY' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-800'
-                    }`}
-                  >
-                    Lịch dạy theo tuần
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('LEAVES')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                      viewMode === 'LEAVES' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-800'
-                    }`}
-                  >
-                    <span>Quản lý dời lịch</span>
-                    {pendingLeavesCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white leading-none">
-                        {pendingLeavesCount}
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('MONTHLY')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      viewMode === 'MONTHLY' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-800'
-                    }`}
-                  >
-                    Tổng hợp thu nhập tháng
-                  </button>
-                </div>
-
                 <button
                   type="button"
                   onClick={() => handleOpenLeaveModal(null)}
@@ -675,14 +1023,7 @@ export default function TutorAttendance() {
                 >
                   <Clock size={14} /> Báo dời lịch
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => openQuickAttendModal(null, classes.find((c) => c.id === selectedClassFilter) || classes[0])}
-                  className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <Plus size={14} /> Ghi buổi ngoài lịch
-                </button>
+              </div>
               </div>
             </div>
 
@@ -708,7 +1049,7 @@ export default function TutorAttendance() {
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <div className="w-36">
                           <DateInput
-                            value={weekAnchorDate.toISOString().slice(0, 10)}
+                            value={toLocalDateKey(weekAnchorDate)}
                             onChange={(iso) => {
                               if (iso) setWeekAnchorDate(new Date(iso));
                             }}
@@ -768,12 +1109,12 @@ export default function TutorAttendance() {
                                 {shift.label}
                               </td>
                               {weekDays.map((d, idx) => {
-                                const dayKey = d.toISOString().slice(0, 10);
+                                const dayKey = toLocalDateKey(d);
                                 const cellSessions = filteredSourceSessions.filter((s) => {
                                   const rawDate = s.scheduledTime || s.actualStart || s.sessionDate;
                                   if (!rawDate) return false;
                                   const dObj = new Date(rawDate);
-                                  const sDate = dObj.toISOString().slice(0, 10);
+                                  const sDate = toLocalDateKey(dObj);
                                   const timeStr = `${String(dObj.getHours()).padStart(2, '0')}:${String(dObj.getMinutes()).padStart(2, '0')}`;
                                   return sDate === dayKey && getShiftFromTime(timeStr) === shift.key;
                                 });
@@ -813,7 +1154,9 @@ export default function TutorAttendance() {
                                         return (
                                           <div
                                             key={s.id}
-                                            className={`p-2 rounded-lg border text-[11px] space-y-1 transition-all ${cardStyle}`}
+                                            onClick={() => setDetailSessionId(s.id)}
+                                            title="Bấm để xem chi tiết ca dạy"
+                                            className={`p-2 rounded-lg border text-[11px] space-y-1 transition-all cursor-pointer hover:shadow-md hover:brightness-[0.98] ${cardStyle}`}
                                           >
                                             <div className="font-bold truncate">
                                               {clsObj?.tutorRequest?.subject || 'Dạy học'} • {clsObj?.student?.fullName || 'HS'}
@@ -837,29 +1180,49 @@ export default function TutorAttendance() {
                                                 : 'Lịch sắp tới'}
                                             </div>
 
-                                            {isScheduled && !pendingLeave && (
-                                              <div className="flex items-center gap-1 pt-1 border-t border-black/10">
-                                                <button
-                                                  type="button"
-                                                  onClick={() => openQuickAttendModal(s, clsObj)}
-                                                  className="flex-1 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-bold cursor-pointer"
-                                                >
-                                                  Điểm danh
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  onClick={() => handleOpenLeaveModal(s)}
-                                                  className="px-1.5 py-1 bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 rounded text-[10px] font-semibold cursor-pointer"
-                                                >
-                                                  Dời lịch
-                                                </button>
-                                              </div>
-                                            )}
+                                            {isScheduled && !pendingLeave && (() => {
+                                              const win = getAttendanceWindow(s);
+                                              return (
+                                                <div className="flex items-center gap-1 pt-1 border-t border-black/10">
+                                                  <button
+                                                    type="button"
+                                                    disabled={!win.canAttend}
+                                                    title={win.reason || 'Điểm danh buổi học'}
+                                                    onClick={(e) => {
+                                                      e.stopPropagation();
+                                                      openQuickAttendModal(s, clsObj);
+                                                    }}
+                                                    className={`flex-1 py-1 rounded text-[10px] font-bold transition-colors ${
+                                                      win.canAttend
+                                                        ? 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer'
+                                                        : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                                                    }`}
+                                                  >
+                                                    {win.canAttend ? 'Điểm danh' : 'Chưa tới giờ'}
+                                                  </button>
+                                                  {new Date(s.scheduledTime || s.sessionDate || 0).getTime() > Date.now() && (
+                                                    <button
+                                                      type="button"
+                                                      onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleOpenLeaveModal(s);
+                                                      }}
+                                                      className="px-1.5 py-1 bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 rounded text-[10px] font-semibold cursor-pointer"
+                                                    >
+                                                      Dời lịch
+                                                    </button>
+                                                  )}
+                                                </div>
+                                              );
+                                            })()}
                                             {pendingLeave?.type === 'STUDENT_PENDING' && (
                                               <div className="pt-1 border-t border-black/10">
                                                 <button
                                                   type="button"
-                                                  onClick={() => handleApproveStudentLeave(pendingLeave.leave.id)}
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleApproveStudentLeave(pendingLeave.leave.id);
+                                                  }}
                                                   disabled={approvingLeaveId === pendingLeave.leave.id}
                                                   className="w-full py-1 bg-purple-600 hover:bg-purple-700 text-white rounded text-[10px] font-bold cursor-pointer"
                                                 >
@@ -871,7 +1234,10 @@ export default function TutorAttendance() {
                                               <div className="pt-1 border-t border-black/10">
                                                 <button
                                                   type="button"
-                                                  onClick={() => setViewMode('LEAVES')}
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    navigate('/tutor/leaves');
+                                                  }}
                                                   className="w-full py-1 bg-white/80 hover:bg-white text-amber-900 border border-amber-300 rounded text-[10px] font-semibold cursor-pointer"
                                                 >
                                                   Xem đơn dời lịch &rarr;
@@ -974,103 +1340,132 @@ export default function TutorAttendance() {
                       </div>
                     </div>
 
-                    {/* Danh sách đơn dời lịch */}
+                    {/* Danh sách đơn dời lịch dạng bảng quản lý */}
                     {visibleLeaves.length === 0 ? (
                       <div className="p-10 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400 space-y-2">
                         <Clock size={32} className="mx-auto text-slate-300" />
                         <p className="font-semibold text-slate-600">Chưa có yêu cầu dời lịch nào phù hợp bộ lọc</p>
                       </div>
                     ) : (
-                      <div className="space-y-3">
-                        {visibleLeaves.map((leave) => {
-                          const isTutorSender = leave.senderType === 'TUTOR';
-                          const isPending = leave.status === 'PENDING';
-                          const isApproved = leave.status === 'APPROVED';
-                          const clsInfo = leave.classInfo;
-                          const originalTime = leave.session?.scheduledTime;
+                      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                        <table className="w-full text-left text-xs min-w-[860px] border-collapse">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                              <th className="px-4 py-3 whitespace-nowrap">Người gửi</th>
+                              <th className="px-3.5 py-3 whitespace-nowrap">Lớp / Buổi gốc</th>
+                              <th className="px-3.5 py-3 min-w-[190px]">Lý do</th>
+                              <th className="px-3.5 py-3 whitespace-nowrap">Lịch dạy bù đề xuất</th>
+                              <th className="px-3.5 py-3 text-center whitespace-nowrap">Trạng thái</th>
+                              <th className="px-4 py-3 text-right whitespace-nowrap">Thao tác</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {visibleLeaves.map((leave) => {
+                              const isTutorSender = leave.senderType === 'TUTOR';
+                              const isPending = leave.status === 'PENDING';
+                              const isApproved = leave.status === 'APPROVED';
+                              const clsInfo = leave.classInfo;
+                              const originalTime = leave.session?.scheduledTime;
+                              const isBusy = approvingLeaveId === leave.id;
 
-                          return (
-                            <div
-                              key={`${leave.senderType}-${leave.id}`}
-                              className={`p-4 rounded-2xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                                isPending && !isTutorSender
-                                  ? 'bg-purple-50/40 border-purple-200'
-                                  : isPending
-                                  ? 'bg-amber-50/40 border-amber-200'
-                                  : 'bg-white border-slate-200'
-                              }`}
-                            >
-                              <div className="space-y-2 text-xs flex-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span
-                                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                                      isTutorSender ? 'bg-indigo-100 text-indigo-700' : 'bg-purple-100 text-purple-700'
-                                    }`}
-                                  >
-                                    {isTutorSender ? 'Bạn báo dời lịch' : 'Học sinh xin nghỉ'}
-                                  </span>
-                                  <span className="font-bold text-slate-800">
-                                    {clsInfo?.tutorRequest?.subject || 'Lớp học'} • Bé {leave.student?.fullName || clsInfo?.student?.fullName || 'Học sinh'}
-                                  </span>
-                                  <span
-                                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                                      isApproved
-                                        ? 'bg-emerald-100 text-emerald-800'
-                                        : isPending
-                                        ? 'bg-amber-100 text-amber-800'
-                                        : 'bg-rose-100 text-rose-700'
-                                    }`}
-                                  >
-                                    {isApproved
-                                      ? '✓ Đã duyệt & tạo buổi bù'
-                                      : isPending
-                                      ? isTutorSender
-                                        ? '⏳ Chờ Phụ huynh duyệt'
-                                        : '🔔 Chờ bạn duyệt'
-                                      : 'Đã hủy / Từ chối'}
-                                  </span>
-                                  {leave.isLateLeave && (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 inline-flex items-center gap-1">
-                                      <AlertTriangle size={11} /> Báo gấp
-                                    </span>
-                                  )}
-                                </div>
+                              return (
+                                <tr key={`${leave.senderType}-${leave.id}`} className="hover:bg-slate-50/80 transition-colors">
+                                  <td className="px-4 py-3 whitespace-nowrap">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span
+                                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                          isTutorSender
+                                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                            : 'bg-purple-50 text-purple-700 border-purple-200'
+                                        }`}
+                                      >
+                                        {isTutorSender ? 'Bạn báo dời' : 'Học sinh xin nghỉ'}
+                                      </span>
+                                      {leave.isLateLeave && (
+                                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                          Báo gấp
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-600">
-                                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                                    <span className="text-slate-400 block">Buổi gốc xin nghỉ:</span>
-                                    <strong className="text-slate-800">
+                                  <td className="px-3.5 py-3 whitespace-nowrap">
+                                    <div className="font-bold text-slate-800">
+                                      {clsInfo?.tutorRequest?.subject || 'Lớp học'} • Bé{' '}
+                                      {leave.student?.fullName || clsInfo?.student?.fullName || 'Học sinh'}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5">
                                       {originalTime ? formatDateTime(originalTime) : '—'}
-                                    </strong>
-                                  </div>
-                                  <div className="p-2.5 rounded-xl bg-emerald-50/50 border border-emerald-200/60">
-                                    <span className="text-emerald-700 block">Lịch dạy bù đề xuất:</span>
-                                    <strong className="text-emerald-900">
-                                      {leave.rescheduleTime ? formatDateTime(leave.rescheduleTime) : 'Thỏa thuận lại'}
-                                    </strong>
-                                  </div>
-                                </div>
+                                    </div>
+                                  </td>
 
-                                <div className="text-slate-600">
-                                  <strong className="text-slate-700">Lý do:</strong> {leave.reason}
-                                </div>
-                              </div>
+                                  <td className="px-3.5 py-3 max-w-[260px]">
+                                    <p className="text-slate-600 line-clamp-2" title={leave.reason}>
+                                      {leave.reason}
+                                    </p>
+                                  </td>
 
-                              <div className="flex items-center gap-2 shrink-0">
-                                {isPending && !isTutorSender && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleApproveStudentLeave(leave.id)}
-                                    disabled={approvingLeaveId === leave.id}
-                                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer disabled:opacity-50"
-                                  >
-                                    {approvingLeaveId === leave.id ? 'Đang xử lý...' : '✓ Phê duyệt & Tạo lịch bù'}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
+                                  <td className="px-3.5 py-3 whitespace-nowrap">
+                                    {leave.rescheduleTime ? (
+                                      <span className="font-semibold text-emerald-700">
+                                        {formatDateTime(leave.rescheduleTime)}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400">Không dạy bù / Thỏa thuận lại</span>
+                                    )}
+                                  </td>
+
+                                  <td className="px-3.5 py-3 text-center whitespace-nowrap">
+                                    <span
+                                      className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                        isApproved
+                                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                          : isPending
+                                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                                      }`}
+                                    >
+                                      {isApproved
+                                        ? 'Đã duyệt'
+                                        : isPending
+                                          ? isTutorSender
+                                            ? 'Chờ PH duyệt'
+                                            : 'Chờ bạn duyệt'
+                                          : 'Đã từ chối'}
+                                    </span>
+                                  </td>
+
+                                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                                    {isPending && !isTutorSender ? (
+                                      <div className="inline-flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          title="Phê duyệt & Tạo lịch dạy bù"
+                                          onClick={() => handleApproveStudentLeave(leave.id)}
+                                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 transition-colors cursor-pointer disabled:opacity-50"
+                                        >
+                                          <Check size={15} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          title="Từ chối đơn xin nghỉ"
+                                          onClick={() => handleRejectStudentLeave(leave.id)}
+                                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 transition-colors cursor-pointer disabled:opacity-50"
+                                        >
+                                          <X size={15} />
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <span className="text-slate-300 font-semibold">—</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
                       </div>
                     )}
                   </div>
@@ -1346,24 +1741,33 @@ export default function TutorAttendance() {
                                     )}
                                   </td>
                                   <td className="p-3 text-center whitespace-nowrap">
-                                    {isScheduled ? (
-                                      <div className="inline-flex items-center gap-1.5">
-                                        <button
-                                          type="button"
-                                          onClick={() => openQuickAttendModal(ses, clsObj)}
-                                          className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold cursor-pointer"
-                                        >
-                                          Điểm danh
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleOpenLeaveModal(ses)}
-                                          className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-semibold cursor-pointer"
-                                        >
-                                          Dời lịch
-                                        </button>
-                                      </div>
-                                    ) : (
+                                    {isScheduled ? (() => {
+                                      const win = getAttendanceWindow(ses);
+                                      return (
+                                        <div className="inline-flex items-center gap-1.5">
+                                          <button
+                                            type="button"
+                                            disabled={!win.canAttend}
+                                            title={win.reason || 'Điểm danh buổi học'}
+                                            onClick={() => openQuickAttendModal(ses, clsObj)}
+                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                                              win.canAttend
+                                                ? 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer'
+                                                : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                                            }`}
+                                          >
+                                            {win.canAttend ? 'Điểm danh' : 'Chưa tới giờ'}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => handleOpenLeaveModal(ses)}
+                                            className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-semibold cursor-pointer"
+                                          >
+                                            Dời lịch
+                                          </button>
+                                        </div>
+                                      );
+                                    })() : (
                                       <span className="text-[11px] text-slate-400">—</span>
                                     )}
                                   </td>
@@ -1388,7 +1792,7 @@ export default function TutorAttendance() {
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <div>
                   <h4 className="text-base font-bold text-slate-800">
-                    {attendModal.session ? 'Điểm danh & Ghi nhật ký ca học' : 'Ghi nhận buổi dạy ngoài lịch'}
+                    Điểm danh &amp; Ghi nhật ký ca học
                   </h4>
                   <p className="text-xs text-slate-400 mt-0.5">
                     {attendModal.classObj?.tutorRequest?.subject} • Bé {attendModal.classObj?.student?.fullName}
@@ -1540,7 +1944,7 @@ export default function TutorAttendance() {
                           ...prev,
                           sessionId: e.target.value,
                           session: found,
-                          rescheduleDate: suggested.toISOString().slice(0, 10),
+                          rescheduleDate: toLocalDateKey(suggested),
                         }));
                       }}
                       className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
@@ -1609,6 +2013,7 @@ export default function TutorAttendance() {
                       <div>
                         <label className="block font-semibold text-slate-700 mb-1">Ngày đề xuất dạy bù *</label>
                         <DateInput
+                          min={toLocalDateKey(new Date())}
                           value={leaveModal.rescheduleDate}
                           onChange={(iso) => setLeaveModal((prev) => ({ ...prev, rescheduleDate: iso }))}
                           className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800"

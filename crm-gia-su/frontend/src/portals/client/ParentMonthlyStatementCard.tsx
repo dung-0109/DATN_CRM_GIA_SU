@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Receipt } from 'lucide-react';
 import api from '../../services/api';
+import MonthInput from '../../components/MonthInput';
 
 export default function ParentMonthlyStatementCard() {
   const [selectedMonth, setSelectedMonth] = useState(() => {
@@ -37,11 +38,10 @@ export default function ParentMonthlyStatementCard() {
           </div>
         </div>
         <div className="flex items-center gap-2.5">
-          <input
-            type="month"
+          <MonthInput
             value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
-            className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-700"
+            onChange={setSelectedMonth}
+            className="bg-slate-50"
           />
           <div className="px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-xl text-right">
             <div className="text-[10px] font-bold uppercase text-emerald-700">

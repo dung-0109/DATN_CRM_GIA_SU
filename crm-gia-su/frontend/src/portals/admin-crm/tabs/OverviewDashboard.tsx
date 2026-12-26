@@ -407,7 +407,7 @@ export default function OverviewDashboard({
           className="text-left bg-white p-4 rounded-2xl border border-slate-200/80 hover:border-amber-300 shadow-xs transition-all cursor-pointer flex flex-col justify-between gap-2"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">Tổng cọc Escrow</span>
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">Tổng tiền cọc ký quỹ</span>
             <span className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
               <Wallet size={15} />
             </span>

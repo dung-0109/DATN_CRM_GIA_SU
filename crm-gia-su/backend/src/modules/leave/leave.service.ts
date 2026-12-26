@@ -12,6 +12,14 @@ export class LeaveService {
     @Optional() private karma?: KarmaService,
   ) {}
 
+  private formatVnDate(date: Date): string {
+    const vn = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+    const d = String(vn.getUTCDate()).padStart(2, '0');
+    const m = String(vn.getUTCMonth() + 1).padStart(2, '0');
+    const y = vn.getUTCFullYear();
+    return `${d}/${m}/${y}`;
+  }
+
   private async validateLeaveAndMakeupConflict(
     client: any,
     session: {
@@ -127,6 +135,12 @@ export class LeaveService {
       throw new BadRequestException('Chỉ có thể xin nghỉ cho buổi học ở trạng thái SCHEDULED');
     }
 
+    const requestTime = new Date();
+    const sessionTime = new Date(session.scheduledTime);
+    if (sessionTime.getTime() <= requestTime.getTime()) {
+      throw new BadRequestException('Không thể xin nghỉ cho buổi học đã qua hoặc đang diễn ra');
+    }
+
     const makeupDate = await this.validateLeaveAndMakeupConflict(
       this.prisma,
       session,
@@ -134,8 +148,6 @@ export class LeaveService {
     );
 
     // Kiểm tra báo trước 24 giờ
-    const requestTime = new Date();
-    const sessionTime = new Date(session.scheduledTime);
     const diffHours = (sessionTime.getTime() - requestTime.getTime()) / (1000 * 60 * 60);
     const isLateLeave = diffHours < 24;
 
@@ -213,7 +225,7 @@ export class LeaveService {
             classId: leave.session.classId,
             scheduledTime: leave.rescheduleSuggested,
             status: SessionStatus.SCHEDULED,
-            tutorNotes: `Dạy bù cho buổi học ngày ${leave.session.scheduledTime.toLocaleDateString()} bị huỷ do Gia sư nghỉ`,
+            tutorNotes: `Dạy bù cho buổi học ngày ${this.formatVnDate(leave.session.scheduledTime)} bị huỷ do Gia sư nghỉ`,
           },
         });
       }
@@ -284,6 +296,12 @@ export class LeaveService {
       throw new BadRequestException('Chỉ có thể xin nghỉ cho buổi học ở trạng thái SCHEDULED');
     }
 
+    const requestTime = new Date();
+    const sessionTime = new Date(session.scheduledTime);
+    if (sessionTime.getTime() <= requestTime.getTime()) {
+      throw new BadRequestException('Không thể xin nghỉ cho buổi học đã qua hoặc đang diễn ra');
+    }
+
     const makeupDate = await this.validateLeaveAndMakeupConflict(
       this.prisma,
       session,
@@ -291,8 +309,6 @@ export class LeaveService {
     );
 
     // Kiểm tra báo trước 4 giờ
-    const requestTime = new Date();
-    const sessionTime = new Date(session.scheduledTime);
     const diffHours = (sessionTime.getTime() - requestTime.getTime()) / (1000 * 60 * 60);
     const isLateLeave = diffHours < 4;
 
@@ -369,7 +385,7 @@ export class LeaveService {
             classId: leave.session.classId,
             scheduledTime: leave.rescheduledTo,
             status: SessionStatus.SCHEDULED,
-            tutorNotes: `Dạy bù cho buổi học ngày ${leave.session.scheduledTime.toLocaleDateString()} bị huỷ do Học sinh nghỉ`,
+            tutorNotes: `Dạy bù cho buổi học ngày ${this.formatVnDate(leave.session.scheduledTime)} bị huỷ do Học sinh nghỉ`,
           },
         });
       }
@@ -414,6 +430,7 @@ export class LeaveService {
         class: {
           select: {
             id: true,
+            status: true,
             student: { select: { fullName: true } },
             tutorRequest: { select: { subject: true, grade: true } },
           },

@@ -11,6 +11,8 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { UserRole } from '@prisma/client';
 import { OtpService } from './otp.service';
+import { MailService } from './mail.service';
+import { SendRegisterOtpDto } from './dto/send-register-otp.dto';
 
 @Injectable()
 export class AuthService {
@@ -18,6 +20,7 @@ export class AuthService {
     private prisma: PrismaService,
     private jwtService: JwtService,
     private otpService: OtpService,
+    private mailService?: MailService,
   ) {}
 
   async login(loginDto: LoginDto) {
@@ -39,7 +42,7 @@ export class AuthService {
     });
 
     if (!user || user.deletedAt) {
-      throw new BadRequestException('Email/Số điện thoại hoặc mật khẩu không chính xác');
+      throw new UnauthorizedException('Email/Số điện thoại hoặc mật khẩu không chính xác');
     }
 
     if (!user.isActive) {
@@ -51,12 +54,12 @@ export class AuthService {
 
     const isPasswordValid = await bcrypt.compare(loginDto.password, user.passwordHash);
     if (!isPasswordValid) {
-      throw new BadRequestException('Email/Số điện thoại hoặc mật khẩu không chính xác');
+      throw new UnauthorizedException('Email/Số điện thoại hoặc mật khẩu không chính xác');
     }
 
     // Tách biệt cổng đăng nhập: chặn ADMIN ở /login (dùng chung thông báo tránh dò tài khoản)
     if (loginDto.portal === 'USER' && user.role === UserRole.ADMIN) {
-      throw new BadRequestException('Email/Số điện thoại hoặc mật khẩu không chính xác');
+      throw new UnauthorizedException('Email/Số điện thoại hoặc mật khẩu không chính xác');
     }
     if (loginDto.portal === 'ADMIN' && user.role !== UserRole.ADMIN) {
       throw new ForbiddenException('Tài khoản này không có quyền truy cập trang Quản trị.');
@@ -120,6 +123,51 @@ export class AuthService {
     return profiles;
   }
 
+  async sendRegisterOtp(dto: SendRegisterOtpDto) {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const existingEmail = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+    });
+    if (existingEmail) {
+      throw new BadRequestException('Email này đã được đăng ký trong hệ thống');
+    }
+
+    if (dto.phone) {
+      const existingPhone = await this.prisma.user.findUnique({
+        where: { phone: dto.phone.trim() },
+      });
+      if (existingPhone) {
+        throw new BadRequestException('Số điện thoại này đã được đăng ký trong hệ thống');
+      }
+    }
+
+    const cooldown = this.otpService.getCooldownRemainingSeconds(normalizedEmail, 'REGISTER_EMAIL');
+    if (cooldown > 0) {
+      throw new BadRequestException(
+        `Vui lòng chờ ${cooldown} giây trước khi yêu cầu gửi lại mã OTP.`,
+      );
+    }
+
+    const otp = this.otpService.generateOtp(normalizedEmail, 'REGISTER_EMAIL');
+    const mailResult = this.mailService
+      ? await this.mailService.sendRegisterOtpEmail({
+          to: normalizedEmail,
+          otp,
+          fullName: dto.fullName,
+        })
+      : { delivered: false };
+
+    return {
+      message: mailResult.delivered
+        ? `Đã gửi mã xác thực OTP gồm 6 chữ số tới email ${normalizedEmail}. Vui lòng kiểm tra hộp thư (kể cả mục Spam/Quảng cáo).`
+        : `Hệ thống chưa cấu hình SMTP Gmail nên chưa gửi được email thật tới ${normalizedEmail}. Vui lòng cấu hình SMTP_USER và SMTP_PASS trong file .env (hoặc xem mã OTP test tại terminal Backend).`,
+      email: normalizedEmail,
+      emailSent: mailResult.delivered,
+      expiresInSeconds: 300,
+      resendAfterSeconds: 60,
+    };
+  }
+
   async register(registerDto: RegisterDto) {
     if (registerDto.role !== UserRole.PARENT && registerDto.role !== UserRole.TUTOR) {
       throw new BadRequestException('Chỉ được phép đăng ký tài khoản Phụ huynh hoặc Gia sư');
@@ -133,8 +181,6 @@ export class AuthService {
       throw new BadRequestException('Số điện thoại này đã được đăng ký');
     }
 
-    const hashedPassword = await bcrypt.hash(registerDto.password, 10);
-
     const normalizedEmail = registerDto.email.trim().toLowerCase();
     const existingEmail = await this.prisma.user.findUnique({
       where: { email: normalizedEmail },
@@ -142,6 +188,11 @@ export class AuthService {
     if (existingEmail) {
       throw new BadRequestException('Email này đã được đăng ký');
     }
+
+    // Xác thực mã OTP 6 số đã gửi về Email trước khi tạo tài khoản
+    this.otpService.verifyAndConsumeOtp(normalizedEmail, 'REGISTER_EMAIL', registerDto.otp);
+
+    const hashedPassword = await bcrypt.hash(registerDto.password, 10);
 
     const user = await this.prisma.$transaction(async (tx) => {
       const createdUser = await tx.user.create({

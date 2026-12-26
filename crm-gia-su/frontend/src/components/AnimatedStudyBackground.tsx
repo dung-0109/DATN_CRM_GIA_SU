@@ -94,6 +94,22 @@ export default function AnimatedStudyBackground({
   const { isDark } = useTheme();
   const c = (isDark ? DARK_CONFIG : LIGHT_CONFIG)[intensity];
   const posClass = position === 'fixed' ? 'fixed' : 'absolute';
+
+  // Khu vực làm việc (Admin / Gia sư / Phụ huynh): nền tĩnh dịu mắt, không hiệu ứng động hay lưới cố định gây ảo giác khi cuộn bảng
+  if (intensity === 'subtle') {
+    return (
+      <div
+        aria-hidden="true"
+        className={`${posClass} inset-0 z-0 overflow-hidden pointer-events-none select-none transition-colors duration-200`}
+        style={{
+          background: isDark
+            ? 'linear-gradient(180deg, #0b1120 0%, #0f172a 100%)'
+            : 'linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%)',
+        }}
+      />
+    );
+  }
+
   const iconCardCls = isDark
     ? 'bg-slate-900/75 border-indigo-400/20 shadow-lg shadow-slate-950/50'
     : 'bg-white/80 border-white shadow-sm';

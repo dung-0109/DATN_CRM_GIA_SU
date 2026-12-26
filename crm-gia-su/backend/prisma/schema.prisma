@@ -18,6 +18,7 @@ enum UserRole {
 }
 
 enum RequestStatus {
+  DRAFT
   NEW
   CONSULTING
   PUBLISHED
@@ -53,6 +54,13 @@ enum ApprovalStatus {
   APPROVED
   REJECTED
   NEED_UPDATE
+}
+
+enum ProfileChangeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  APPLIED
 }
 
 enum ReviewStatus {
@@ -257,10 +265,31 @@ model Tutor {
   trialAssignments  TrialAssignment[]
   karmaLogs         KarmaLog[]
   warrantyClaims    WarrantyClaim[]    @relation("WarrantyOldTutor")
+  changeRequests    TutorProfileChangeRequest[]
 
   @@index([status, approvalStatus, deletedAt])
   @@index([karmaScore])
   @@map("tutors")
+}
+
+model TutorProfileChangeRequest {
+  id            String              @id @default(uuid()) @db.Uuid
+  tutorId       String              @map("tutor_id") @db.Uuid
+  version       Int
+  status        ProfileChangeStatus @default(PENDING)
+  changedFields String[]            @map("changed_fields")
+  oldSnapshot   Json                @map("old_snapshot")
+  newSnapshot   Json                @map("new_snapshot")
+  reviewNote    String?             @map("review_note") @db.Text
+  reviewedById  String?             @map("reviewed_by_id") @db.Uuid
+  createdAt     DateTime            @default(now()) @map("created_at")
+  reviewedAt    DateTime?           @map("reviewed_at")
+
+  tutor Tutor @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+
+  @@index([tutorId, status])
+  @@index([tutorId, version])
+  @@map("tutor_profile_change_requests")
 }
 
 model TutorSubject {
@@ -315,23 +344,35 @@ model TutorRequest {
   depositAmount         Decimal?      @map("deposit_amount") @db.Decimal(10, 2)
   depositPaid           Boolean       @default(false) @map("deposit_paid")
   depositPaidAt         DateTime?     @map("deposit_paid_at")
+  depositReceiptUrl     String?       @map("deposit_receipt_url") @db.VarChar(500)
+  depositSubmittedAt    DateTime?     @map("deposit_submitted_at")
+  depositRejectReason   String?       @map("deposit_reject_reason") @db.Text
   tutorGenderPref       String        @map("tutor_gender_pref") @db.VarChar(10)
   learningMode          String?       @default("OFFLINE") @map("learning_mode") @db.VarChar(20)
+  province              String?       @db.VarChar(50)
+  district              String?       @db.VarChar(50)
   address               String?       @db.VarChar(255)
   tutorTypePref         String?       @default("ANY") @map("tutor_type_pref") @db.VarChar(20)
   requirements          String?       @db.Text
-  trialScheduleClient   String?       @map("trial_schedule_client") @db.Text
-  trialScheduleTutor    String?       @map("trial_schedule_tutor") @db.Text
-  trialDate             DateTime?     @map("trial_date")
-  trialCompleted        Boolean       @default(false) @map("trial_completed")
-  trialCompletedAt      DateTime?     @map("trial_completed_at")
-  tutorTrialNotes       String?       @map("tutor_trial_notes") @db.Text
-  clientTrialPassed     Boolean?      @map("client_trial_passed")
-  clientTrialFeedback   String?       @map("client_trial_feedback") @db.Text
-  adminTrialVerdict     String?       @map("admin_trial_verdict") @db.VarChar(30)
-  adminTrialNote        String?       @map("admin_trial_note") @db.Text
-  finalSessionsPerWeek  Int?          @map("final_sessions_per_week")
-  status                RequestStatus
+  trialScheduleClient       String?       @map("trial_schedule_client") @db.Text
+  trialScheduleTutor        String?       @map("trial_schedule_tutor") @db.Text
+  trialDate                 DateTime?     @map("trial_date")
+  trialStartTime            String?       @map("trial_start_time") @db.VarChar(10)
+  trialEndTime              String?       @map("trial_end_time") @db.VarChar(10)
+  trialCompleted            Boolean       @default(false) @map("trial_completed")
+  trialCompletedAt          DateTime?     @map("trial_completed_at")
+  tutorTrialNotes           String?       @map("tutor_trial_notes") @db.Text
+  clientTrialPassed         Boolean?      @map("client_trial_passed")
+  clientTrialFeedback       String?       @map("client_trial_feedback") @db.Text
+  proposedOfficialSchedules Json?         @map("proposed_official_schedules")
+  proposedStartDate         DateTime?     @map("proposed_start_date")
+  tutorOfficialAccepted     Boolean?      @map("tutor_official_accepted")
+  tutorOfficialNote         String?       @map("tutor_official_note") @db.Text
+  publishedAt               DateTime?     @map("published_at")
+  adminTrialVerdict         String?       @map("admin_trial_verdict") @db.VarChar(30)
+  adminTrialNote            String?       @map("admin_trial_note") @db.Text
+  finalSessionsPerWeek      Int?          @map("final_sessions_per_week")
+  status                    RequestStatus
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
@@ -629,11 +670,14 @@ model Review {
   rating              Int             @default(5)
   comment             String?         @db.Text
   status              ReviewStatus    @default(VISIBLE)
+  isFeatured          Boolean         @default(false) @map("is_featured")
   adminResponse       String?         @map("admin_response") @db.Text
   isComplaint         Boolean         @default(false) @map("is_complaint")
   complaintStatus     ComplaintStatus @default(NONE) @map("complaint_status")
   complaintResolution String?         @map("complaint_resolution") @db.Text
+  editHistory         Json?           @map("edit_history")
   createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @default(now()) @updatedAt @map("updated_at")
 
   // Relations
   class  Class  @relation(fields: [classId], references: [id])
@@ -743,4 +787,13 @@ model KarmaLog {
 
   @@index([tutorId, createdAt])
   @@map("karma_logs")
+}
+
+// Cấu hình hệ thống dạng key-value (VD: tài khoản ngân hàng nhận cọc của trung tâm)
+model SystemSetting {
+  key       String   @id @db.VarChar(100)
+  value     Json
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("system_settings")
 }

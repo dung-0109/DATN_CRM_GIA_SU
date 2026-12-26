@@ -310,6 +310,11 @@ export class ReviewTutorDto {
   @IsString()
   @MaxLength(1000)
   notes?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  sections?: string[];
 }
 
 export class RespondReviewDto {
@@ -317,4 +322,26 @@ export class RespondReviewDto {
   @IsNotEmpty({ message: 'Nội dung phản hồi không được để trống' })
   @MaxLength(1000)
   response: string;
+}
+
+export class UpdateDepositBankConfigDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Vui lòng chọn ngân hàng nhận cọc' })
+  @MaxLength(100)
+  bankName: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Vui lòng cung cấp mã ngân hàng VietQR' })
+  @MaxLength(30)
+  bankCode: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Vui lòng nhập số tài khoản nhận cọc' })
+  @MaxLength(50)
+  accountNumber: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Vui lòng nhập tên chủ tài khoản' })
+  @MaxLength(120)
+  accountHolder: string;
 }

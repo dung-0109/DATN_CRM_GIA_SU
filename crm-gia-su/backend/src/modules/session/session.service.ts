@@ -48,16 +48,33 @@ export class SessionService {
       where: { status: 'DISPUTED', deletedAt: null },
       include: {
         class: {
-          include: { student: true, tutor: true, parent: true }
-        }
+          include: {
+            student: { select: { id: true, fullName: true, grade: true } },
+            tutor: {
+              select: {
+                id: true,
+                fullName: true,
+                user: { select: { phone: true } },
+              },
+            },
+            parent: {
+              select: {
+                id: true,
+                fullName: true,
+                user: { select: { phone: true } },
+              },
+            },
+            tutorRequest: { select: { subject: true, grade: true } },
+          },
+        },
       },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
     });
 
-    return disputes.map(d => ({
+    return disputes.map((d) => ({
       ...d,
       parent: d.class.parent,
-      reason: d.disputeReason
+      reason: d.disputeReason,
     }));
   }
 
@@ -203,6 +220,9 @@ export class SessionService {
       }
       if (existing.status !== SessionStatus.SCHEDULED) {
         throw new BadRequestException('Buổi học này không ở trạng thái chờ học (SCHEDULED) để điểm danh');
+      }
+      if (existing.scheduledTime.getTime() > Date.now() + 30 * 60 * 1000) {
+        throw new BadRequestException('Chưa đến giờ học (chỉ mở điểm danh trước giờ bắt đầu tối đa 30 phút)');
       }
 
       const actualStart = dto.startTime ? new Date(dto.startTime) : existing.scheduledTime;

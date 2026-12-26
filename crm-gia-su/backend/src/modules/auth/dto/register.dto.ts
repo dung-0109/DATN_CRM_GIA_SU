@@ -21,4 +21,8 @@ export class RegisterDto {
   @IsNotEmpty({ message: 'Role không được để trống' })
   @IsIn([UserRole.PARENT, UserRole.TUTOR], { message: 'Role phải là PARENT hoặc TUTOR' })
   role: UserRole;
+
+  @IsNotEmpty({ message: 'Vui lòng nhập mã xác thực OTP đã gửi về email' })
+  @Matches(/^\d{6}$/, { message: 'Mã OTP phải gồm đúng 6 chữ số' })
+  otp: string;
 }

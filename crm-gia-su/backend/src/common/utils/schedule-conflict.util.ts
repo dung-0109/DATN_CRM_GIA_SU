@@ -77,6 +77,97 @@ export function parseScheduleNotesSlots(scheduleNotes?: string | null): SimpleSc
 }
 
 /**
+ * Trích xuất cả khung giờ cụ thể "(HH:MM - HH:MM)" lẫn ca buổi chung chung ("Sáng/Chiều/Tối Thứ 2..7/CN")
+ * để chống trùng lịch giữa các đơn ứng tuyển / yêu cầu chỉ mới ghi ca học dự kiến.
+ * Quy ước khung giờ mặc định khi không ghi giờ cụ thể:
+ *  - Sáng: 07:00 - 12:00
+ *  - Chiều: 13:00 - 18:00
+ *  - Tối: 18:00 - 22:00
+ */
+export function parseScheduleNotesSlotsWithShifts(scheduleNotes?: string | null): SimpleScheduleSlot[] {
+  if (!scheduleNotes) return [];
+  const exactSlots = parseScheduleNotesSlots(scheduleNotes);
+  if (exactSlots.length > 0) return exactSlots;
+
+  const shiftWindows: Record<string, [string, string]> = {
+    sáng: ['07:00', '12:00'],
+    chiều: ['13:00', '18:00'],
+    tối: ['18:00', '22:00'],
+  };
+
+  const slots: SimpleScheduleSlot[] = [];
+  const seen = new Set<string>();
+  const shiftRegex = /(Sáng|Chiều|Tối)\s*(Thứ\s*[2-7]|Chủ\s*Nhật|T[2-7]|CN)/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = shiftRegex.exec(scheduleNotes)) !== null) {
+    const shiftKey = match[1].toLowerCase();
+    const window = shiftWindows[shiftKey];
+    if (!window) continue;
+
+    const rawDay = match[2].replace(/\s+/g, '').toLowerCase();
+    let dayOfWeek = 2;
+    if (rawDay === 'chủnhật' || rawDay === 'cn') {
+      dayOfWeek = 8;
+    } else {
+      const digit = parseInt(rawDay.replace(/[^\d]/g, ''), 10);
+      if (digit >= 2 && digit <= 7) dayOfWeek = digit;
+    }
+    const key = `${dayOfWeek}:${window[0]}-${window[1]}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      slots.push({ dayOfWeek, slotStart: window[0], slotEnd: window[1] });
+    }
+  }
+  return slots;
+}
+
+/**
+ * Kiểm tra xem 2 tập slot có giao nhau theo thứ và khung giờ (hoặc ca buổi) hay không.
+ * Trả về mô tả tiếng Việt ngắn gọn nếu trùng, hoặc null nếu không trùng.
+ */
+export function findSlotListOverlap(
+  existingSlots: SimpleScheduleSlot[],
+  candidateSlots: SimpleScheduleSlot[],
+  existingLabel?: string,
+): string | null {
+  for (const cand of candidateSlots) {
+    let candDay: number;
+    try {
+      candDay = normalizeDayOfWeek(cand.dayOfWeek);
+    } catch {
+      continue;
+    }
+    const candStart = parseTimeToMinutes(cand.slotStart);
+    const candEnd = parseTimeToMinutes(cand.slotEnd);
+
+    for (const ex of existingSlots) {
+      let exDay: number;
+      try {
+        exDay = normalizeDayOfWeek(ex.dayOfWeek);
+      } catch {
+        continue;
+      }
+      if (candDay !== exDay) continue;
+
+      const exStart = parseTimeToMinutes(ex.slotStart);
+      const exEnd = parseTimeToMinutes(ex.slotEnd);
+      if (timeRangesOverlap(candStart, candEnd, exStart, exEnd)) {
+        const dayStr = dayLabelFromCanonical(candDay);
+        const slotDesc =
+          cand.slotStart === ex.slotStart && cand.slotEnd === ex.slotEnd
+            ? `${ex.slotStart} – ${ex.slotEnd}`
+            : `${cand.slotStart}–${cand.slotEnd} vs ${ex.slotStart}–${ex.slotEnd}`;
+        return existingLabel
+          ? `Trùng lịch vào ${dayStr} (${slotDesc}) với ${existingLabel}`
+          : `Trùng lịch vào ${dayStr} (${slotDesc})`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Kiểm tra xem danh sách slot mới có tự chồng chéo nhau hoặc trùng với danh sách lịch cố định hiện có hay không.
  */
 export function findScheduleOverlap(

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
   ArrowDownRight,
@@ -15,7 +15,6 @@ import {
   Star,
   DollarSign,
   FileText,
-  Printer,
   X,
   Search,
   RotateCcw,
@@ -27,6 +26,7 @@ import {
 import api from '../../services/api';
 import PageTemplate from '../../components/PageTemplate';
 import ConfirmModal from '../../components/ConfirmModal';
+import MonthInput from '../../components/MonthInput';
 import { TutorReviewsContent } from './TutorReviews';
 import toast from 'react-hot-toast';
 import { formatDate, formatDateTime } from '../../utils/date';
@@ -173,14 +173,21 @@ function PaginationFooter({
   );
 }
 
-export default function TutorTransactions() {
+export default function TutorTransactions({
+  initialTab,
+}: {
+  initialTab?: 'deposits' | 'slips' | 'earnings' | 'history';
+}) {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryTab = searchParams.get('tab');
   const queryMonth = searchParams.get('month');
   const validTabs = ['deposits', 'slips', 'earnings', 'history', 'reviews'] as const;
   type TxTab = (typeof validTabs)[number];
-  const resolveTab = (t: string | null): TxTab =>
-    t && (validTabs as readonly string[]).includes(t) ? (t as TxTab) : 'deposits';
+  const resolveTab = (t: string | null): TxTab => {
+    if (t && (validTabs as readonly string[]).includes(t)) return t as TxTab;
+    return initialTab || 'deposits';
+  };
 
   const [activeTab, setActiveTabState] = useState<TxTab>(() => resolveTab(queryTab));
   const [deposits, setDeposits] = useState<any[]>([]);
@@ -224,6 +231,18 @@ export default function TutorTransactions() {
   const [receiptModal, setReceiptModal] = useState<{ type: 'DEPOSIT' | 'REFUND'; data: any } | null>(null);
 
   const setActiveTab = (tab: TxTab) => {
+    if (initialTab) {
+      if (tab === 'earnings') {
+        navigate('/tutor/earnings');
+        return;
+      }
+      if (tab === 'slips') {
+        navigate('/tutor/refund-slips');
+        return;
+      }
+      setActiveTabState(tab);
+      return;
+    }
     setActiveTabState(tab);
     const next = new URLSearchParams(searchParams);
     if (tab !== 'deposits') next.set('tab', tab);
@@ -241,7 +260,7 @@ export default function TutorTransactions() {
 
   useEffect(() => {
     setActiveTabState(resolveTab(queryTab));
-  }, [queryTab]);
+  }, [queryTab, initialTab]);
 
   const fetchMonthlySummary = async (ym: string) => {
     const [yearStr, monthStr] = ym.split('-');
@@ -465,13 +484,42 @@ export default function TutorTransactions() {
     return `${m}/${y}`;
   }, [selectedMonth]);
 
+  const pageTitle =
+    activeTab === 'slips'
+      ? 'Phiếu Hoàn Cọc'
+      : activeTab === 'earnings'
+        ? 'Đối Soát Thu Nhập Tháng'
+        : 'Tiền Cọc & Lịch Sử Ví';
+  const pageSubtitle =
+    activeTab === 'slips'
+      ? 'Theo dõi tiến độ chuyển khoản hoàn cọc từ trung tâm và xác nhận đã nhận tiền'
+      : activeTab === 'earnings'
+        ? 'Tổng hợp số buổi đã xác nhận và thu nhập giảng dạy theo từng tháng'
+        : 'Theo dõi các khoản ký quỹ nhận lớp và lịch sử giao dịch tài chính';
+
   return (
     <PageTemplate
-      title="Ví tiền cọc & Đối soát thu nhập"
-      subtitle="Theo dõi ký quỹ nhận lớp, phiếu hoàn cọc, lịch sử giao dịch và tổng hợp học phí theo tháng"
-      badge="Ví & Đối soát"
+      title={pageTitle}
+      subtitle={pageSubtitle}
+      badge="Tài chính & Ký quỹ"
     >
       <div className="space-y-5 text-left font-sans text-slate-700">
+        {/* Tiêu đề mục con */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 px-5 py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
+          <div>
+            <h2 className="text-base font-extrabold text-slate-800">{pageTitle}</h2>
+            <p className="text-xs text-slate-400 mt-0.5">{pageSubtitle}</p>
+          </div>
+          <button
+            type="button"
+            onClick={fetchData}
+            disabled={loading}
+            className="px-3.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-60 self-start sm:self-center"
+          >
+            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Làm mới
+          </button>
+        </div>
+
         {/* 4 thẻ KPI tổng quan */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 print:hidden">
           <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex flex-col justify-between">
@@ -551,80 +599,35 @@ export default function TutorTransactions() {
           </button>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex items-center justify-between gap-3 flex-wrap print:hidden">
-          <div className="flex items-center gap-1 overflow-x-auto bg-white rounded-xl shadow-xs p-1 border border-slate-200/80 max-w-full">
-            <button
-              type="button"
-              onClick={() => setActiveTab('deposits')}
-              className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'deposits'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <ShieldCheck size={14} /> Tiền cọc ({deposits.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('slips')}
-              className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'slips'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <ArrowDownRight size={14} /> Phiếu hoàn cọc ({refundSlips.length})
-              {kpi.pendingConfirmCount > 0 && (
-                <span className="px-1.5 py-0.5 text-[10px] font-black rounded-full bg-amber-400 text-slate-900 leading-none">
-                  {kpi.pendingConfirmCount}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('earnings')}
-              className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'earnings'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <DollarSign size={14} /> Đối soát tháng
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('history')}
-              className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'history'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <Clock size={14} /> Lịch sử ví ({transactions.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('reviews')}
-              className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'reviews'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <Star size={14} /> Đánh giá ({reviews.length})
-            </button>
+        {/* Chuyển đổi nhanh giữa Tiền cọc và Lịch sử ví */}
+        {(activeTab === 'deposits' || activeTab === 'history') && (
+          <div className="flex items-center justify-between gap-3 flex-wrap print:hidden">
+            <div className="flex items-center gap-1 overflow-x-auto bg-white rounded-xl shadow-xs p-1 border border-slate-200/80 max-w-full">
+              <button
+                type="button"
+                onClick={() => setActiveTab('deposits')}
+                className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  activeTab === 'deposits'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <ShieldCheck size={14} /> Tiền cọc ({deposits.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('history')}
+                className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  activeTab === 'history'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Clock size={14} /> Lịch sử ví ({transactions.length})
+              </button>
+            </div>
           </div>
-
-          <button
-            type="button"
-            onClick={fetchData}
-            disabled={loading}
-            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Làm mới
-          </button>
-        </div>
+        )}
 
         {/* Tab 1: Quản lý tiền cọc nhận lớp */}
         {activeTab === 'deposits' && (() => {
@@ -636,7 +639,7 @@ export default function TutorTransactions() {
 
           return (
             <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-              <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/60 space-y-3">
                 <div>
                   <h3 className="text-sm font-bold text-slate-800">Danh sách tiền cọc nhận lớp</h3>
                   <p className="text-[11px] text-slate-400 mt-0.5">
@@ -644,7 +647,7 @@ export default function TutorTransactions() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative min-w-[200px] flex-1 sm:flex-none">
+                  <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
                     <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"
@@ -712,7 +715,8 @@ export default function TutorTransactions() {
                           <th className="px-4 py-3 text-left">Phụ huynh</th>
                           <th className="px-4 py-3 text-right">Tiền cọc</th>
                           <th className="px-4 py-3 text-center">Trạng thái</th>
-                          <th className="px-5 py-3 text-left">Ghi chú & Chứng từ</th>
+                          <th className="px-4 py-3 text-left">Ghi chú</th>
+                          <th className="px-5 py-3 text-right">Thao tác</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -736,19 +740,22 @@ export default function TutorTransactions() {
                             <td className="px-4 py-3.5 text-center">
                               {getDepositStatusBadge(item.depositStatus)}
                             </td>
-                            <td className="px-5 py-3.5">
+                            <td className="px-4 py-3.5">
                               <div className="text-slate-600 max-w-xs line-clamp-2">
                                 {item.depositReason ||
                                   (item.depositStatus === 'HELD'
                                     ? 'Đang giữ cọc trong thời gian dạy thử / vận hành'
                                     : 'Không có ghi chú')}
                               </div>
+                            </td>
+                            <td className="px-5 py-3.5 text-right whitespace-nowrap">
                               <button
                                 type="button"
+                                title="Xem / In phiếu ký quỹ"
                                 onClick={() => setReceiptModal({ type: 'DEPOSIT', data: item })}
-                                className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-700 hover:underline cursor-pointer"
+                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
                               >
-                                <FileText size={11} /> Xem / In phiếu ký quỹ
+                                <FileText size={15} />
                               </button>
                             </td>
                           </tr>
@@ -781,7 +788,7 @@ export default function TutorTransactions() {
 
           return (
             <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-              <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/60 space-y-3">
                 <div>
                   <h3 className="text-sm font-bold text-slate-800">Phiếu hoàn cọc</h3>
                   <p className="text-[11px] text-slate-400 mt-0.5">
@@ -789,7 +796,7 @@ export default function TutorTransactions() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative min-w-[200px] flex-1 sm:flex-none">
+                  <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
                     <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"
@@ -858,7 +865,7 @@ export default function TutorTransactions() {
                           <th className="px-4 py-3 text-right">Số tiền hoàn</th>
                           <th className="px-4 py-3 text-left">Trạng thái</th>
                           <th className="px-4 py-3 text-left">Chuyển khoản</th>
-                          <th className="px-5 py-3 text-center">Thao tác</th>
+                          <th className="px-5 py-3 text-right">Thao tác</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -879,26 +886,26 @@ export default function TutorTransactions() {
                             </td>
                             <td className="px-4 py-3.5">
                               {getSlipStatusBadge(slip.status)}
-                              {slip.disputeReason && (
+                              {(slip.disputeNote || slip.disputeReason) && (
                                 <div className="mt-1.5 p-1.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-[11px] max-w-[200px]">
-                                  <strong>Khiếu nại:</strong> {slip.disputeReason}
+                                  <strong>Khiếu nại:</strong> {slip.disputeNote || slip.disputeReason}
                                 </div>
                               )}
                             </td>
                             <td className="px-4 py-3.5">
-                              {slip.transferRefCode ? (
+                              {(slip.transferredAt || slip.transferTxCode || slip.transferRefCode) ? (
                                 <div>
-                                  <div className="text-slate-700 font-mono">
-                                    Mã GD: <strong>{slip.transferRefCode}</strong>
+                                  <div className="text-slate-700 font-semibold">
+                                    Đã chuyển khoản
                                   </div>
                                   {slip.transferredAt && (
                                     <div className="text-[10px] text-slate-400 mt-0.5">
                                       {formatDateTime(slip.transferredAt)}
                                     </div>
                                   )}
-                                  {slip.receiptUrl && (
+                                  {(slip.receiptImageUrl || slip.receiptUrl) && (
                                     <a
-                                      href={slip.receiptUrl}
+                                      href={slip.receiptImageUrl || slip.receiptUrl}
                                       target="_blank"
                                       rel="noreferrer"
                                       className="inline-flex items-center gap-1 text-[11px] text-indigo-600 mt-1 hover:underline font-semibold"
@@ -911,47 +918,37 @@ export default function TutorTransactions() {
                                 <span className="text-slate-400 italic">Chưa chuyển khoản</span>
                               )}
                             </td>
-                            <td className="px-5 py-3.5 text-center whitespace-nowrap">
-                              {slip.status === 'TRANSFERRED' && (
-                                <div className="flex flex-col gap-1.5 items-center justify-center mb-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmReceiptSlip(slip)}
-                                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-[11px] shadow-xs inline-flex items-center gap-1 cursor-pointer transition-colors"
-                                  >
-                                    <Check size={12} /> Đã nhận tiền
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setDisputeModal({ isOpen: true, slipId: slip.id })}
-                                    className="px-3 py-1 bg-white border border-rose-300 text-rose-600 hover:bg-rose-50 font-semibold rounded-lg text-[11px] inline-flex items-center gap-1 cursor-pointer transition-colors"
-                                  >
-                                    <AlertCircle size={12} /> Báo chưa nhận
-                                  </button>
-                                </div>
-                              )}
-                              {slip.status === 'COMPLETED' && (
-                                <span className="text-[11px] text-emerald-600 font-semibold inline-flex items-center gap-1 mb-1">
-                                  <CheckCircle size={12} /> Đã tất toán
-                                </span>
-                              )}
-                              {slip.status === 'DISPUTED' && (
-                                <span className="text-[11px] text-rose-600 font-semibold inline-flex items-center gap-1 mb-1">
-                                  <Clock size={12} /> Chờ Admin xử lý
-                                </span>
-                              )}
-                              {slip.status === 'PENDING_TRANSFER' && (
-                                <span className="text-[11px] text-amber-600 font-semibold block mb-1">
-                                  Chờ quản trị viên xử lý
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setReceiptModal({ type: 'REFUND', data: slip })}
-                                className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
-                              >
-                                <FileText size={11} /> Xem / In biên nhận
-                              </button>
+                            <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                {slip.status === 'TRANSFERRED' && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      title="Xác nhận đã nhận đủ tiền hoàn cọc"
+                                      onClick={() => setConfirmReceiptSlip(slip)}
+                                      className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 transition-colors cursor-pointer"
+                                    >
+                                      <Check size={15} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      title="Báo chưa nhận được tiền / Khiếu nại"
+                                      onClick={() => setDisputeModal({ isOpen: true, slipId: slip.id })}
+                                      className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 transition-colors cursor-pointer"
+                                    >
+                                      <AlertCircle size={15} />
+                                    </button>
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  title="Xem / In biên nhận hoàn cọc"
+                                  onClick={() => setReceiptModal({ type: 'REFUND', data: slip })}
+                                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
+                                >
+                                  <FileText size={15} />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -990,19 +987,11 @@ export default function TutorTransactions() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <input
-                    type="month"
+                  <MonthInput
                     value={selectedMonth}
-                    onChange={(e) => setSelectedMonth(e.target.value)}
-                    className="print:hidden px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 outline-none focus:border-indigo-500"
+                    onChange={setSelectedMonth}
+                    className="focus-within:border-indigo-500"
                   />
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="print:hidden px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
-                  >
-                    <Printer size={13} /> In / Xuất PDF
-                  </button>
                   <div className="px-3.5 py-1.5 bg-emerald-50 border border-emerald-200 rounded-xl text-right">
                     <div className="text-[10px] font-bold uppercase text-emerald-700">
                       {totalConfirmed} buổi đã xác nhận
@@ -1082,7 +1071,7 @@ export default function TutorTransactions() {
 
           return (
             <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
-              <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/60 space-y-3">
                 <div>
                   <h3 className="text-sm font-bold text-slate-800">Lịch sử giao dịch tiền cọc</h3>
                   <p className="text-[11px] text-slate-400 mt-0.5">
@@ -1090,7 +1079,7 @@ export default function TutorTransactions() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative min-w-[200px] flex-1 sm:flex-none">
+                  <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
                     <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"
@@ -1380,33 +1369,28 @@ export default function TutorTransactions() {
                   </strong>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Mã giao dịch chuyển khoản:</span>
-                  <strong className="font-mono">{receiptModal.data.transferRefCode || 'Chưa cập nhật'}</strong>
+                  <span className="text-slate-500">Thời gian chuyển khoản:</span>
+                  <strong className="font-mono">
+                    {receiptModal.data.transferredAt ? formatDateTime(receiptModal.data.transferredAt) : 'Chưa chuyển'}
+                  </strong>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-500">Trạng thái phiếu:</span>
                   <strong>{SLIP_STATUS_LABELS[receiptModal.data.status] || receiptModal.data.status}</strong>
                 </div>
                 <div className="pt-2 border-t border-slate-200 text-[11px] text-slate-600">
-                  <strong>Lý do hoàn:</strong> {receiptModal.data.reason || 'Hoàn cọc theo quyết định của Ban quản trị'}
+                  <strong>Lý do hoàn:</strong> {receiptModal.data.reasonNote || receiptModal.data.reason || 'Hoàn cọc theo quyết định của Ban quản trị'}
                 </div>
               </div>
             )}
 
-            <div className="print:hidden flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setReceiptModal(null)}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
               >
                 Đóng
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
-              >
-                <Printer size={13} /> In / Lưu PDF
               </button>
             </div>
           </div>

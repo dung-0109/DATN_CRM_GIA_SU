@@ -8,6 +8,7 @@ import {
 import api from '../../services/api';
 import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
+import { formatDateTime } from '../../utils/date';
 
 export default function TutorPortal() {
   const [classes, setClasses] = useState<any[]>([]);
@@ -128,7 +129,15 @@ export default function TutorPortal() {
   const activeTeachingCount = classes.filter((c) => c.status === 'TEACHING').length;
   const pendingDepositCount = classes.filter((c) => c.status === 'DEPOSIT').length;
   const trialClassesCount = classes.filter((c) => c.status === 'TRIAL').length;
-  const karmaScore = profileInfo?.karmaScore || 100;
+  const karmaScore = Number(profileInfo?.karmaScore ?? 100);
+  const karmaMeta =
+    karmaScore >= 110
+      ? { label: 'Gia sư Uy tín', text: 'text-emerald-600', bg: 'bg-emerald-50 text-emerald-600' }
+      : karmaScore >= 60
+      ? { label: 'Bình thường', text: 'text-indigo-600', bg: 'bg-indigo-50 text-indigo-600' }
+      : karmaScore >= 40
+      ? { label: 'Cảnh báo uy tín', text: 'text-amber-600', bg: 'bg-amber-50 text-amber-600' }
+      : { label: 'Tạm khóa nhận lớp', text: 'text-rose-600', bg: 'bg-rose-50 text-rose-600' };
   const isApproved = profileInfo?.approvalStatus === 'APPROVED' || profileInfo?.status === 'ACTIVE';
   const actionCount =
     pendingDepositCount +
@@ -219,15 +228,15 @@ export default function TutorPortal() {
           {/* Card 3: Điểm Karma Uy Tín */}
           <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Điểm Uy Tín (Karma)</span>
-              <div className="text-2xl font-black text-emerald-600 mt-1 flex items-baseline gap-1">
-                {karmaScore} <span className="text-xs text-slate-400 font-normal">/ 100</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">Điểm Tín Nhiệm Karma</span>
+              <div className={`text-2xl font-black mt-1 flex items-baseline gap-1 ${karmaMeta.text}`}>
+                {karmaScore} <span className="text-xs text-slate-400 font-normal">/ 150</span>
               </div>
-              <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1 mt-0.5">
-                <Award size={12} /> Hạng tiêu chuẩn cao
+              <span className={`text-[11px] font-semibold flex items-center gap-1 mt-0.5 ${karmaMeta.text}`}>
+                <Award size={12} /> {karmaMeta.label}
               </span>
             </div>
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-bold ${karmaMeta.bg}`}>
               <Award size={22} />
             </div>
           </div>
@@ -281,7 +290,7 @@ export default function TutorPortal() {
                   </div>
                 </div>
                 <Link
-                  to="/tutor/attendance?tab=LEAVES"
+                  to="/tutor/leaves"
                   className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors shrink-0 text-center"
                 >
                   Duyệt lịch bù &rarr;
@@ -395,7 +404,7 @@ export default function TutorPortal() {
                       {s.classObj?.tutorRequest?.subject || 'Môn học'} — HS: {s.classObj?.student?.fullName}
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5">
-                      Phụ huynh: <strong>{s.classObj?.parent?.fullName}</strong> • {new Date(s.scheduledTime || s.sessionDate).toLocaleString('vi-VN')}
+                      Phụ huynh: <strong>{s.classObj?.parent?.fullName}</strong> • {formatDateTime(s.scheduledTime || s.sessionDate)}
                     </div>
                   </div>
                   <Link
@@ -530,7 +539,7 @@ export default function TutorPortal() {
 
             {/* Module 2 */}
             <Link
-              to="/tutor/jobs"
+              to="/tutor/applications"
               className="p-5 bg-white hover:bg-indigo-50/40 border border-slate-200/80 hover:border-indigo-200 rounded-2xl shadow-xs transition-all group flex flex-col justify-between space-y-3"
             >
               <div className="flex items-center gap-3">
@@ -538,12 +547,12 @@ export default function TutorPortal() {
                   <BookOpen size={20} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-slate-800">2. Nhận lớp & Dạy thử</h4>
-                  <span className="text-[11px] text-slate-400 block mt-0.5">Sàn việc, cọc VietQR</span>
+                  <h4 className="text-xs font-bold text-slate-800">2. Lớp đã ứng tuyển</h4>
+                  <span className="text-[11px] text-slate-400 block mt-0.5">Theo dõi đơn, cọc VietQR</span>
                 </div>
               </div>
               <span className="text-[11px] font-bold text-amber-600 group-hover:translate-x-1 transition-transform flex items-center gap-1">
-                Vào sàn việc &rarr;
+                Xem tiến trình &rarr;
               </span>
             </Link>
 

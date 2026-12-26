@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LogOut,
   User,
@@ -43,12 +43,20 @@ interface PageTemplateProps {
   children: React.ReactNode;
 }
 
-interface NavItem {
+interface NavChildItem {
   label: string;
   path: string;
+  matchFn?: (pathname: string, query: URLSearchParams) => boolean;
+}
+
+interface NavItem {
+  id?: string;
+  label: string;
+  path?: string;
   icon: any;
   exact?: boolean;
   isHighlight?: boolean;
+  children?: NavChildItem[];
 }
 
 interface NavSection {
@@ -59,6 +67,7 @@ interface NavSection {
 export default function PageTemplate({ title, subtitle, badge, children }: PageTemplateProps) {
   const { activeProfile, logout, user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
   const isClientPortal = location.pathname.startsWith('/client');
   const isTutorPortal = location.pathname.startsWith('/tutor');
@@ -182,11 +191,11 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
           });
           const sLeaves = leavesRes.status === 'fulfilled' ? leavesRes.value.data?.studentLeaves || [] : [];
           sLeaves.filter((l: any) => l.status === 'PENDING').forEach((l: any) => {
-            items.push({ id: `sl-${l.id}`, title: 'Học sinh xin nghỉ / học bù', desc: l.reason || 'Chờ bạn xác nhận lịch bù', link: '/tutor/attendance?tab=LEAVES', tone: 'sky' });
+            items.push({ id: `sl-${l.id}`, title: 'Học sinh xin nghỉ / học bù', desc: l.reason || 'Chờ bạn xác nhận lịch bù', link: '/tutor/leaves', tone: 'sky' });
           });
           const slips = slipRes.status === 'fulfilled' && Array.isArray(slipRes.value.data) ? slipRes.value.data : [];
           slips.filter((s: any) => s.status === 'TRANSFERRED').forEach((s: any) => {
-            items.push({ id: `rf-${s.id}`, title: 'Đã chuyển tiền hoàn cọc', desc: `Mã GD: ${s.transferRefCode || ''} • Xác nhận đã nhận`, link: '/tutor/transactions', tone: 'emerald' });
+            items.push({ id: `rf-${s.id}`, title: 'Đã chuyển tiền hoàn cọc', desc: `Mã GD: ${s.transferRefCode || ''} • Xác nhận đã nhận`, link: '/tutor/refund-slips', tone: 'emerald' });
           });
         }
       } catch {
@@ -294,42 +303,202 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
   };
 
   // Helper check active link
-  const isActive = (path: string, exact = false) => {
+  const queryParams = new URLSearchParams(location.search);
+  const isActive = (path?: string, exact = false) => {
+    if (!path) return false;
     if (exact) return location.pathname === path;
     return location.pathname === path || (path !== '/client' && path !== '/tutor' && location.pathname.startsWith(path));
   };
+  const isChildActive = (child: NavChildItem) => {
+    if (child.matchFn) return child.matchFn(location.pathname, queryParams);
+    return location.pathname === child.path;
+  };
 
-  // 1. Phân hệ Phụ Huynh (Client Portal Navigation)
+  // 1. Phân hệ Phụ Huynh (Client Portal Navigation — chia mục con sổ xuống đồng bộ Admin & Gia sư)
   const clientNavSections: NavSection[] = [
     {
-      group: 'HỌC TẬP',
+      group: 'TỔNG QUAN & GIA ĐÌNH',
       items: [
         { label: 'Tổng quan học tập', path: '/client', icon: LayoutDashboard, exact: true },
         { label: 'Quản lý hồ sơ con', path: '/client/children', icon: Users },
-        { label: 'Đăng tìm gia sư', path: '/client/request-tutor', icon: PlusCircle, isHighlight: true },
-        { label: 'Yêu cầu tìm gia sư', path: '/client/requests', icon: ClipboardList },
-        { label: 'Theo dõi lớp học', path: '/client/attendance', icon: BookOpen },
-        { label: 'Đơn báo nghỉ & học bù', path: '/client/leaves', icon: Calendar },
+      ],
+    },
+    {
+      group: 'HỌC TẬP',
+      items: [
+        {
+          id: 'client-find',
+          label: 'Tìm gia sư',
+          icon: ClipboardList,
+          children: [
+            {
+              label: 'Đăng tìm gia sư',
+              path: '/client/request-tutor',
+              matchFn: (p) => p === '/client/request-tutor' || p.endsWith('/edit'),
+            },
+            {
+              label: 'Yêu cầu tìm gia sư',
+              path: '/client/requests',
+              matchFn: (p) => p === '/client/requests' || (p.startsWith('/client/requests/') && !p.endsWith('/edit')),
+            },
+          ],
+        },
+        {
+          id: 'client-classes',
+          label: 'Quản lý lớp học',
+          icon: BookOpen,
+          children: [
+            {
+              label: 'Danh sách lớp học',
+              path: '/client/classes',
+              matchFn: (p) => p === '/client/classes' || p.startsWith('/client/classes/'),
+            },
+            {
+              label: 'Lịch học & Điểm danh',
+              path: '/client/attendance',
+              matchFn: (p, q) => p === '/client/attendance' && q.get('view') !== 'MONTHLY',
+            },
+            {
+              label: 'Tổng hợp học phí tháng',
+              path: '/client/tuition',
+              matchFn: (p, q) => p === '/client/tuition' || (p === '/client/attendance' && q.get('view') === 'MONTHLY'),
+            },
+            {
+              label: 'Đơn báo nghỉ & học bù',
+              path: '/client/leaves',
+              matchFn: (p) => p === '/client/leaves',
+            },
+          ],
+        },
       ],
     },
   ];
 
-  // 2. Phân hệ Gia Sư (Tutor Portal Navigation)
+  // 2. Phân hệ Gia Sư (Tutor Portal Navigation — phân mục con sổ xuống đồng bộ với Admin)
   const tutorNavSections: NavSection[] = [
     {
-      group: 'GIẢNG DẠY',
+      group: 'TỔNG QUAN & HỒ SƠ',
       items: [
         { label: 'Tổng quan giảng dạy', path: '/tutor', icon: LayoutDashboard, exact: true },
         { label: 'Hồ sơ năng lực & KYC', path: '/tutor/profile', icon: UserCheck },
-        { label: 'Lớp tuyển & Ứng tuyển', path: '/tutor/jobs', icon: BookOpen },
-        { label: 'Lịch dạy & Báo dời lịch', path: '/tutor/attendance', icon: Calendar },
-        { label: 'Ví cọc & Hoàn cọc', path: '/tutor/transactions', icon: Wallet },
+      ],
+    },
+    {
+      group: 'GIẢNG DẠY',
+      items: [
+        {
+          id: 'tutor-recruit',
+          label: 'Nhận lớp',
+          icon: Briefcase,
+          children: [
+            {
+              label: 'Danh sách lớp tuyển',
+              path: '/tutor/jobs',
+              matchFn: (p) => p === '/tutor/jobs',
+            },
+            {
+              label: 'Đơn đã ứng tuyển',
+              path: '/tutor/applications',
+              matchFn: (p, q) => p === '/tutor/applications' && q.get('view') !== 'assigned',
+            },
+            {
+              label: 'Lớp được chọn & Dạy thử',
+              path: '/tutor/trials',
+              matchFn: (p, q) => p === '/tutor/trials' || (p === '/tutor/applications' && q.get('view') === 'assigned'),
+            },
+          ],
+        },
+        {
+          id: 'tutor-teaching',
+          label: 'Quản lý giảng dạy',
+          icon: BookOpen,
+          children: [
+            {
+              label: 'Lớp đang giảng dạy',
+              path: '/tutor/classes',
+              matchFn: (p) => p === '/tutor/classes' || p.startsWith('/tutor/classes/'),
+            },
+            {
+              label: 'Lịch dạy & Điểm danh',
+              path: '/tutor/attendance',
+              matchFn: (p, q) => p === '/tutor/attendance' && q.get('tab') !== 'LEAVES',
+            },
+            {
+              label: 'Quản lý dời lịch',
+              path: '/tutor/leaves',
+              matchFn: (p, q) => p === '/tutor/leaves' || (p === '/tutor/attendance' && q.get('tab') === 'LEAVES'),
+            },
+          ],
+        },
+      ],
+    },
+    {
+      group: 'TÀI CHÍNH & ĐÁNH GIÁ',
+      items: [
+        {
+          id: 'tutor-finance',
+          label: 'Tài chính & Ký quỹ',
+          icon: Wallet,
+          children: [
+            {
+              label: 'Tiền cọc & Lịch sử ví',
+              path: '/tutor/deposits',
+              matchFn: (p, q) =>
+                p === '/tutor/deposits' ||
+                (p === '/tutor/transactions' && (!q.get('tab') || q.get('tab') === 'deposits' || q.get('tab') === 'history')),
+            },
+            {
+              label: 'Phiếu hoàn cọc',
+              path: '/tutor/refund-slips',
+              matchFn: (p, q) => p === '/tutor/refund-slips' || (p === '/tutor/transactions' && q.get('tab') === 'slips'),
+            },
+            {
+              label: 'Đối soát thu nhập tháng',
+              path: '/tutor/earnings',
+              matchFn: (p, q) => p === '/tutor/earnings' || (p === '/tutor/transactions' && q.get('tab') === 'earnings'),
+            },
+          ],
+        },
         { label: 'Đánh giá từ phụ huynh', path: '/tutor/reviews', icon: Star },
       ],
     },
   ];
 
   const navSections = isClientPortal ? clientNavSections : tutorNavSections;
+
+  // Trạng thái đóng/mở mục cha trên Sidebar (tự động mở nhóm chứa trang đang xem)
+  const [openMenus, setOpenMenus] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    [...clientNavSections, ...tutorNavSections].forEach((sec) => {
+      sec.items.forEach((it) => {
+        if (it.id && it.children?.some((c) => isChildActive(c))) {
+          initial[it.id] = true;
+        }
+      });
+    });
+    return initial;
+  });
+
+  useEffect(() => {
+    if (!hasSidebar) return;
+    const qp = new URLSearchParams(location.search);
+    const activeSections = isClientPortal ? clientNavSections : tutorNavSections;
+    setOpenMenus((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      activeSections.forEach((sec) => {
+        sec.items.forEach((it) => {
+          if (it.id && it.children?.some((c) => (c.matchFn ? c.matchFn(location.pathname, qp) : location.pathname === c.path))) {
+            if (!next[it.id]) {
+              next[it.id] = true;
+              changed = true;
+            }
+          }
+        });
+      });
+      return changed ? next : prev;
+    });
+  }, [hasSidebar, isClientPortal, location.pathname, location.search]);
 
   const roleDisplayName =
     user?.role === 'PARENT'
@@ -495,13 +664,91 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
                 </div>
               )}
               {section.items.map((item, iIdx) => {
-                const active = isActive(item.path, item.exact);
                 const IconComponent = item.icon;
 
+                if (item.children && item.children.length > 0) {
+                  const groupKey = item.id || `${sIdx}-${iIdx}`;
+                  const hasActiveChild = item.children.some((c) => isChildActive(c));
+                  const isExpanded = Boolean(openMenus[groupKey]);
+
+                  return (
+                    <div key={groupKey} className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (collapsed) {
+                            navigate(item.children![0].path);
+                            setMobileOpen(false);
+                          } else {
+                            setOpenMenus((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
+                          }
+                        }}
+                        title={collapsed ? item.label : undefined}
+                        className={`
+                          w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-all group relative cursor-pointer
+                          ${
+                            hasActiveChild
+                              ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                          }
+                          ${collapsed ? 'justify-center px-0' : ''}
+                        `}
+                      >
+                        <IconComponent
+                          size={17}
+                          className={`shrink-0 ${
+                            hasActiveChild
+                              ? 'text-indigo-600'
+                              : 'text-slate-400 group-hover:text-slate-600'
+                          }`}
+                        />
+                        {!collapsed && (
+                          <>
+                            <span className="truncate flex-1 text-left">{item.label}</span>
+                            <ChevronDown
+                              size={14}
+                              className={`shrink-0 text-slate-400 transition-transform duration-150 ${
+                                isExpanded ? 'rotate-180 text-indigo-500' : ''
+                              }`}
+                            />
+                          </>
+                        )}
+                      </button>
+
+                      {!collapsed && isExpanded && (
+                        <div className="ml-4 pl-3 border-l border-slate-200/90 space-y-1">
+                          {item.children.map((child, cIdx) => {
+                            const childActive = isChildActive(child);
+                            return (
+                              <Link
+                                key={cIdx}
+                                to={child.path}
+                                onClick={() => setMobileOpen(false)}
+                                className={`
+                                  flex items-center gap-2 px-3 py-2 rounded-lg text-xs transition-all
+                                  ${
+                                    childActive
+                                      ? 'bg-indigo-600 text-white font-semibold shadow-sm'
+                                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
+                                  }
+                                `}
+                              >
+                                <span className="truncate flex-1">{child.label}</span>
+                                {childActive && <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0"></span>}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                const active = isActive(item.path, item.exact);
                 return (
                   <Link
                     key={iIdx}
-                    to={item.path}
+                    to={item.path || '#'}
                     onClick={() => setMobileOpen(false)}
                     title={collapsed ? item.label : undefined}
                     className={`
@@ -538,7 +785,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
         {/* Fixed Compact Sidebar Bottom Bar (Cố định theo mọi trang, không đổi theo chức năng) */}
         <div className="h-[42px] px-4 border-t border-slate-100 shrink-0 flex items-center justify-center text-[11px] text-slate-400 bg-slate-50/40">
           {collapsed ? (
-            <span className="font-semibold text-slate-400">v3</span>
+            <span className="font-semibold text-slate-400">ST</span>
           ) : (
             <span className="truncate">Sneat Tutor • Kết nối gia sư 1:1</span>
           )}
@@ -562,14 +809,18 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
 
             <div className="flex flex-col justify-center min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-semibold text-slate-800 leading-tight truncate">{title}</h1>
-                {badge && (
-                  <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0">
-                    {badge}
-                  </span>
-                )}
+                <h1 className="text-base font-semibold text-slate-800 leading-tight truncate">
+                  {isClientPortal ? 'Cổng Học Tập Phụ Huynh' : 'Cổng Giảng Dạy Gia Sư'}
+                </h1>
+                <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0">
+                  {isClientPortal ? 'Phụ Huynh' : 'Gia Sư'}
+                </span>
               </div>
-              {subtitle && <p className="text-xs text-slate-400 hidden md:block truncate mt-0.5">{subtitle}</p>}
+              <p className="text-xs text-slate-400 hidden md:block truncate mt-0.5">
+                {isClientPortal
+                  ? 'Quản lý hồ sơ con, đăng yêu cầu tìm gia sư, theo dõi lịch học và đánh giá chất lượng'
+                  : 'Quản lý hồ sơ năng lực, nhận lớp, lịch dạy điểm danh và đối soát thu nhập'}
+              </p>
             </div>
           </div>
 

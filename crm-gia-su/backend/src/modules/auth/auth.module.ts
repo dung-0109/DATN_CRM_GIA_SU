@@ -7,6 +7,7 @@ import { PrismaService } from '../../prisma.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { OtpService } from './otp.service';
+import { MailService } from './mail.service';
 
 @Module({
   imports: [
@@ -29,7 +30,7 @@ import { OtpService } from './otp.service';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, OtpService, PrismaService, JwtAuthGuard, RolesGuard],
-  exports: [AuthService, OtpService, JwtAuthGuard, RolesGuard],
+  providers: [AuthService, OtpService, MailService, PrismaService, JwtAuthGuard, RolesGuard],
+  exports: [AuthService, OtpService, MailService, JwtAuthGuard, RolesGuard],
 })
 export class AuthModule {}

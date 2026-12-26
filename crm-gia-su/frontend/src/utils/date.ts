@@ -99,3 +99,28 @@ export function isValidDisplayDate(str: string): boolean {
   if (isNaN(d.getTime())) return false;
   return isoToDisplayDate(iso) === str;
 }
+
+/**
+ * Convert Date/ISO string to local 'YYYY-MM-DD' key WITHOUT UTC shifting.
+ * Fixes timezone bug where 00:00+07:00 became previous day with toISOString().slice(0, 10).
+ */
+export function toLocalDateKey(val: Date | string | number | null | undefined): string {
+  if (!val) return '';
+  const d = typeof val === 'string' || typeof val === 'number' ? new Date(val) : val;
+  if (isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Return local 'YYYY-MM-DD' key shifted by `days` days from base date.
+ */
+export function addDaysToDateKey(base: Date | string, days: number): string {
+  const clean = typeof base === 'string' ? base.split('T')[0] : toLocalDateKey(base);
+  const [y, m, d] = clean.split('-').map((n) => parseInt(n, 10));
+  const dt = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
+  dt.setDate(dt.getDate() + days);
+  return toLocalDateKey(dt);
+}

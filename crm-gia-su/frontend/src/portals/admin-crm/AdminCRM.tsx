@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, useLocation, Outlet, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { 
   TrendingUp, Users, BookOpen, Wallet, RefreshCw, 
   ShieldAlert, LogOut, Search, Bell, Menu, User, LayoutGrid, List,
@@ -7,7 +7,7 @@ import {
   DollarSign, ArrowDownRight, ShieldCheck, Check, Star, MessageSquareQuote, 
   Download, Eye, Clock, Sparkles, Plus, AlertCircle, X, ChevronRight, ChevronLeft, HelpCircle,
   Edit, Filter, ArrowRight, UserCheck, Calendar, MapPin, Award, Phone, Mail, GraduationCap,
-  Building2, ClipboardList, Layers, Printer, Upload, FileText, RotateCcw, Hand, EyeOff, ChevronDown
+  Building2, ClipboardList, Layers, Upload, FileText, RotateCcw, Hand, EyeOff, ChevronDown, ChevronUp, History, Pin
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -16,20 +16,36 @@ import ConfirmModal from '../../components/ConfirmModal';
 import AnimatedStudyBackground from '../../components/AnimatedStudyBackground';
 import ThemeToggle from '../../components/ThemeToggle';
 import SecureImage from '../../components/SecureImage';
+import MonthInput from '../../components/MonthInput';
+import TutorChangeDiff, { type TutorChangeRequestItem } from '../../components/TutorChangeDiff';
 import AuditLogTab from './tabs/AuditLogTab';
 import OverviewDashboard from './tabs/OverviewDashboard';
-import { buildVietQrUrl } from '../../utils/vietqr';
-import { formatDate } from '../../utils/date';
+import AdminTutorDetail from './AdminTutorDetail';
+import AdminRequestDetail from './AdminRequestDetail';
+import AdminRequestCandidates from './AdminRequestCandidates';
+import { formatDate, formatDateTime } from '../../utils/date';
+import {
+  VIETNAM_BANKS,
+  DEFAULT_DEPOSIT_BANK_CONFIG,
+  buildVietQrUrl,
+  type DepositBankConfig,
+} from '../../utils/vietqr';
+import { calculateDepositAmount } from '../../utils/deposit';
+import { KYC_SECTIONS } from '../../utils/kycSections';
 
 export default function AdminCRM() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { tutorId: routeTutorId, requestId: routeRequestId } = useParams<{ tutorId?: string; requestId?: string }>();
+  const isCandidatesRoute = Boolean(routeRequestId && location.pathname.endsWith('/candidates'));
   const [searchParams, setSearchParams] = useSearchParams();
   const isDashboard =
-    location.pathname === '/admin' ||
-    location.pathname === '/admin/' ||
-    location.pathname === '/admin-crm' ||
-    location.pathname === '/admin-crm/';
+    !routeTutorId &&
+    !routeRequestId &&
+    (location.pathname === '/admin' ||
+      location.pathname === '/admin/' ||
+      location.pathname === '/admin-crm' ||
+      location.pathname === '/admin-crm/');
 
   const { user, activeProfile, logout } = useAuth();
 
@@ -43,10 +59,16 @@ export default function AdminCRM() {
   const queryAdminSub = searchParams.get('sub');
   const queryAdminClassId = searchParams.get('classId');
 
-  const [activeTab, setActiveTabState] = useState<AdminTab>(() => resolveAdminTab(queryAdminTab));
+  const [activeTab, setActiveTabState] = useState<AdminTab>(() =>
+    routeTutorId ? 'pending-tutors' : routeRequestId ? 'matching' : resolveAdminTab(queryAdminTab),
+  );
 
   const setActiveTab = (tab: AdminTab) => {
     setActiveTabState(tab);
+    if (!isDashboard) {
+      navigate(tab !== 'overview' ? `/admin?tab=${tab}` : '/admin');
+      return;
+    }
     const next = new URLSearchParams(searchParams);
     if (tab !== 'overview') next.set('tab', tab);
     else next.delete('tab');
@@ -55,8 +77,14 @@ export default function AdminCRM() {
   };
 
   useEffect(() => {
-    setActiveTabState(resolveAdminTab(queryAdminTab));
-  }, [queryAdminTab]);
+    if (routeTutorId) {
+      setActiveTabState('pending-tutors');
+    } else if (routeRequestId) {
+      setActiveTabState('matching');
+    } else {
+      setActiveTabState(resolveAdminTab(queryAdminTab));
+    }
+  }, [queryAdminTab, routeTutorId, routeRequestId]);
 
   // Sub-tabs for modules
   const [userSubTab, setUserSubTabState] = useState<'all' | 'tutors' | 'parents' | 'staff'>(() =>
@@ -64,17 +92,27 @@ export default function AdminCRM() {
       ? queryAdminSub
       : 'all',
   );
-  const [matchingSubTab, setMatchingSubTabState] = useState<'requests' | 'refund-slips'>(() =>
-    queryAdminTab === 'matching' && queryAdminSub === 'refund-slips' ? 'refund-slips' : 'requests',
+  const [classSubTab, setClassSubTabState] = useState<'list' | 'requests'>(() =>
+    queryAdminTab === 'classes' && queryAdminSub === 'requests' ? 'requests' : 'list',
   );
-  const [disputeSubTab, setDisputeSubTabState] = useState<'reviews' | 'disputes' | 'warranty'>(() =>
-    queryAdminTab === 'disputes' && (queryAdminSub === 'disputes' || queryAdminSub === 'warranty')
-      ? queryAdminSub
-      : 'reviews',
+  const [classesMenuOpen, setClassesMenuOpen] = useState<boolean>(() => queryAdminTab === 'classes');
+  const [disputeSubTab, setDisputeSubTabState] = useState<'reviews' | 'disputes'>(() =>
+    queryAdminTab === 'disputes' && queryAdminSub === 'disputes' ? 'disputes' : 'reviews',
   );
+  const [disputesMenuOpen, setDisputesMenuOpen] = useState<boolean>(() => queryAdminTab === 'disputes');
+  const [financeSubTab, setFinanceSubTabState] = useState<'overview' | 'refund-slips'>(() =>
+    (queryAdminTab === 'reports' || queryAdminTab === 'matching') && queryAdminSub === 'refund-slips'
+      ? 'refund-slips'
+      : 'overview',
+  );
+  const [financeMenuOpen, setFinanceMenuOpen] = useState<boolean>(() => queryAdminTab === 'reports');
 
   const setUserSubTab = (sub: 'all' | 'tutors' | 'parents' | 'staff') => {
     setUserSubTabState(sub);
+    if (!isDashboard) {
+      navigate(sub !== 'all' ? `/admin?tab=users&sub=${sub}` : '/admin?tab=users');
+      return;
+    }
     const next = new URLSearchParams(searchParams);
     next.set('tab', 'users');
     if (sub !== 'all') next.set('sub', sub);
@@ -82,20 +120,41 @@ export default function AdminCRM() {
     setSearchParams(next, { replace: true });
   };
 
-  const setMatchingSubTab = (sub: 'requests' | 'refund-slips') => {
-    setMatchingSubTabState(sub);
+  const setClassSubTab = (sub: 'list' | 'requests') => {
+    setClassSubTabState(sub);
+    if (!isDashboard) {
+      navigate(sub !== 'list' ? `/admin?tab=classes&sub=${sub}` : '/admin?tab=classes');
+      return;
+    }
     const next = new URLSearchParams(searchParams);
-    next.set('tab', 'matching');
-    if (sub !== 'requests') next.set('sub', sub);
+    next.set('tab', 'classes');
+    if (sub !== 'list') next.set('sub', sub);
     else next.delete('sub');
     setSearchParams(next, { replace: true });
   };
 
-  const setDisputeSubTab = (sub: 'reviews' | 'disputes' | 'warranty') => {
+  const setDisputeSubTab = (sub: 'reviews' | 'disputes') => {
     setDisputeSubTabState(sub);
+    if (!isDashboard) {
+      navigate(sub !== 'reviews' ? `/admin?tab=disputes&sub=${sub}` : '/admin?tab=disputes');
+      return;
+    }
     const next = new URLSearchParams(searchParams);
     next.set('tab', 'disputes');
     if (sub !== 'reviews') next.set('sub', sub);
+    else next.delete('sub');
+    setSearchParams(next, { replace: true });
+  };
+
+  const setFinanceSubTab = (sub: 'overview' | 'refund-slips') => {
+    setFinanceSubTabState(sub);
+    if (!isDashboard) {
+      navigate(sub !== 'overview' ? `/admin?tab=reports&sub=${sub}` : '/admin?tab=reports');
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', 'reports');
+    if (sub !== 'overview') next.set('sub', sub);
     else next.delete('sub');
     setSearchParams(next, { replace: true });
   };
@@ -114,6 +173,27 @@ export default function AdminCRM() {
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState<any>(null);
   const [escrowStats, setEscrowStats] = useState<any>(null);
+  const [adminTransactions, setAdminTransactions] = useState<any[]>([]);
+  const [depositBankConfig, setDepositBankConfig] = useState<DepositBankConfig>(DEFAULT_DEPOSIT_BANK_CONFIG);
+  const [bankConfigModal, setBankConfigModal] = useState<{
+    isOpen: boolean;
+    bankCode: string;
+    bankName: string;
+    accountNumber: string;
+    accountHolder: string;
+    saving: boolean;
+  }>({
+    isOpen: false,
+    bankCode: DEFAULT_DEPOSIT_BANK_CONFIG.bankCode,
+    bankName: DEFAULT_DEPOSIT_BANK_CONFIG.bankName,
+    accountNumber: DEFAULT_DEPOSIT_BANK_CONFIG.accountNumber,
+    accountHolder: DEFAULT_DEPOSIT_BANK_CONFIG.accountHolder,
+    saving: false,
+  });
+  const [txnSearch, setTxnSearch] = useState('');
+  const [txnTypeFilter, setTxnTypeFilter] = useState<string>('ALL');
+  const [txnMonthFilter, setTxnMonthFilter] = useState<string>('');
+  const [txnPage, setTxnPage] = useState(1);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [adminNotifOpen, setAdminNotifOpen] = useState(false);
@@ -149,7 +229,7 @@ export default function AdminCRM() {
   const [classPage, setClassPage] = useState(1);
   const [reviewPage, setReviewPage] = useState(1);
   const [reviewStarFilter, setReviewStarFilter] = useState<'ALL' | '5' | '4' | '3' | 'LOW'>('ALL');
-  const [reviewStatusFilter, setReviewStatusFilter] = useState<'ALL' | 'VISIBLE' | 'HIDDEN' | 'UNREPLIED' | 'REPLIED'>('ALL');
+  const [reviewStatusFilter, setReviewStatusFilter] = useState<'ALL' | 'VISIBLE' | 'HIDDEN' | 'FEATURED' | 'UNREPLIED' | 'REPLIED'>('ALL');
   const [reviewSortBy, setReviewSortBy] = useState<'NEWEST' | 'OLDEST' | 'LOWEST' | 'HIGHEST'>('NEWEST');
   const [reviewViewMode, setReviewViewMode] = useState<'table' | 'cards'>('table');
   const [reviewSearch, setReviewSearch] = useState('');
@@ -158,17 +238,74 @@ export default function AdminCRM() {
   const [kycTypeFilter, setKycTypeFilter] = useState<'ALL' | 'TEACHER' | 'STUDENT'>('ALL');
   const [kycSearch, setKycSearch] = useState('');
   const [kycInspectTutor, setKycInspectTutor] = useState<any | null>(null);
+  const [kycModalTab, setKycModalTab] = useState<'profile' | 'changes'>('profile');
+  const [kycChangeRequests, setKycChangeRequests] = useState<TutorChangeRequestItem[]>([]);
+  const [kycChangeLoading, setKycChangeLoading] = useState(false);
+  const [kycExpandedChangeIds, setKycExpandedChangeIds] = useState<Record<string, boolean>>({});
+  const [changeReviewNote, setChangeReviewNote] = useState('');
+  const [submittingChangeReview, setSubmittingChangeReview] = useState(false);
   const [kycRevealedIds, setKycRevealedIds] = useState<Record<string, boolean>>({});
   const [requestPriorityFilter, setRequestPriorityFilter] = useState<'ALL' | 'OVERDUE_NEW' | 'HAS_APPLICANTS' | 'PENDING_VERDICT' | 'OVERDUE_DEPOSIT'>('ALL');
   const [slipPage, setSlipPage] = useState(1);
   const [slipStatusFilter, setSlipStatusFilter] = useState<'ALL' | 'PENDING_TRANSFER' | 'TRANSFERRED' | 'COMPLETED' | 'DISPUTED'>('ALL');
+  const [slipReasonFilter, setSlipReasonFilter] = useState<string>('ALL');
   const [slipSearch, setSlipSearch] = useState('');
+  const [slipDetailModal, setSlipDetailModal] = useState<{ isOpen: boolean; slip: any | null }>({
+    isOpen: false,
+    slip: null,
+  });
   const [disputeListPage, setDisputeListPage] = useState(1);
+  const [disputeSearch, setDisputeSearch] = useState('');
+  const [selectedDisputeDetail, setSelectedDisputeDetail] = useState<any | null>(null);
+  const [disputeResolveModal, setDisputeResolveModal] = useState<{
+    isOpen: boolean;
+    dispute: any | null;
+    outcome: 'RESOLVED_CONFIRM' | 'RESOLVED_CANCEL';
+    note: string;
+    submitting: boolean;
+  }>({
+    isOpen: false,
+    dispute: null,
+    outcome: 'RESOLVED_CONFIRM',
+    note: '',
+    submitting: false,
+  });
   const [warrantyPage, setWarrantyPage] = useState(1);
+  const [warrantySearch, setWarrantySearch] = useState('');
+  const [warrantyTypeFilter, setWarrantyTypeFilter] = useState<'ALL' | 'CLOSE_CLASS' | 'REPLACE_TUTOR'>('ALL');
+  const [warrantyTutorFilter, setWarrantyTutorFilter] = useState<'ALL' | 'PENDING' | 'AGREED' | 'DISPUTED'>('ALL');
+  const [selectedWarrantyDetail, setSelectedWarrantyDetail] = useState<any | null>(null);
+  const [verdictClassModal, setVerdictClassModal] = useState<{
+    isOpen: boolean;
+    cls: any | null;
+    action: 'CLOSE_CLASS' | 'REPLACE_TUTOR';
+    isDirectClose: boolean;
+    reconciliation: any | null;
+    faultType: 'NO_TUTOR_FAULT' | 'TUTOR_FAULT';
+    karmaPenalty: number;
+    createRefundSlip: boolean;
+    refundAmount: number;
+    note: string;
+    overridePendingTutor: boolean;
+    loading: boolean;
+  }>({
+    isOpen: false,
+    cls: null,
+    action: 'CLOSE_CLASS',
+    isDirectClose: false,
+    reconciliation: null,
+    faultType: 'NO_TUTOR_FAULT',
+    karmaPenalty: 0,
+    createRefundSlip: false,
+    refundAmount: 0,
+    note: '',
+    overridePendingTutor: false,
+    loading: false,
+  });
   
   const [userRoleFilter, setUserRoleFilter] = useState('ALL');
   const [userStatusFilter, setUserStatusFilter] = useState('ALL');
-  const [kycStatusFilter, setKycStatusFilter] = useState<string>('PENDING_REVIEW');
+  const [kycStatusFilter, setKycStatusFilter] = useState<string>('ALL');
   const [requestStatusFilter, setRequestStatusFilter] = useState('ALL');
   const [classStatusFilter, setClassStatusFilter] = useState('ALL');
   const [classViewMode, setClassViewMode] = useState<'kanban' | 'table'>('table');
@@ -260,11 +397,13 @@ export default function AdminCRM() {
     tutor: any | null;
     status: 'APPROVED' | 'REJECTED' | 'NEED_UPDATE';
     reason: string;
+    sections: string[];
   }>({
     isOpen: false,
     tutor: null,
     status: 'APPROVED',
     reason: '',
+    sections: [],
   });
 
   // Tutor Detail Modal (UC-ADM-07)
@@ -320,7 +459,7 @@ export default function AdminCRM() {
     isOpen: boolean;
     slip: any | null;
     resolutionNote: string;
-    action: 'RESOLVED_SUCCESS' | 'CANCELLED';
+    action: 'RESOLVED_SUCCESS' | 'RETRY';
   }>({
     isOpen: false,
     slip: null,
@@ -342,6 +481,23 @@ export default function AdminCRM() {
   });
   const [submittingVerdict, setSubmittingVerdict] = useState(false);
   const [rematchingId, setRematchingId] = useState<string | null>(null);
+
+  // Request Detail Modal & Reject Request Modal (Admin matching management)
+  const [requestDetailModal, setRequestDetailModal] = useState<{ isOpen: boolean; request: any | null }>({
+    isOpen: false,
+    request: null,
+  });
+  const [rejectRequestModal, setRejectRequestModal] = useState<{
+    isOpen: boolean;
+    request: any | null;
+    reason: string;
+    loading: boolean;
+  }>({
+    isOpen: false,
+    request: null,
+    reason: '',
+    loading: false,
+  });
 
   // Change Password Modal for Admin/Staff
   const [changePwdModal, setChangePwdModal] = useState({
@@ -370,6 +526,7 @@ export default function AdminCRM() {
 
   // --- FILTERS & COMPUTATIONS ---
   const filteredUsers = allUsers.filter(u => {
+    if (u.role === 'ADMIN') return false;
     const q = searchQuery.toLowerCase();
     const matchSearch = (u.fullName || '').toLowerCase().includes(q) || 
                         (u.phone || '').includes(q) || 
@@ -382,8 +539,13 @@ export default function AdminCRM() {
   });
 
   const filteredTutors = tutors.filter(t => {
-    const q = searchQuery.toLowerCase();
-    const matchSearch = (t.fullName || '').toLowerCase().includes(q) || (t.user?.phone || '').includes(q);
+    const q = searchQuery.trim().toLowerCase();
+    const matchSearch = !q ||
+                        (t.fullName || '').toLowerCase().includes(q) ||
+                        (t.user?.phone || '').toLowerCase().includes(q) ||
+                        (t.user?.email || '').toLowerCase().includes(q) ||
+                        (t.identityNumber || '').toLowerCase().includes(q) ||
+                        (t.qualification || '').toLowerCase().includes(q);
     const matchStatus = userStatusFilter === 'ALL' || 
                         (userStatusFilter === 'ACTIVE' && t.user?.isActive !== false && t.status !== 'BANNED') || 
                         (userStatusFilter === 'BLOCKED' && (t.user?.isActive === false || t.status === 'BANNED'));
@@ -391,8 +553,12 @@ export default function AdminCRM() {
   });
 
   const filteredParents = parents.filter(p => {
-    const q = searchQuery.toLowerCase();
-    const matchSearch = (p.fullName || '').toLowerCase().includes(q) || (p.user?.phone || '').includes(q);
+    const q = searchQuery.trim().toLowerCase();
+    const matchSearch = !q ||
+                        (p.fullName || '').toLowerCase().includes(q) ||
+                        (p.user?.phone || '').toLowerCase().includes(q) ||
+                        (p.user?.email || '').toLowerCase().includes(q) ||
+                        (p.address || '').toLowerCase().includes(q);
     const matchStatus = userStatusFilter === 'ALL' || 
                         (userStatusFilter === 'ACTIVE' && p.user?.isActive !== false) || 
                         (userStatusFilter === 'BLOCKED' && p.user?.isActive === false);
@@ -451,22 +617,25 @@ export default function AdminCRM() {
   const totalClassPages = Math.max(1, Math.ceil(filteredClasses.length / pageSize));
 
   const handleTabClick = (tab: typeof activeTab) => {
-    setActiveTab(tab);
     handleSearchChange('');
-    if (!isDashboard) {
-      navigate('/admin');
-    }
+    setActiveTab(tab);
   };
 
   // --- DATA FETCHING METHODS ---
   const fetchStats = async () => {
     try {
-      const [statsRes, escrowRes] = await Promise.all([
+      const [statsRes, escrowRes, txnsRes, bankCfgRes] = await Promise.all([
         api.get('/api/v1/crm/stats').catch(() => ({ data: null })),
         api.get('/api/v1/crm/stats/escrow-revenue').catch(() => ({ data: null })),
+        api.get('/api/v1/crm/transactions').catch(() => ({ data: [] })),
+        api.get('/api/v1/crm/deposit-bank-config').catch(() => ({ data: null })),
       ]);
       setStats(statsRes.data);
       setEscrowStats(escrowRes.data);
+      setAdminTransactions(Array.isArray(txnsRes.data) ? txnsRes.data : []);
+      if (bankCfgRes.data) {
+        setDepositBankConfig(bankCfgRes.data);
+      }
     } catch (err) {
       console.error('Không thể tải số liệu tổng quan', err);
     }
@@ -528,6 +697,72 @@ export default function AdminCRM() {
       console.error('Lỗi tải danh sách hồ sơ gia sư KYC', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const openKycInspect = async (t: any) => {
+    setKycInspectTutor(t);
+    setChangeReviewNote('');
+    const presetPending = t.approvalStatus === 'APPROVED' && Array.isArray(t?.changeRequests) && t.changeRequests.some((c: any) => c.status === 'PENDING' && Array.isArray(c.changedFields) && c.changedFields.length > 0);
+    setKycModalTab(presetPending ? 'changes' : 'profile');
+    setKycChangeRequests([]);
+    setKycChangeLoading(true);
+    try {
+      const res = await api.get(`/api/v1/crm/tutors/${t.id}/change-requests`);
+      const list: TutorChangeRequestItem[] = Array.isArray(res.data) ? res.data : [];
+      setKycChangeRequests(list);
+      const pending = t.approvalStatus === 'APPROVED' ? list.find((c) => c.status === 'PENDING' && c.changedFields.length > 0) : undefined;
+      if (pending) {
+        setKycModalTab('changes');
+        setKycExpandedChangeIds({ [pending.id]: true });
+      } else if (list.length > 0) {
+        setKycExpandedChangeIds({ [list[0].id]: true });
+      }
+    } catch (err) {
+      console.error('Lỗi tải lịch sử thay đổi hồ sơ gia sư', err);
+    } finally {
+      setKycChangeLoading(false);
+    }
+  };
+
+  const handleReviewChangeRequest = async (
+    tutorId: string,
+    reqId: string,
+    decision: 'APPROVED' | 'REJECTED',
+  ) => {
+    if (decision === 'REJECTED' && !changeReviewNote.trim()) {
+      toast.error('Vui lòng nhập lý do từ chối yêu cầu thay đổi!');
+      return;
+    }
+    setSubmittingChangeReview(true);
+    try {
+      const res = await api.post(`/api/v1/crm/tutors/${tutorId}/change-requests/${reqId}/review`, {
+        decision,
+        note: changeReviewNote.trim() || undefined,
+      });
+      toast.success(
+        decision === 'APPROVED'
+          ? 'Đã duyệt và áp dụng thay đổi hồ sơ mới!'
+          : 'Đã từ chối yêu cầu thay đổi (giữ nguyên hồ sơ đã duyệt cũ).',
+      );
+      setChangeReviewNote('');
+      const [crRes, pendRes] = await Promise.all([
+        api.get(`/api/v1/crm/tutors/${tutorId}/change-requests`),
+        api.get(`/api/v1/crm/tutors/pending?status=${kycStatusFilter}`),
+        fetchTutors(),
+      ]);
+      const crList: TutorChangeRequestItem[] = Array.isArray(crRes.data) ? crRes.data : [];
+      setKycChangeRequests(crList);
+      const nextPending = pendRes.data || [];
+      setPendingTutors(nextPending);
+      const refreshedTutor =
+        nextPending.find((x: any) => x.id === tutorId) ||
+        (res.data?.tutor ? { ...kycInspectTutor, ...res.data.tutor } : kycInspectTutor);
+      if (refreshedTutor) setKycInspectTutor(refreshedTutor);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Xử lý yêu cầu thay đổi thất bại');
+    } finally {
+      setSubmittingChangeReview(false);
     }
   };
 
@@ -610,6 +845,7 @@ export default function AdminCRM() {
       fetchTutors();
     } else if (activeTab === 'classes') {
       fetchClasses();
+      fetchDisputesAndReviews();
     } else if (activeTab === 'disputes') {
       fetchDisputesAndReviews();
     } else if (activeTab === 'reports') {
@@ -617,6 +853,7 @@ export default function AdminCRM() {
       fetchClasses();
       fetchTutors();
       fetchParents();
+      fetchRefundSlips();
     }
   }, [activeTab]);
 
@@ -665,14 +902,14 @@ export default function AdminCRM() {
     }
   };
 
-  const handleOpenEditUser = (user: any) => {
+  const handleOpenEditUser = (user: any, fallbackRole: string = 'PARENT') => {
     setEditUserModal({
       isOpen: true,
       user,
       fullName: user.fullName || '',
       phone: user.phone || user.user?.phone || '',
       email: user.email || user.user?.email || '',
-      role: user.role || 'PARENT',
+      role: user.role || fallbackRole,
       isActive: user.isActive !== undefined ? user.isActive : (user.user?.isActive !== false),
       address: user.parentProfile?.address || user.address || '',
       qualification: user.tutorProfile?.qualification || user.qualification || '',
@@ -690,8 +927,6 @@ export default function AdminCRM() {
         fullName: editUserModal.fullName.trim(),
         phone: editUserModal.phone.trim(),
         email: editUserModal.email?.trim() || undefined,
-        role: editUserModal.role,
-        isActive: editUserModal.isActive,
         address: editUserModal.address?.trim() || undefined,
         qualification: editUserModal.qualification?.trim() || undefined,
         occupation: editUserModal.occupation?.trim() || undefined,
@@ -722,7 +957,7 @@ export default function AdminCRM() {
   const handleConfirmLock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lockModal.reason.trim()) {
-      toast.error('Vui lòng nhập lý do khóa tài khoản (bắt buộc theo BR-ADM-01)!');
+      toast.error('Vui lòng nhập lý do khóa tài khoản!');
       return;
     }
     try {
@@ -760,14 +995,23 @@ export default function AdminCRM() {
   const handleSubmitReviewTutor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewTutorModal.tutor) return;
-    if (reviewTutorModal.status !== 'APPROVED' && !reviewTutorModal.reason.trim()) {
-      toast.error('Vui lòng nhập lý do từ chối hoặc yêu cầu bổ sung!');
+    if (reviewTutorModal.status === 'REJECTED' && !reviewTutorModal.reason.trim()) {
+      toast.error('Vui lòng nhập lý do từ chối hồ sơ!');
+      return;
+    }
+    if (
+      reviewTutorModal.status === 'NEED_UPDATE' &&
+      reviewTutorModal.sections.length === 0 &&
+      !reviewTutorModal.reason.trim()
+    ) {
+      toast.error('Vui lòng chọn ít nhất 1 mục cần bổ sung hoặc nhập ghi chú chi tiết!');
       return;
     }
     try {
       await api.post(`/api/v1/crm/tutors/${reviewTutorModal.tutor.id}/review`, {
         status: reviewTutorModal.status,
         notes: reviewTutorModal.reason.trim() || undefined,
+        sections: reviewTutorModal.status === 'NEED_UPDATE' ? reviewTutorModal.sections : undefined,
       });
       toast.success(
         reviewTutorModal.status === 'APPROVED' 
@@ -776,7 +1020,7 @@ export default function AdminCRM() {
           ? 'Đã gửi yêu cầu bổ sung tài liệu cho gia sư!'
           : 'Đã từ chối hồ sơ gia sư!'
       );
-      setReviewTutorModal({ isOpen: false, tutor: null, status: 'APPROVED', reason: '' });
+      setReviewTutorModal({ isOpen: false, tutor: null, status: 'APPROVED', reason: '', sections: [] });
       fetchPendingTutors();
       fetchTutors();
     } catch (err: any) {
@@ -816,16 +1060,49 @@ export default function AdminCRM() {
     }
   };
 
+  // --- ACTIONS: DEPOSIT BANK CONFIG ---
+  const handleOpenBankConfigModal = () => {
+    setBankConfigModal({
+      isOpen: true,
+      bankCode: depositBankConfig.bankCode || 'MB',
+      bankName: depositBankConfig.bankName || 'MB Bank (Quân Đội)',
+      accountNumber: depositBankConfig.accountNumber || '',
+      accountHolder: depositBankConfig.accountHolder || '',
+      saving: false,
+    });
+  };
+
+  const handleSaveBankConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanAcc = bankConfigModal.accountNumber.replace(/\s+/g, '').trim();
+    const cleanHolder = bankConfigModal.accountHolder.trim().toUpperCase();
+    if (!cleanAcc || !cleanHolder) {
+      toast.error('Vui lòng nhập đầy đủ số tài khoản và tên chủ tài khoản!');
+      return;
+    }
+    setBankConfigModal((prev) => ({ ...prev, saving: true }));
+    try {
+      const res = await api.put('/api/v1/crm/deposit-bank-config', {
+        bankCode: bankConfigModal.bankCode,
+        bankName: bankConfigModal.bankName,
+        accountNumber: cleanAcc,
+        accountHolder: cleanHolder,
+      });
+      if (res.data) setDepositBankConfig(res.data);
+      toast.success('Đã cập nhật tài khoản nhận cọc trung tâm!');
+      setBankConfigModal((prev) => ({ ...prev, isOpen: false, saving: false }));
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Không thể lưu cấu hình tài khoản nhận cọc');
+      setBankConfigModal((prev) => ({ ...prev, saving: false }));
+    }
+  };
+
   // --- ACTIONS: REFUND SLIPS (UC-ADM-13) ---
   const handleConfirmTransferSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!transferModal.slip || !transferModal.transferRefCode.trim()) {
-      toast.error('Vui lòng nhập mã giao dịch ngân hàng!');
-      return;
-    }
+    if (!transferModal.slip) return;
     try {
       await api.post(`/api/v1/finance/refund-slips/${transferModal.slip.id}/transfer`, {
-        transferTxCode: transferModal.transferRefCode.trim(),
         receiptImageUrl: transferModal.receiptUrl.trim() || undefined,
       });
       toast.success('Đã xác nhận chuyển tiền! Phiếu chuyển sang chờ gia sư xác nhận.');
@@ -930,6 +1207,24 @@ export default function AdminCRM() {
     }
   };
 
+  const handleToggleReviewFeatured = async (reviewId: string) => {
+    try {
+      const res = await api.post(`/api/v1/crm/reviews/${reviewId}/toggle-featured`);
+      const nextFeatured = Boolean(res.data?.isFeatured);
+      toast.success(
+        nextFeatured
+          ? 'Đã ghim đánh giá lên Trang chủ!'
+          : 'Đã bỏ ghim đánh giá khỏi Trang chủ!',
+      );
+      setReviewDetail((prev: any) =>
+        prev && prev.id === reviewId ? { ...prev, isFeatured: nextFeatured } : prev,
+      );
+      fetchDisputesAndReviews();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Thao tác thất bại');
+    }
+  };
+
   const handleReplyReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewReplyModal.response.trim()) return;
@@ -945,16 +1240,33 @@ export default function AdminCRM() {
     }
   };
 
-  const handleResolveSessionDispute = async (disputeId: string, outcome: 'RESOLVED_CONFIRM' | 'RESOLVED_CANCEL') => {
+  const handleResolveSessionDispute = async (
+    disputeId: string,
+    outcome: 'RESOLVED_CONFIRM' | 'RESOLVED_CANCEL',
+    customNote?: string,
+  ) => {
     try {
+      const fallbackNote =
+        outcome === 'RESOLVED_CONFIRM'
+          ? 'Admin xác minh: Công nhận buổi học hợp lệ (tính vào đối soát tháng)'
+          : 'Admin xác minh: Hủy ca dạy, không tính vào đối soát học phí tháng';
       const res = await api.post(`/api/v1/sessions/disputes/${disputeId}/resolve`, {
         outcome,
-        note: `Học vụ xử lý: Chốt ${outcome === 'RESOLVED_CONFIRM' ? 'Buổi học hợp lệ (Tính lương gia sư)' : 'Hủy buổi học (Hoàn tiền phụ huynh)'}`,
+        note: customNote?.trim() || fallbackNote,
       });
       toast.success(res.data.message || 'Đã giải quyết khiếu nại ca dạy!');
+      setSelectedDisputeDetail(null);
+      setDisputeResolveModal({
+        isOpen: false,
+        dispute: null,
+        outcome: 'RESOLVED_CONFIRM',
+        note: '',
+        submitting: false,
+      });
       fetchDisputesAndReviews();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Xử lý thất bại');
+      setDisputeResolveModal((prev) => ({ ...prev, submitting: false }));
     }
   };
 
@@ -993,16 +1305,186 @@ export default function AdminCRM() {
     }
   };
 
-  const handleResolveWarranty = async (classId: string, action: 'REPLACE_TUTOR' | 'DISMISS') => {
+  const confirmRematchRequest = (req: any) => {
+    setConfirmModal({
+      isOpen: true,
+      title: 'Xác nhận ghép lại gia sư (Rematch)',
+      message: `Mở lại quy trình ghép gia sư mới cho yêu cầu ${req.subject || ''} ${req.grade || ''} của học sinh ${req.student?.fullName || ''}? Gia sư hiện tại sẽ được gỡ khỏi yêu cầu này.`,
+      isDestructive: true,
+      onConfirm: () => {
+        handleRematchRequest(req.id);
+      },
+    });
+  };
+
+  const handlePublishRequest = async (requestId: string) => {
+    setRematchingId(requestId);
     try {
+      const res = await api.post(`/api/v1/matching/requests/${requestId}/publish`);
+      toast.success(res.data?.message || 'Đã duyệt đăng yêu cầu lên Bảng tin lớp tuyển!');
+      setRequestDetailModal((prev) =>
+        prev.request?.id === requestId ? { isOpen: false, request: null } : prev,
+      );
+      await fetchTutorRequests();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Không thể duyệt đăng bảng tin');
+    } finally {
+      setRematchingId(null);
+    }
+  };
+
+  const confirmPublishRequest = (req: any) => {
+    const classLabel = `${req.subject || ''} ${req.student?.grade || req.grade || ''}`.trim();
+    const studentName = req.student?.fullName ? ` (HS: ${req.student.fullName})` : '';
+    setConfirmModal({
+      isOpen: true,
+      title: 'Xác nhận duyệt đăng bảng tin',
+      message: `Duyệt đăng yêu cầu ${classLabel}${studentName} lên Danh sách lớp tuyển để gia sư tự ứng tuyển?`,
+      isDestructive: false,
+      onConfirm: () => {
+        handlePublishRequest(req.id);
+      },
+    });
+  };
+
+  const handleRejectRequestSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectRequestModal.request) return;
+    const reason = rejectRequestModal.reason.trim();
+    if (!reason) {
+      toast.error('Vui lòng nhập lý do từ chối yêu cầu');
+      return;
+    }
+    setRejectRequestModal((prev) => ({ ...prev, loading: true }));
+    try {
+      const res = await api.post(`/api/v1/matching/requests/${rejectRequestModal.request.id}/reject`, {
+        reason,
+      });
+      toast.success(res.data?.message || 'Đã từ chối yêu cầu tìm gia sư.');
+      setRejectRequestModal({ isOpen: false, request: null, reason: '', loading: false });
+      setRequestDetailModal({ isOpen: false, request: null });
+      await Promise.all([fetchTutorRequests(), fetchRefundSlips()]);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Không thể từ chối yêu cầu');
+      setRejectRequestModal((prev) => ({ ...prev, loading: false }));
+    }
+  };
+
+  const openClassVerdictModal = async (
+    cls: any,
+    action: 'CLOSE_CLASS' | 'REPLACE_TUTOR',
+    isDirectClose = false,
+  ) => {
+    const initialRecon = cls.reconciliation || null;
+    setVerdictClassModal({
+      isOpen: true,
+      cls,
+      action,
+      isDirectClose,
+      reconciliation: initialRecon,
+      faultType: 'NO_TUTOR_FAULT',
+      karmaPenalty: 0,
+      createRefundSlip: false,
+      refundAmount: Number(initialRecon?.suggestedRefundAmount || 0),
+      note: '',
+      overridePendingTutor: false,
+      loading: false,
+    });
+    if (!initialRecon && cls?.id) {
+      try {
+        const res = await api.get(`/api/v1/finance/class/${cls.id}/close-request-status`);
+        const recon = res.data?.reconciliation || null;
+        setVerdictClassModal((prev) =>
+          prev.isOpen && prev.cls?.id === cls.id
+            ? {
+                ...prev,
+                reconciliation: recon,
+                refundAmount: Number(recon?.suggestedRefundAmount || 0),
+              }
+            : prev,
+        );
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleResolveWarranty = async (classId: string, action: 'REPLACE_TUTOR' | 'DISMISS' | 'CLOSE_CLASS') => {
+    try {
+      const note =
+        action === 'REPLACE_TUTOR'
+          ? 'Admin duyệt đổi gia sư mới'
+          : action === 'CLOSE_CLASS'
+            ? 'Admin duyệt kết thúc lớp học'
+            : 'Admin từ chối yêu cầu';
       const res = await api.post(`/api/v1/finance/class/${classId}/resolve-warranty`, {
         action,
-        note: action === 'REPLACE_TUTOR' ? 'Admin duyệt đổi gia sư mới' : 'Admin từ chối yêu cầu đổi gia sư',
+        note,
       });
-      toast.success(res.data?.message || 'Đã xử lý yêu cầu bảo hành!');
-      await Promise.all([fetchDisputesAndReviews(), fetchClasses(), fetchTutorRequests()]);
+      toast.success(res.data?.message || 'Đã xử lý yêu cầu!');
+      await Promise.all([fetchDisputesAndReviews(), fetchClasses(), fetchTutorRequests(), fetchRefundSlips()]);
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Xử lý bảo hành thất bại');
+      toast.error(err.response?.data?.message || 'Xử lý yêu cầu thất bại');
+    }
+  };
+
+  const handleSubmitClassVerdict = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!verdictClassModal.cls) return;
+    const {
+      cls,
+      action,
+      isDirectClose,
+      faultType,
+      karmaPenalty,
+      createRefundSlip,
+      refundAmount,
+      note,
+      overridePendingTutor,
+    } = verdictClassModal;
+    const isPendingTutor = !isDirectClose && (cls.tutorDecision === 'PENDING' || !cls.tutorDecision);
+    if (isPendingTutor) {
+      if (!overridePendingTutor) {
+        toast.error('Vui lòng tích xác nhận đã liên hệ xác minh / gia sư không phản hồi trước khi chốt');
+        return;
+      }
+      if (!note.trim()) {
+        toast.error('Vui lòng nhập ghi chú xác minh khi xử lý lúc gia sư chưa phản hồi');
+        return;
+      }
+    }
+    setVerdictClassModal((prev) => ({ ...prev, loading: true }));
+    try {
+      const endpoint = isDirectClose
+        ? `/api/v1/finance/class/${cls.id}/close`
+        : `/api/v1/finance/class/${cls.id}/resolve-warranty`;
+      const trimmedNote = note.trim();
+      const finalNote = isPendingTutor
+        ? `[Xử lý khi GS chưa phản hồi] ${trimmedNote}`
+        : trimmedNote || (action === 'REPLACE_TUTOR' ? 'Admin duyệt đổi gia sư mới' : 'Admin duyệt đóng lớp');
+      const payload: any = isDirectClose
+        ? {
+            reason: trimmedNote || 'Admin kết thúc lớp học',
+            faultType,
+            karmaPenalty: faultType === 'TUTOR_FAULT' ? karmaPenalty : 0,
+            createRefundSlip: faultType === 'NO_TUTOR_FAULT' && createRefundSlip,
+            refundAmount: faultType === 'NO_TUTOR_FAULT' && createRefundSlip ? Number(refundAmount || 0) : 0,
+          }
+        : {
+            action,
+            note: finalNote,
+            faultType,
+            karmaPenalty: faultType === 'TUTOR_FAULT' ? karmaPenalty : 0,
+            createRefundSlip: faultType === 'NO_TUTOR_FAULT' && createRefundSlip,
+            refundAmount: faultType === 'NO_TUTOR_FAULT' && createRefundSlip ? Number(refundAmount || 0) : 0,
+          };
+      const res = await api.post(endpoint, payload);
+      toast.success(res.data?.message || 'Đã xử lý thành công!');
+      setVerdictClassModal((prev) => ({ ...prev, isOpen: false, cls: null, loading: false }));
+      await Promise.all([fetchDisputesAndReviews(), fetchClasses(), fetchTutorRequests(), fetchRefundSlips()]);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Không thể xử lý yêu cầu');
+      setVerdictClassModal((prev) => ({ ...prev, loading: false }));
     }
   };
 
@@ -1037,10 +1519,10 @@ export default function AdminCRM() {
       ['Ngày xuất báo cáo', formatDate(new Date())],
       ['Người xuất', activeProfile?.name || 'Administrator'],
       ['', ''],
-      ['1. CHỈ SỐ DOANH THU & DÒNG TIỀN KÝ QUỸ (ESCROW)', 'GIÁ TRỊ (VNĐ)'],
+      ['1. CHỈ SỐ DOANH THU & DÒNG TIỀN KÝ QUỸ', 'GIÁ TRỊ (VNĐ)'],
       ['Tổng doanh thu học phí hoàn thành', Number(stats?.totalRevenue || 0).toLocaleString('vi-VN') + ' đ'],
       ['Doanh thu giữ cọc (Thu nhập trung tâm thu từ lỗi GS / phí môi giới)', Number(escrowStats?.totalForfeitedDeposit || 0).toLocaleString('vi-VN') + ' đ'],
-      ['Tiền cọc đang ký quỹ (Escrow Held - Chờ dạy thử)', Number(escrowStats?.totalHeldDeposit || 0).toLocaleString('vi-VN') + ' đ'],
+      ['Tiền cọc đang ký quỹ (Chờ dạy thử)', Number(escrowStats?.totalHeldDeposit || 0).toLocaleString('vi-VN') + ' đ'],
       ['Tổng tiền cọc đã hoàn trả cho gia sư', Number(escrowStats?.totalRefundedDeposit || 0).toLocaleString('vi-VN') + ' đ'],
       ['', ''],
       ['2. CHỈ SỐ VẬN HÀNH & ĐIỀU PHỐI LỚP', 'SỐ LƯỢNG'],
@@ -1092,7 +1574,13 @@ export default function AdminCRM() {
           badge: newRequestsCount + pendingRefundsCount,
           badgeCls: 'bg-indigo-500 text-white',
         },
-        { id: 'classes', label: 'Quản lý lớp học', icon: BookOpen, badge: 0, badgeCls: '' },
+        {
+          id: 'classes',
+          label: 'Quản lý lớp học',
+          icon: BookOpen,
+          badge: warrantyRequests.length,
+          badgeCls: 'bg-rose-500 text-white',
+        },
       ],
     },
     {
@@ -1105,14 +1593,26 @@ export default function AdminCRM() {
           badge: disputesList.length,
           badgeCls: 'bg-rose-500 text-white',
         },
-        { id: 'reports', label: 'Báo cáo & Ký quỹ', icon: DollarSign, badge: 0, badgeCls: '' },
+        { id: 'reports', label: 'Tài chính & Ký quỹ', icon: DollarSign, badge: 0, badgeCls: '' },
         { id: 'audit-logs', label: 'Nhật ký hệ thống', icon: ShieldCheck, badge: 0, badgeCls: '' },
       ],
     },
   ];
 
   const activeNavLabel =
-    navGroups.flatMap((g) => g.items).find((i) => i.id === activeTab)?.label || 'Tổng quan điều hành';
+    activeTab === 'classes'
+      ? classSubTab === 'requests'
+        ? 'Yêu cầu Hủy / Đổi GS'
+        : 'Danh sách lớp học'
+      : activeTab === 'disputes'
+        ? disputeSubTab === 'disputes'
+          ? 'Khiếu nại ca dạy'
+          : 'Đánh giá phụ huynh'
+        : activeTab === 'reports'
+          ? financeSubTab === 'refund-slips'
+            ? 'Phiếu hoàn cọc'
+            : 'Báo cáo & Ký quỹ'
+          : navGroups.flatMap((g) => g.items).find((i) => i.id === activeTab)?.label || 'Tổng quan điều hành';
 
   const renderPagination = (currentPage: number, totalPages: number, totalItems: number, onChange: (p: number) => void) => {
     if (totalItems === 0) return null;
@@ -1243,7 +1743,7 @@ export default function AdminCRM() {
               <div className="flex justify-between py-2 border-b border-slate-100">
                 <span className="text-slate-500">Vai trò</span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
-                  Quản trị viên (ADMIN)
+                  Quản trị viên
                 </span>
               </div>
               <div className="flex justify-between py-2 border-b border-slate-100">
@@ -1364,6 +1864,164 @@ export default function AdminCRM() {
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = isDashboard && activeTab === item.id;
+                const submenuConfig: Record<
+                  string,
+                  {
+                    isOpen: boolean;
+                    toggle: () => void;
+                    children: Array<{
+                      key: string;
+                      label: string;
+                      active: boolean;
+                      onClick: () => void;
+                    }>;
+                  }
+                > = {
+                  classes: {
+                    isOpen: classesMenuOpen,
+                    toggle: () => setClassesMenuOpen((prev) => !prev),
+                    children: [
+                      {
+                        key: 'list',
+                        label: 'Danh sách lớp học',
+                        active: isActive && classSubTab === 'list',
+                        onClick: () => {
+                          setActiveTabState('classes');
+                          handleSearchChange('');
+                          setClassSubTab('list');
+                          setMobileMenuOpen(false);
+                        },
+                      },
+                      {
+                        key: 'requests',
+                        label: 'Yêu cầu Hủy / Đổi GS',
+                        active: isActive && classSubTab === 'requests',
+                        onClick: () => {
+                          setActiveTabState('classes');
+                          handleSearchChange('');
+                          setClassSubTab('requests');
+                          setMobileMenuOpen(false);
+                        },
+                      },
+                    ],
+                  },
+                  disputes: {
+                    isOpen: disputesMenuOpen,
+                    toggle: () => setDisputesMenuOpen((prev) => !prev),
+                    children: [
+                      {
+                        key: 'reviews',
+                        label: 'Đánh giá phụ huynh',
+                        active: isActive && disputeSubTab === 'reviews',
+                        onClick: () => {
+                          setActiveTabState('disputes');
+                          handleSearchChange('');
+                          setDisputeSubTab('reviews');
+                          setMobileMenuOpen(false);
+                        },
+                      },
+                      {
+                        key: 'disputes',
+                        label: 'Khiếu nại ca dạy',
+                        active: isActive && disputeSubTab === 'disputes',
+                        onClick: () => {
+                          setActiveTabState('disputes');
+                          handleSearchChange('');
+                          setDisputeSubTab('disputes');
+                          setMobileMenuOpen(false);
+                        },
+                      },
+                    ],
+                  },
+                  reports: {
+                    isOpen: financeMenuOpen,
+                    toggle: () => setFinanceMenuOpen((prev) => !prev),
+                    children: [
+                      {
+                        key: 'overview',
+                        label: 'Báo cáo & Ký quỹ',
+                        active: isActive && financeSubTab === 'overview',
+                        onClick: () => {
+                          setActiveTabState('reports');
+                          handleSearchChange('');
+                          setFinanceSubTab('overview');
+                          setMobileMenuOpen(false);
+                        },
+                      },
+                      {
+                        key: 'refund-slips',
+                        label: 'Phiếu hoàn cọc',
+                        active: isActive && financeSubTab === 'refund-slips',
+                        onClick: () => {
+                          setActiveTabState('reports');
+                          setSlipPage(1);
+                          handleSearchChange('');
+                          setFinanceSubTab('refund-slips');
+                          setMobileMenuOpen(false);
+                        },
+                      },
+                    ],
+                  },
+                };
+
+                const submenu = submenuConfig[item.id];
+                if (submenu) {
+                  return (
+                    <div key={item.id} className="space-y-1">
+                      <button
+                        type="button"
+                        title={!sidebarOpen ? item.label : undefined}
+                        onClick={() => {
+                          if (!sidebarOpen) {
+                            submenu.children[0].onClick();
+                            return;
+                          }
+                          submenu.toggle();
+                        }}
+                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-all group cursor-pointer ${
+                          isActive
+                            ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        } ${!sidebarOpen ? 'justify-center px-0' : ''}`}
+                      >
+                        <Icon
+                          size={17}
+                          className={`shrink-0 ${
+                            isActive ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-600'
+                          }`}
+                        />
+                        {sidebarOpen && <span className="truncate flex-1 text-left">{item.label}</span>}
+                        {sidebarOpen && (
+                          submenu.isOpen ? (
+                            <ChevronUp size={14} className="shrink-0 text-slate-400" />
+                          ) : (
+                            <ChevronDown size={14} className="shrink-0 text-slate-400" />
+                          )
+                        )}
+                      </button>
+
+                      {sidebarOpen && submenu.isOpen && (
+                        <div className="ml-5 pl-2.5 border-l border-slate-200 space-y-1">
+                          {submenu.children.map((child) => (
+                            <button
+                              key={child.key}
+                              type="button"
+                              onClick={child.onClick}
+                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition-all cursor-pointer ${
+                                child.active
+                                  ? 'bg-indigo-600 text-white font-semibold shadow-xs'
+                                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
+                              }`}
+                            >
+                              <span className="truncate">{child.label}</span>
+                              {child.active && <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
                 return (
                   <button
                     key={item.id}
@@ -1386,16 +2044,7 @@ export default function AdminCRM() {
                       }`}
                     />
                     {sidebarOpen && <span className="truncate flex-1 text-left">{item.label}</span>}
-                    {sidebarOpen && item.badge > 0 && (
-                      <span
-                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none shrink-0 ${
-                          isActive ? 'bg-white text-indigo-700' : item.badgeCls
-                        }`}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
-                    {sidebarOpen && isActive && item.badge === 0 && (
+                    {sidebarOpen && isActive && (
                       <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
                     )}
                   </button>
@@ -1431,7 +2080,9 @@ export default function AdminCRM() {
 
             <div className="flex flex-col justify-center min-w-0 text-left">
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-semibold text-slate-800 leading-tight truncate">{activeNavLabel}</h1>
+                <h1 className="text-base font-semibold text-slate-800 leading-tight truncate">
+                  Cổng Quản Trị Hệ Thống
+                </h1>
                 <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-100 shrink-0">
                   Ban Quản Trị
                 </span>
@@ -1458,9 +2109,9 @@ export default function AdminCRM() {
               if (newReqsCount > 0) {
                 adminNotifs.push({
                   id: 'new-req',
-                  title: `${newReqsCount} yêu cầu mới chờ ghép gia sư`,
-                  desc: 'Vào Điều phối ghép lớp để đề xuất gia sư',
-                  onClick: () => { setActiveTab('matching'); setMatchingSubTab('requests'); setAdminNotifOpen(false); },
+                  title: `${newReqsCount} yêu cầu mới chờ duyệt đăng`,
+                  desc: 'Vào Điều phối ghép lớp để duyệt đăng bảng tin',
+                  onClick: () => { setActiveTab('matching'); setAdminNotifOpen(false); },
                 });
               }
               const failedTrialsCount = tutorRequests.filter((r) => r.trialCompleted && r.clientTrialPassed === false && !r.adminTrialVerdict).length;
@@ -1469,7 +2120,7 @@ export default function AdminCRM() {
                   id: 'trial-fail',
                   title: `${failedTrialsCount} ca dạy thử không đạt chờ phân xử`,
                   desc: 'Xác định lỗi để hoàn cọc hoặc giữ cọc',
-                  onClick: () => { setActiveTab('matching'); setMatchingSubTab('requests'); setAdminNotifOpen(false); },
+                  onClick: () => { setActiveTab('matching'); setAdminNotifOpen(false); },
                 });
               }
               if (pendingRefundsCount > 0) {
@@ -1477,7 +2128,7 @@ export default function AdminCRM() {
                   id: 'refund',
                   title: `${pendingRefundsCount} phiếu hoàn cọc chờ chuyển / khiếu nại`,
                   desc: 'Xử lý chuyển khoản hoàn cọc cho gia sư',
-                  onClick: () => { setActiveTab('matching'); setMatchingSubTab('refund-slips'); setAdminNotifOpen(false); },
+                  onClick: () => { setFinanceMenuOpen(true); setActiveTab('reports'); setFinanceSubTab('refund-slips'); setAdminNotifOpen(false); },
                 });
               }
               if (disputesList.length > 0) {
@@ -1485,15 +2136,15 @@ export default function AdminCRM() {
                   id: 'dispute',
                   title: `${disputesList.length} khiếu nại buổi dạy`,
                   desc: 'Đối soát và phân xử tranh chấp ca học',
-                  onClick: () => { setActiveTab('disputes'); setDisputeSubTab('disputes'); setAdminNotifOpen(false); },
+                  onClick: () => { setDisputesMenuOpen(true); setActiveTab('disputes'); setDisputeSubTab('disputes'); setAdminNotifOpen(false); },
                 });
               }
               if (warrantyRequests.length > 0) {
                 adminNotifs.push({
                   id: 'warranty',
-                  title: `${warrantyRequests.length} yêu cầu đổi gia sư / bảo hành`,
-                  desc: 'Xem lý do và điều phối gia sư thay thế',
-                  onClick: () => { setActiveTab('disputes'); setDisputeSubTab('warranty'); setAdminNotifOpen(false); },
+                  title: `${warrantyRequests.length} yêu cầu hủy lớp / đổi gia sư`,
+                  desc: 'Đối soát buổi học và phân xử đóng lớp hoặc đổi gia sư mới',
+                  onClick: () => { setClassesMenuOpen(true); setActiveTab('classes'); setClassSubTab('requests'); setAdminNotifOpen(false); },
                 });
               }
 
@@ -1625,7 +2276,31 @@ export default function AdminCRM() {
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 relative z-10">
           <div className="max-w-7xl mx-auto space-y-6">
             
-            {isDashboard ? (
+            {routeTutorId ? (
+              <AdminTutorDetail
+                tutorId={routeTutorId}
+                embedded
+                onBack={() => navigate('/admin?tab=pending-tutors')}
+                onChanged={() => {
+                  fetchPendingTutors(kycStatusFilter);
+                  fetchTutors();
+                }}
+              />
+            ) : routeRequestId ? (
+              isCandidatesRoute ? (
+                <AdminRequestCandidates
+                  requestId={routeRequestId}
+                  onBack={() => navigate('/admin?tab=matching')}
+                  onChanged={() => fetchTutorRequests()}
+                />
+              ) : (
+                <AdminRequestDetail
+                  requestId={routeRequestId}
+                  onBack={() => navigate('/admin?tab=matching')}
+                  onChanged={() => fetchTutorRequests()}
+                />
+              )
+            ) : isDashboard ? (
               <>
                 {/* 📊 TAB 0: TỔNG QUAN ĐIỀU HÀNH */}
                 {activeTab === 'overview' && (
@@ -1646,328 +2321,520 @@ export default function AdminCRM() {
                     newRequestsCount={newRequestsCount}
                     onNavigateTab={handleTabClick}
                     onOpenClassDetail={handleOpenClassDetail}
-                    onOpenTutorDetail={(t) => setTutorDetailModal({ isOpen: true, tutor: t })}
-                    onOpenSuggestModal={handleOpenSuggestModal}
+                    onOpenTutorDetail={(t) => navigate(`/admin/tutors/${t.id}`)}
+                    onOpenSuggestModal={(req) => navigate(`/admin/requests/${req.id}/candidates`)}
                   />
                 )}
 
                 {/* 👥 TAB 1: QUẢN LÝ NGƯỜI DÙNG (UC-ADM-01..05) */}
-                {activeTab === 'users' && (
-                  <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden text-left space-y-4 p-6">
-                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-100">
-                      <div>
-                        <div className="flex items-center gap-2">
+                {activeTab === 'users' && (() => {
+                  const ROLE_LABELS: Record<string, { label: string; cls: string }> = {
+                    ADMIN: { label: 'Quản trị viên', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+                    TUTOR: { label: 'Gia sư', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+                    PARENT: { label: 'Phụ huynh', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+                  };
+                  const TUTOR_KYC_META: Record<string, { label: string; cls: string }> = {
+                    APPROVED: { label: 'Đã duyệt', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+                    NEED_UPDATE: { label: 'Cần bổ sung', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+                    REJECTED: { label: 'Từ chối', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+                    PENDING_REVIEW: { label: 'Chờ duyệt', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+                  };
+
+                  const nonAdminCount = allUsers.filter((u) => u.role !== 'ADMIN').length;
+                  const effectiveUserSubTab = userSubTab === 'staff' ? 'all' : userSubTab;
+
+                  const activeListCount =
+                    effectiveUserSubTab === 'all'
+                      ? filteredUsers.length
+                      : effectiveUserSubTab === 'tutors'
+                        ? filteredTutors.length
+                        : filteredParents.length;
+                  const activeListLabel =
+                    effectiveUserSubTab === 'all'
+                      ? 'tài khoản'
+                      : effectiveUserSubTab === 'tutors'
+                        ? 'gia sư'
+                        : 'phụ huynh';
+                  const hasUserFilter =
+                    searchQuery.trim() !== '' ||
+                    userStatusFilter !== 'ALL' ||
+                    effectiveUserSubTab !== 'all';
+
+                  return (
+                    <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-5 text-left">
+                      {/* Header */}
+                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-100">
+                        <div>
                           <h3 className="text-lg font-bold text-slate-800">Quản Lý Tài Khoản Người Dùng</h3>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            Tra cứu, thêm mới, chỉnh sửa và khóa/mở khóa tài khoản Gia sư và Phụ huynh
+                          </p>
                         </div>
-                        <p className="text-xs text-slate-400 mt-0.5">Tra cứu, thêm mới, sửa thông tin và khóa/mở khóa tài khoản minh bạch (BR-ADM-01)</p>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              fetchUsers();
+                              fetchTutors();
+                              fetchParents();
+                            }}
+                            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Làm mới
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAddUser(effectiveUserSubTab === 'parents' ? 'PARENT' : 'TUTOR')}
+                            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+                          >
+                            <Plus size={14} /> Thêm tài khoản
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-3">
-                        <button
-                          onClick={() => handleOpenAddUser('TUTOR')}
-                          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
-                        >
-                          <Plus size={14} /> Thêm Tài Khoản Mới
-                        </button>
+                      {/* Thanh tìm kiếm & lọc sát bên trái */}
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs bg-slate-50/80 p-3 rounded-xl border border-slate-200/80">
+                        <div className="flex flex-wrap items-center gap-2 flex-1">
+                          <div className="relative flex-1 min-w-[220px] max-w-sm">
+                            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <input
+                              type="text"
+                              placeholder={
+                                effectiveUserSubTab === 'tutors'
+                                  ? 'Tìm tên, SĐT, email, CCCD, trình độ...'
+                                  : effectiveUserSubTab === 'parents'
+                                    ? 'Tìm tên, SĐT, email, địa chỉ...'
+                                    : 'Tìm tên, SĐT, email...'
+                              }
+                              value={searchQuery}
+                              onChange={(e) => handleSearchChange(e.target.value)}
+                              className="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-500"
+                            />
+                          </div>
+                          <select
+                            aria-label="Lọc theo vai trò"
+                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                            value={effectiveUserSubTab}
+                            onChange={(e) => {
+                              setUserSubTab(e.target.value as any);
+                              setUserPage(1);
+                              setTutorPage(1);
+                              setParentPage(1);
+                            }}
+                          >
+                            <option value="all">Tất cả vai trò</option>
+                            <option value="tutors">Gia sư</option>
+                            <option value="parents">Phụ huynh</option>
+                          </select>
+                          <select
+                            aria-label="Lọc theo trạng thái"
+                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                            value={userStatusFilter}
+                            onChange={(e) => {
+                              setUserStatusFilter(e.target.value);
+                              setUserPage(1);
+                              setTutorPage(1);
+                              setParentPage(1);
+                            }}
+                          >
+                            <option value="ALL">Mọi trạng thái</option>
+                            <option value="ACTIVE">Đang hoạt động</option>
+                            <option value="BLOCKED">Đang bị khóa</option>
+                          </select>
+                          {hasUserFilter && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleSearchChange('');
+                                setUserSubTab('all');
+                                setUserStatusFilter('ALL');
+                                setUserPage(1);
+                                setTutorPage(1);
+                                setParentPage(1);
+                              }}
+                              className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <RotateCcw size={12} /> Xóa lọc
+                            </button>
+                          )}
+                        </div>
                       </div>
+
+                      {/* Table View: All Users (Gia sư + Phụ huynh) */}
+                      {effectiveUserSubTab === 'all' ? (() => {
+                        const rows = paginatedUsers;
+                        const currentPage = userPage;
+                        const totalPages = totalUserPages;
+                        const totalCount = filteredUsers.length;
+                        return rows.length === 0 ? (
+                          <div className="py-14 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl space-y-2">
+                            <Users size={34} className="mx-auto text-slate-300" />
+                            <h4 className="text-sm font-bold text-slate-700">Không tìm thấy tài khoản nào</h4>
+                            <p className="text-xs text-slate-400">Thử thay đổi từ khóa tìm kiếm hoặc xóa bộ lọc.</p>
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                              <table className="w-full text-left text-xs min-w-[920px] border-collapse">
+                                <thead>
+                                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                    <th className="px-3.5 py-3 whitespace-nowrap">Người dùng</th>
+                                    <th className="px-3 py-3 whitespace-nowrap">Số điện thoại</th>
+                                    <th className="px-3 py-3 whitespace-nowrap">Email</th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap">Vai trò</th>
+                                    <th className="px-3 py-3 whitespace-nowrap">Ngày tạo</th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap">Trạng thái</th>
+                                    <th className="px-3.5 py-3 text-right whitespace-nowrap">Thao tác</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {rows.map((u) => {
+                                    const isLocked = !u.isActive;
+                                    const roleMeta = ROLE_LABELS[u.role] || {
+                                      label: u.role || 'Khác',
+                                      cls: 'bg-slate-100 text-slate-700 border-slate-200',
+                                    };
+                                    return (
+                                      <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
+                                        <td className="px-3.5 py-3 whitespace-nowrap">
+                                          <div className="font-bold text-slate-800 max-w-[200px] truncate" title={u.fullName || ''}>
+                                            {u.fullName || 'Chưa cập nhật'}
+                                          </div>
+                                          <div className="text-[10px] text-slate-400 font-mono mt-0.5">#{u.id.slice(0, 8)}</div>
+                                        </td>
+                                        <td className="px-3 py-3 whitespace-nowrap font-semibold text-slate-700 font-mono">
+                                          {u.phone || '—'}
+                                        </td>
+                                        <td className="px-3 py-3 text-slate-500 max-w-[200px] truncate" title={u.email || ''}>
+                                          {u.email || '—'}
+                                        </td>
+                                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${roleMeta.cls}`}>
+                                            {roleMeta.label}
+                                          </span>
+                                        </td>
+                                        <td className="px-3 py-3 whitespace-nowrap text-slate-500 text-[11px]">
+                                          {u.createdAt ? formatDate(u.createdAt) : '—'}
+                                        </td>
+                                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                            !isLocked
+                                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                                          }`}>
+                                            {!isLocked ? 'Hoạt động' : 'Đã khóa'}
+                                          </span>
+                                          {isLocked && u.lockReason && (
+                                            <div className="text-[10px] text-rose-600 mt-0.5 max-w-[140px] truncate mx-auto" title={u.lockReason}>
+                                              {u.lockReason}
+                                            </div>
+                                          )}
+                                        </td>
+                                        <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                                          <div className="inline-flex items-center justify-end gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => handleOpenEditUser(u, u.role)}
+                                              title="Chỉnh sửa tài khoản"
+                                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
+                                            >
+                                              <Edit size={15} />
+                                            </button>
+                                            {!isLocked ? (
+                                              <button
+                                                type="button"
+                                                onClick={() => handleOpenLockModal(u, u.fullName || u.phone, u.role === 'TUTOR')}
+                                                title="Khóa tài khoản"
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
+                                              >
+                                                <Lock size={15} />
+                                              </button>
+                                            ) : (
+                                              <button
+                                                type="button"
+                                                onClick={() => handleUnlockUser(u.id, u.fullName || u.phone)}
+                                                title="Mở khóa tài khoản"
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-emerald-600 hover:bg-emerald-50 border border-transparent hover:border-emerald-200 transition-colors cursor-pointer"
+                                              >
+                                                <Unlock size={15} />
+                                              </button>
+                                            )}
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                            {renderPagination(currentPage, totalPages, totalCount, setUserPage)}
+                          </div>
+                        );
+                      })() : userSubTab === 'tutors' ? (
+                        /* Table View: Tutors */
+                        filteredTutors.length === 0 ? (
+                          <div className="py-14 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl space-y-2">
+                            <GraduationCap size={34} className="mx-auto text-slate-300" />
+                            <h4 className="text-sm font-bold text-slate-700">Không tìm thấy gia sư nào</h4>
+                            <p className="text-xs text-slate-400">Thử thay đổi từ khóa tìm kiếm hoặc xóa bộ lọc.</p>
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                              <table className="w-full text-left text-xs min-w-[1040px] border-collapse">
+                                <thead>
+                                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                    <th className="px-3.5 py-3 whitespace-nowrap">Gia sư</th>
+                                    <th className="px-3 py-3 whitespace-nowrap">Đối tượng</th>
+                                    <th className="px-3 py-3 whitespace-nowrap">SĐT</th>
+                                    <th className="px-3 py-3 whitespace-nowrap">Email</th>
+                                    <th className="px-3 py-3 whitespace-nowrap">Trình độ</th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap">Lớp / Đánh giá</th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap">Trạng thái</th>
+                                    <th className="px-3.5 py-3 text-right whitespace-nowrap">Thao tác</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {paginatedTutors.map((t) => {
+                                    const isLocked = t.user?.isActive === false || t.status === 'BANNED';
+                                    const kycMeta = TUTOR_KYC_META[t.approvalStatus] || {
+                                      label: 'Chờ duyệt',
+                                      cls: 'bg-blue-50 text-blue-700 border-blue-200',
+                                    };
+                                    const classCount = t._count?.classes ?? 0;
+                                    const ratingVal = t.ratingAvg ? Number(t.ratingAvg).toFixed(1) : null;
+                                    return (
+                                      <tr key={t.id} className="hover:bg-slate-50/80 transition-colors">
+                                        <td className="px-3.5 py-3 whitespace-nowrap">
+                                          <button
+                                            type="button"
+                                            onClick={() => navigate(`/admin/tutors/${t.id}`)}
+                                            className="font-bold text-slate-800 hover:text-indigo-600 cursor-pointer text-left max-w-[170px] truncate block"
+                                            title={t.fullName}
+                                          >
+                                            {t.fullName}
+                                          </button>
+                                          <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                                            CCCD: {t.identityNumber || 'Chưa cập nhật'}
+                                          </div>
+                                        </td>
+                                        <td className="px-3 py-3 whitespace-nowrap">
+                                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                            t.tutorType === 'TEACHER'
+                                              ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                              : 'bg-sky-50 text-sky-700 border-sky-200'
+                                          }`}>
+                                            {t.tutorType === 'TEACHER' ? 'Giáo viên' : 'Sinh viên'}
+                                          </span>
+                                        </td>
+                                        <td className="px-3 py-3 whitespace-nowrap font-semibold text-slate-700 font-mono">
+                                          {t.user?.phone || '—'}
+                                        </td>
+                                        <td className="px-3 py-3 text-slate-500 max-w-[180px] truncate" title={t.user?.email || ''}>
+                                          {t.user?.email || '—'}
+                                        </td>
+                                        <td className="px-3 py-3">
+                                          <div className="font-medium text-slate-700 max-w-[155px] truncate" title={t.qualification || ''}>
+                                            {t.qualification || '—'}
+                                          </div>
+                                          {t.occupation && (
+                                            <div className="text-[10px] text-slate-400 max-w-[155px] truncate" title={t.occupation}>
+                                              {t.occupation}
+                                            </div>
+                                          )}
+                                        </td>
+                                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                                          <div className="font-semibold text-slate-700">{classCount} lớp</div>
+                                          <div className="text-[10px] text-amber-600 inline-flex items-center gap-0.5 mt-0.5">
+                                            <Star size={10} className="fill-amber-400 text-amber-400" />
+                                            {ratingVal ? `${ratingVal} (${t._count?.reviews ?? 0})` : 'Chưa có'}
+                                          </div>
+                                        </td>
+                                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                                          <div className="flex flex-col items-center gap-1">
+                                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${kycMeta.cls}`}>
+                                              {kycMeta.label}
+                                            </span>
+                                            {isLocked && (
+                                              <span
+                                                className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border bg-rose-50 text-rose-700 border-rose-200"
+                                                title={t.user?.lockReason || 'Tài khoản đang bị khóa'}
+                                              >
+                                                Đã khóa
+                                              </span>
+                                            )}
+                                          </div>
+                                        </td>
+                                        <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                                          <div className="inline-flex items-center justify-end gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => navigate(`/admin/tutors/${t.id}`)}
+                                              title="Xem chi tiết hồ sơ gia sư"
+                                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
+                                            >
+                                              <Eye size={15} />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleOpenEditUser(t, 'TUTOR')}
+                                              title="Chỉnh sửa thông tin gia sư"
+                                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
+                                            >
+                                              <Edit size={15} />
+                                            </button>
+                                            {!isLocked ? (
+                                              <button
+                                                type="button"
+                                                onClick={() => handleOpenLockModal(t.user || { id: t.userId || t.id }, t.fullName, true)}
+                                                title="Khóa tài khoản"
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
+                                              >
+                                                <Lock size={15} />
+                                              </button>
+                                            ) : (
+                                              <button
+                                                type="button"
+                                                onClick={() => handleUnlockUser(t.user?.id || t.userId || t.id, t.fullName)}
+                                                title="Mở khóa tài khoản"
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-emerald-600 hover:bg-emerald-50 border border-transparent hover:border-emerald-200 transition-colors cursor-pointer"
+                                              >
+                                                <Unlock size={15} />
+                                              </button>
+                                            )}
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                            {renderPagination(tutorPage, totalTutorPages, filteredTutors.length, setTutorPage)}
+                          </div>
+                        )
+                      ) : (
+                        /* Table View: Parents */
+                        filteredParents.length === 0 ? (
+                          <div className="py-14 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl space-y-2">
+                            <Users size={34} className="mx-auto text-slate-300" />
+                            <h4 className="text-sm font-bold text-slate-700">Không tìm thấy phụ huynh nào</h4>
+                            <p className="text-xs text-slate-400">Thử thay đổi từ khóa tìm kiếm hoặc xóa bộ lọc.</p>
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                              <table className="w-full text-left text-xs min-w-[980px] border-collapse">
+                                <thead>
+                                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                    <th className="px-3.5 py-3 whitespace-nowrap">Phụ huynh</th>
+                                    <th className="px-3 py-3 whitespace-nowrap">SĐT</th>
+                                    <th className="px-3 py-3 whitespace-nowrap">Email</th>
+                                    <th className="px-3 py-3 whitespace-nowrap">Địa chỉ</th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap">Học sinh</th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap">Lớp / Yêu cầu</th>
+                                    <th className="px-3 py-3 text-center whitespace-nowrap">Trạng thái</th>
+                                    <th className="px-3.5 py-3 text-right whitespace-nowrap">Thao tác</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {paginatedParents.map((p) => {
+                                    const isLocked = p.user?.isActive === false;
+                                    const studentCount = p._count?.students ?? p.students?.length ?? 0;
+                                    const classCount = p._count?.classes ?? 0;
+                                    const requestCount = p._count?.tutorRequests ?? 0;
+                                    return (
+                                      <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
+                                        <td className="px-3.5 py-3 whitespace-nowrap">
+                                          <div className="font-bold text-slate-800 max-w-[180px] truncate" title={p.fullName}>
+                                            {p.fullName}
+                                          </div>
+                                          <div className="text-[10px] text-slate-400 font-mono mt-0.5">#{p.id.slice(0, 8)}</div>
+                                        </td>
+                                        <td className="px-3 py-3 whitespace-nowrap font-semibold text-slate-700 font-mono">
+                                          {p.user?.phone || '—'}
+                                        </td>
+                                        <td className="px-3 py-3 text-slate-500 max-w-[180px] truncate" title={p.user?.email || ''}>
+                                          {p.user?.email || '—'}
+                                        </td>
+                                        <td className="px-3 py-3 text-slate-600 max-w-[210px] truncate" title={p.address || ''}>
+                                          {p.address || 'Chưa cập nhật'}
+                                        </td>
+                                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                            {studentCount} HS
+                                          </span>
+                                        </td>
+                                        <td className="px-3 py-3 text-center whitespace-nowrap text-slate-600 text-[11px]">
+                                          <span className="font-semibold text-slate-800">{classCount}</span> lớp •{' '}
+                                          <span className="font-semibold text-slate-800">{requestCount}</span> YC
+                                        </td>
+                                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                            !isLocked
+                                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                                          }`}>
+                                            {!isLocked ? 'Hoạt động' : 'Đã khóa'}
+                                          </span>
+                                          {isLocked && p.user?.lockReason && (
+                                            <div className="text-[10px] text-rose-600 mt-0.5 max-w-[140px] truncate mx-auto" title={p.user.lockReason}>
+                                              {p.user.lockReason}
+                                            </div>
+                                          )}
+                                        </td>
+                                        <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                                          <div className="inline-flex items-center justify-end gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => handleOpenEditUser(p, 'PARENT')}
+                                              title="Chỉnh sửa thông tin phụ huynh"
+                                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
+                                            >
+                                              <Edit size={15} />
+                                            </button>
+                                            {!isLocked ? (
+                                              <button
+                                                type="button"
+                                                onClick={() => handleOpenLockModal(p.user || { id: p.userId || p.id }, p.fullName, false)}
+                                                title="Khóa tài khoản"
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
+                                              >
+                                                <Lock size={15} />
+                                              </button>
+                                            ) : (
+                                              <button
+                                                type="button"
+                                                onClick={() => handleUnlockUser(p.user?.id || p.userId || p.id, p.fullName)}
+                                                title="Mở khóa tài khoản"
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-emerald-600 hover:bg-emerald-50 border border-transparent hover:border-emerald-200 transition-colors cursor-pointer"
+                                              >
+                                                <Unlock size={15} />
+                                              </button>
+                                            )}
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                            {renderPagination(parentPage, totalParentPages, filteredParents.length, setParentPage)}
+                          </div>
+                        )
+                      )}
                     </div>
-
-                    {/* Filter Bar & Sub-tabs */}
-                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                      <div className="flex flex-wrap bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold">
-                        <button
-                          onClick={() => { setUserSubTab('all'); setUserPage(1); }}
-                          className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${userSubTab === 'all' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
-                        >
-                          Tất cả ({allUsers.length})
-                        </button>
-                        <button
-                          onClick={() => { setUserSubTab('tutors'); setTutorPage(1); }}
-                          className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${userSubTab === 'tutors' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
-                        >
-                          <GraduationCap size={13} /> Gia Sư ({tutors.length})
-                        </button>
-                        <button
-                          onClick={() => { setUserSubTab('parents'); setParentPage(1); }}
-                          className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${userSubTab === 'parents' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
-                        >
-                          <Users size={13} /> Phụ Huynh ({parents.length})
-                        </button>
-                        <button
-                          onClick={() => { setUserSubTab('staff'); setUserPage(1); }}
-                          className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${userSubTab === 'staff' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
-                        >
-                          <ShieldCheck size={13} /> Quản Trị Viên ({allUsers.filter(u => u.role === 'ADMIN').length})
-                        </button>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <div className="relative flex-1 min-w-[180px] sm:w-56">
-                          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                          <input
-                            type="text"
-                            placeholder="Tìm tên, SĐT..."
-                            value={searchQuery}
-                            onChange={(e) => handleSearchChange(e.target.value)}
-                            className="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700"
-                          />
-                        </div>
-                        <select
-                          className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700"
-                          value={userStatusFilter}
-                          onChange={(e) => { setUserStatusFilter(e.target.value); setUserPage(1); }}
-                        >
-                          <option value="ALL">Tất cả trạng thái</option>
-                          <option value="ACTIVE">Đang hoạt động</option>
-                          <option value="BLOCKED">Đang bị khóa</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    {/* Table View: All Users */}
-                    {userSubTab === 'all' || userSubTab === 'staff' ? (
-                      <div className="space-y-4">
-                        <div className="overflow-x-auto rounded-xl border border-slate-200">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                              <tr>
-                                <th className="px-5 py-3.5">Họ Tên / Người Dùng</th>
-                                <th className="px-5 py-3.5">Số Điện Thoại</th>
-                                <th className="px-5 py-3.5">Email</th>
-                                <th className="px-5 py-3.5">Vai Trò</th>
-                                <th className="px-5 py-3.5">Trạng Thái</th>
-                                <th className="px-5 py-3.5 text-center">Hành Động</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {(userSubTab === 'staff' 
-                                ? filteredUsers.filter(u => u.role === 'ADMIN')
-                                : paginatedUsers
-                              ).map((u) => {
-                                const isLocked = !u.isActive;
-                                return (
-                                  <tr key={u.id} className="hover:bg-slate-50/70 transition-colors">
-                                    <td className="px-5 py-3.5">
-                                      <div className="font-bold text-slate-800">{u.fullName || 'Chưa cập nhật'}</div>
-                                      <div className="text-[10px] text-slate-400 font-mono">ID: {u.id.slice(0, 8)}</div>
-                                    </td>
-                                    <td className="px-5 py-3.5 font-semibold text-slate-700 font-mono">{u.phone}</td>
-                                    <td className="px-5 py-3.5 text-slate-500">{u.email || '—'}</td>
-                                    <td className="px-5 py-3.5">
-                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                        u.role === 'ADMIN' ? 'bg-rose-100 text-rose-800' :
-                                        u.role === 'TUTOR' ? 'bg-indigo-100 text-indigo-800' :
-                                        u.role === 'PARENT' ? 'bg-amber-100 text-amber-800' :
-                                        'bg-slate-100 text-slate-700'
-                                      }`}>
-                                        {u.role}
-                                      </span>
-                                    </td>
-                                    <td className="px-5 py-3.5">
-                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                        !isLocked ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-                                      }`}>
-                                        {!isLocked ? 'Hoạt động' : 'Đã khóa'}
-                                      </span>
-                                      {isLocked && u.lockReason && (
-                                        <div className="text-[10px] text-rose-600 mt-0.5 max-w-[150px] truncate" title={u.lockReason}>
-                                          Lý do: {u.lockReason}
-                                        </div>
-                                      )}
-                                    </td>
-                                    <td className="px-5 py-3.5 text-center">
-                                      <div className="flex items-center justify-center gap-1.5">
-                                        <button
-                                          onClick={() => handleOpenEditUser(u)}
-                                          className="px-2 py-1 text-[11px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg cursor-pointer transition-colors"
-                                          title="Sửa tài khoản"
-                                        >
-                                          <Edit size={12} className="inline mr-1" /> Sửa
-                                        </button>
-                                        {!isLocked ? (
-                                          <button
-                                            onClick={() => handleOpenLockModal(u, u.fullName || u.phone, u.role === 'TUTOR')}
-                                            className="px-2 py-1 text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg cursor-pointer transition-colors"
-                                            title="Khóa tài khoản"
-                                          >
-                                            <Lock size={12} className="inline mr-1" /> Khóa
-                                          </button>
-                                        ) : (
-                                          <button
-                                            onClick={() => handleUnlockUser(u.id, u.fullName || u.phone)}
-                                            className="px-2 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg cursor-pointer transition-colors"
-                                            title="Mở khóa tài khoản"
-                                          >
-                                            <Unlock size={12} className="inline mr-1" /> Mở khóa
-                                          </button>
-                                        )}
-                                      </div>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                        {userSubTab === 'all' && renderPagination(userPage, totalUserPages, filteredUsers.length, setUserPage)}
-                      </div>
-                    ) : userSubTab === 'tutors' ? (
-                      /* Table View: Tutors */
-                      <div className="space-y-4">
-                        <div className="overflow-x-auto rounded-xl border border-slate-200">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                              <tr>
-                                <th className="px-5 py-3.5">Gia Sư</th>
-                                <th className="px-5 py-3.5">Liên Hệ</th>
-                                <th className="px-5 py-3.5">Trình Độ / Nghề Nghiệp</th>
-                                <th className="px-5 py-3.5">Trạng Thái KYC</th>
-                                <th className="px-5 py-3.5 text-center">Hành Động</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {paginatedTutors.map((t) => {
-                                const isLocked = t.user?.isActive === false || t.status === 'BANNED';
-                                return (
-                                  <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
-                                    <td className="px-5 py-3.5">
-                                      <div className="font-bold text-slate-800">{t.fullName}</div>
-                                      <div className="text-[11px] text-slate-400">CCCD: {t.identityNumber || 'Chưa cập nhật'}</div>
-                                    </td>
-                                    <td className="px-5 py-3.5">
-                                      <div className="font-semibold text-slate-700 font-mono">{t.user?.phone || 'No phone'}</div>
-                                      <div className="text-[11px] text-slate-400">{t.user?.email || 'No email'}</div>
-                                    </td>
-                                    <td className="px-5 py-3.5 text-slate-700">
-                                      <div className="font-semibold">{t.qualification || 'Chưa rõ'}</div>
-                                      <div className="text-[11px] text-slate-400">{t.occupation}</div>
-                                    </td>
-                                    <td className="px-5 py-3.5">
-                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                        t.approvalStatus === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' :
-                                        t.approvalStatus === 'NEED_UPDATE' ? 'bg-amber-100 text-amber-800' :
-                                        t.approvalStatus === 'REJECTED' ? 'bg-rose-100 text-rose-800' :
-                                        'bg-blue-100 text-blue-800'
-                                      }`}>
-                                        {t.approvalStatus || 'CHỜ DUYỆT'}
-                                      </span>
-                                    </td>
-                                    <td className="px-5 py-3.5 text-center">
-                                      <div className="flex items-center justify-center gap-1.5">
-                                        <button
-                                          onClick={() => setTutorDetailModal({ isOpen: true, tutor: t })}
-                                          className="px-2 py-1 text-[11px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
-                                          title="Xem chi tiết hồ sơ"
-                                        >
-                                          <Eye size={12} className="inline mr-1" /> Chi tiết
-                                        </button>
-                                        <button
-                                          onClick={() => handleOpenEditUser(t)}
-                                          className="px-2 py-1 text-[11px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg cursor-pointer"
-                                          title="Sửa thông tin"
-                                        >
-                                          <Edit size={12} className="inline mr-1" /> Sửa
-                                        </button>
-                                        {!isLocked ? (
-                                          <button
-                                            onClick={() => handleOpenLockModal(t.user || { id: t.userId || t.id }, t.fullName, true)}
-                                            className="px-2 py-1 text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg cursor-pointer"
-                                          >
-                                            <Lock size={12} className="inline mr-1" /> Khóa
-                                          </button>
-                                        ) : (
-                                          <button
-                                            onClick={() => handleUnlockUser(t.user?.id || t.userId || t.id, t.fullName)}
-                                            className="px-2 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg cursor-pointer"
-                                          >
-                                            <Unlock size={12} className="inline mr-1" /> Mở khóa
-                                          </button>
-                                        )}
-                                      </div>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                        {renderPagination(tutorPage, totalTutorPages, filteredTutors.length, setTutorPage)}
-                      </div>
-                    ) : (
-                      /* Table View: Parents */
-                      <div className="space-y-4">
-                        <div className="overflow-x-auto rounded-xl border border-slate-200">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                              <tr>
-                                <th className="px-5 py-3.5">Phụ Huynh</th>
-                                <th className="px-5 py-3.5">Điện Thoại</th>
-                                <th className="px-5 py-3.5">Địa Chỉ</th>
-                                <th className="px-5 py-3.5">Số Con Đăng Ký</th>
-                                <th className="px-5 py-3.5">Trạng Thái</th>
-                                <th className="px-5 py-3.5 text-center">Hành Động</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {paginatedParents.map((p) => {
-                                const isLocked = p.user?.isActive === false;
-                                return (
-                                  <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
-                                    <td className="px-5 py-3.5 font-bold text-slate-800">{p.fullName}</td>
-                                    <td className="px-5 py-3.5 font-semibold text-slate-700 font-mono">{p.user?.phone || 'No phone'}</td>
-                                    <td className="px-5 py-3.5 text-slate-600">{p.address || 'Chưa cập nhật'}</td>
-                                    <td className="px-5 py-3.5 font-bold text-indigo-700">{p.students?.length || 0} học sinh</td>
-                                    <td className="px-5 py-3.5">
-                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                        !isLocked ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-                                      }`}>
-                                        {!isLocked ? 'Hoạt động' : 'Đã khóa'}
-                                      </span>
-                                    </td>
-                                    <td className="px-5 py-3.5 text-center">
-                                      <div className="flex items-center justify-center gap-1.5">
-                                        <button
-                                          onClick={() => handleOpenEditUser(p)}
-                                          className="px-2 py-1 text-[11px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg cursor-pointer"
-                                        >
-                                          <Edit size={12} className="inline mr-1" /> Sửa
-                                        </button>
-                                        {!isLocked ? (
-                                          <button
-                                            onClick={() => handleOpenLockModal(p.user || { id: p.userId || p.id }, p.fullName, false)}
-                                            className="px-2 py-1 text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg cursor-pointer"
-                                          >
-                                            <Lock size={12} className="inline mr-1" /> Khóa
-                                          </button>
-                                        ) : (
-                                          <button
-                                            onClick={() => handleUnlockUser(p.user?.id || p.userId || p.id, p.fullName)}
-                                            className="px-2 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg cursor-pointer"
-                                          >
-                                            <Unlock size={12} className="inline mr-1" /> Mở khóa
-                                          </button>
-                                        )}
-                                      </div>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                        {renderPagination(parentPage, totalParentPages, filteredParents.length, setParentPage)}
-                      </div>
-                    )}
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* 📑 TAB 2: DUYỆT HỒ SƠ GIA SƯ (UC-ADM-06..10) */}
                 {activeTab === 'pending-tutors' && (() => {
                   const KYC_STATUS_LABELS: Record<string, { label: string; cls: string }> = {
-                    PENDING_REVIEW: { label: 'Chờ thẩm định', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+                    PENDING_REVIEW: { label: 'Chờ duyệt', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
                     NEED_UPDATE: { label: 'Yêu cầu bổ sung', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-                    APPROVED: { label: 'Đã phê duyệt', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-                    REJECTED: { label: 'Bị từ chối', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+                    APPROVED: { label: 'Đã duyệt', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+                    REJECTED: { label: 'Từ chối', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
                   };
 
                   const kycCounts = tutors.reduce(
@@ -1995,10 +2862,9 @@ export default function AdminCRM() {
                       !effectiveSearch ||
                       (t.fullName || '').toLowerCase().includes(effectiveSearch) ||
                       (t.user?.phone || '').toLowerCase().includes(effectiveSearch) ||
-                      (t.identityNumber || '').toLowerCase().includes(effectiveSearch) ||
                       (t.qualification || '').toLowerCase().includes(effectiveSearch) ||
-                      (pub.university || '').toLowerCase().includes(effectiveSearch) ||
-                      (pub.major || '').toLowerCase().includes(effectiveSearch);
+                      (pub.province || '').toLowerCase().includes(effectiveSearch) ||
+                      (Array.isArray(pub.teachingAreas) && pub.teachingAreas.join(', ').toLowerCase().includes(effectiveSearch));
                     return matchType && matchSearch;
                   });
 
@@ -2028,48 +2894,11 @@ export default function AdminCRM() {
                         </button>
                       </div>
 
-                      {/* Status Filter Tabs kèm số lượng */}
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-1 overflow-x-auto bg-slate-100 p-1 rounded-xl border border-slate-200/80 text-xs font-bold max-w-full">
-                          {[
-                            { id: 'PENDING_REVIEW', label: 'Chờ thẩm định', icon: Clock },
-                            { id: 'NEED_UPDATE', label: 'Yêu cầu bổ sung', icon: Edit },
-                            { id: 'APPROVED', label: 'Đã phê duyệt', icon: CheckCircle2 },
-                            { id: 'REJECTED', label: 'Bị từ chối', icon: XCircle },
-                            { id: 'ALL', label: 'Tất cả', icon: Layers },
-                          ].map((tab) => {
-                            const Icon = tab.icon;
-                            const count = kycCounts[tab.id] || 0;
-                            const isActive = kycStatusFilter === tab.id;
-                            return (
-                              <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => {
-                                  handleFilterKycStatus(tab.id);
-                                  setKycPage(1);
-                                }}
-                                className={`shrink-0 px-3 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                                  isActive ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600 hover:text-slate-800'
-                                }`}
-                              >
-                                <Icon size={13} />
-                                <span>{tab.label}</span>
-                                <span
-                                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
-                                    isActive ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-200/80 text-slate-600'
-                                  }`}
-                                >
-                                  {count}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <div className="relative min-w-[200px]">
-                            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                      {/* Toolbar: Tìm kiếm (trái) → Đối tượng → Trạng thái (dropdown) */}
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 text-xs bg-slate-50/80 p-3 rounded-xl border border-slate-200/80">
+                        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+                          <div className="relative flex-1 min-w-[210px] max-w-sm">
+                            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                             <input
                               type="text"
                               value={kycSearch}
@@ -2077,8 +2906,8 @@ export default function AdminCRM() {
                                 setKycSearch(e.target.value);
                                 setKycPage(1);
                               }}
-                              placeholder="Tìm tên, SĐT, CCCD, trường..."
-                              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:border-indigo-500"
+                              placeholder="Tìm tên, SĐT, trình độ, khu vực..."
+                              className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-indigo-500"
                             />
                           </div>
                           <select
@@ -2087,11 +2916,25 @@ export default function AdminCRM() {
                               setKycTypeFilter(e.target.value as any);
                               setKycPage(1);
                             }}
-                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700"
+                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700 focus:outline-none focus:border-indigo-500"
                           >
                             <option value="ALL">Mọi đối tượng</option>
                             <option value="TEACHER">Giáo viên</option>
                             <option value="STUDENT">Sinh viên</option>
+                          </select>
+                          <select
+                            value={kycStatusFilter}
+                            onChange={(e) => {
+                              handleFilterKycStatus(e.target.value);
+                              setKycPage(1);
+                            }}
+                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700 focus:outline-none focus:border-indigo-500"
+                          >
+                            <option value="ALL">Tất cả ({kycCounts.ALL || 0})</option>
+                            <option value="PENDING_REVIEW">Chờ duyệt ({kycCounts.PENDING_REVIEW || 0})</option>
+                            <option value="NEED_UPDATE">Yêu cầu bổ sung ({kycCounts.NEED_UPDATE || 0})</option>
+                            <option value="APPROVED">Đã duyệt ({kycCounts.APPROVED || 0})</option>
+                            <option value="REJECTED">Từ chối ({kycCounts.REJECTED || 0})</option>
                           </select>
                           {hasKycFilter && (
                             <button
@@ -2109,7 +2952,7 @@ export default function AdminCRM() {
                         </div>
                       </div>
 
-                      {/* Bảng danh sách hồ sơ KYC gọn */}
+                      {/* Bảng danh sách hồ sơ KYC gọn 7 cột */}
                       {filteredKycTutors.length === 0 ? (
                         <div className="py-14 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl space-y-2">
                           <CheckCircle2 size={34} className="mx-auto text-emerald-500 opacity-60" />
@@ -2120,97 +2963,115 @@ export default function AdminCRM() {
                         </div>
                       ) : (
                         <div className="space-y-3">
-                          <div className="overflow-x-auto rounded-xl border border-slate-200">
-                            <table className="w-full text-left text-xs min-w-[820px]">
-                              <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                                <tr>
-                                  <th className="px-4 py-3">Gia Sư</th>
-                                  <th className="px-4 py-3">Liên Hệ & CCCD</th>
-                                  <th className="px-4 py-3">Trình Độ & Khu Vực</th>
-                                  <th className="px-4 py-3 text-center">Minh Chứng</th>
-                                  <th className="px-4 py-3 text-center">Trạng Thái</th>
-                                  <th className="px-4 py-3 text-right">Thao Tác</th>
+                          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                            <table className="w-full text-left text-xs min-w-[820px] border-collapse">
+                              <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                  <th className="px-3.5 py-3 whitespace-nowrap">Gia sư</th>
+                                  <th className="px-3 py-3 whitespace-nowrap">Đối tượng</th>
+                                  <th className="px-3 py-3 whitespace-nowrap">SĐT</th>
+                                  <th className="px-3 py-3 whitespace-nowrap">Trình độ</th>
+                                  <th className="px-3 py-3 whitespace-nowrap">Khu vực</th>
+                                  <th className="px-3 py-3 text-center whitespace-nowrap">Trạng thái</th>
+                                  <th className="px-3.5 py-3 text-right whitespace-nowrap">Thao tác</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100">
                                 {pagedKycTutors.map((t) => {
                                   const docs = t.certificatesJson || {};
                                   const pub = t.publicProfile || {};
-                                  const requiredKeys = ['idFront', 'idBack', 'selfieWithId', 'degree'];
-                                  const uploadedCount = requiredKeys.filter((k) => Boolean(docs[k])).length;
+                                  const degreeArr = Array.isArray(docs.degreeDocs) ? docs.degreeDocs.filter(Boolean) : [];
+                                  const teachingArr = Array.isArray(docs.teachingDocs) ? docs.teachingDocs.filter(Boolean) : [];
                                   const extraCount = Array.isArray(docs.extraDocs) ? docs.extraDocs.length : 0;
+                                  const hasDegree = degreeArr.length > 0 || Boolean(docs.degree) || extraCount > 0;
+                                  const hasAvatar = Boolean(pub.avatarUrl);
+                                  const hasIdFront = Boolean(docs.idFront);
+                                  const hasTeachingDocs = teachingArr.length > 0;
+                                  const hasSubjects = Array.isArray(t.tutorSubjects) && t.tutorSubjects.length > 0;
+                                  const hasCompleteDocs = hasAvatar && hasIdFront && hasDegree && hasTeachingDocs;
+                                  const canApproveNow = hasCompleteDocs && hasSubjects;
                                   const statusMeta = KYC_STATUS_LABELS[t.approvalStatus] || {
-                                    label: t.approvalStatus || 'Chờ thẩm định',
+                                    label: t.approvalStatus || 'Chờ duyệt',
                                     cls: 'bg-slate-100 text-slate-700 border-slate-200',
                                   };
-                                  const isRevealed = Boolean(kycRevealedIds[t.id]);
-                                  const canQuickApprove = t.approvalStatus === 'PENDING_REVIEW' || t.approvalStatus === 'NEED_UPDATE';
+                                  const canQuickReview = t.approvalStatus === 'PENDING_REVIEW' || t.approvalStatus === 'NEED_UPDATE';
+                                  const areaText = pub.province
+                                    ? pub.province
+                                    : Array.isArray(pub.teachingAreas) && pub.teachingAreas.length > 0
+                                      ? pub.teachingAreas.join(', ')
+                                      : '—';
 
                                   return (
-                                    <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
-                                      <td className="px-4 py-3">
-                                        <div className="font-bold text-slate-800">{t.fullName}</div>
-                                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700">
-                                            {t.tutorType === 'TEACHER' ? 'Giáo viên' : 'Sinh viên'}
-                                          </span>
-                                          {pub.experienceYears ? (
-                                            <span className="text-[10px] text-slate-400">{pub.experienceYears} năm KN</span>
-                                          ) : null}
-                                        </div>
-                                      </td>
-
-                                      <td className="px-4 py-3">
-                                        <div className="font-mono font-semibold text-slate-700">{t.user?.phone || 'Chưa rõ'}</div>
-                                        <div className="flex items-center gap-1 text-[11px] text-slate-500 mt-0.5 font-mono">
-                                          <span>CCCD: {isRevealed ? t.identityNumber || '—' : maskCccd(t.identityNumber)}</span>
-                                          {t.identityNumber && (
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setKycRevealedIds((prev) => ({ ...prev, [t.id]: !prev[t.id] }))
-                                              }
-                                              title={isRevealed ? 'Ẩn CCCD' : 'Hiện CCCD'}
-                                              className="text-slate-400 hover:text-indigo-600 cursor-pointer p-0.5"
-                                            >
-                                              {isRevealed ? <EyeOff size={12} /> : <Eye size={12} />}
-                                            </button>
-                                          )}
-                                        </div>
-                                      </td>
-
-                                      <td className="px-4 py-3 max-w-[220px]">
-                                        <div className="font-medium text-slate-700 truncate">
-                                          {t.qualification || '—'}{t.occupation ? ` • ${t.occupation}` : ''}
-                                        </div>
-                                        <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                                          {pub.university ? `${pub.university}${pub.major ? ` (${pub.major})` : ''}` : pub.teachingAreas?.join(', ') || '—'}
-                                        </div>
-                                      </td>
-
-                                      <td className="px-4 py-3 text-center whitespace-nowrap">
-                                        <span
-                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${
-                                            uploadedCount === 4
-                                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                              : uploadedCount >= 2
-                                              ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                              : 'bg-rose-50 text-rose-700 border-rose-200'
-                                          }`}
+                                    <tr key={t.id} className="hover:bg-slate-50/80 transition-colors">
+                                      {/* 1. Gia sư */}
+                                      <td className="px-3.5 py-3 whitespace-nowrap">
+                                        <button
+                                          type="button"
+                                          onClick={() => navigate(`/admin/tutors/${t.id}`)}
+                                          className="font-bold text-slate-800 hover:text-indigo-600 cursor-pointer text-left max-w-[170px] truncate block"
+                                          title={t.fullName}
                                         >
-                                          <FileText size={11} /> {uploadedCount}/4 ảnh
+                                          {t.fullName}
+                                        </button>
+                                        {pub.experienceYears ? (
+                                          <div className="text-[10px] text-slate-400 mt-0.5">{pub.experienceYears} năm kinh nghiệm</div>
+                                        ) : null}
+                                      </td>
+
+                                      {/* 2. Đối tượng */}
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                          t.tutorType === 'TEACHER'
+                                            ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                            : 'bg-sky-50 text-sky-700 border-sky-200'
+                                        }`}>
+                                          {t.tutorType === 'TEACHER' ? 'Giáo viên' : 'Sinh viên'}
                                         </span>
-                                        {extraCount > 0 && (
-                                          <div className="text-[10px] text-indigo-600 font-semibold mt-0.5">
-                                            +{extraCount} chứng chỉ
+                                      </td>
+
+                                      {/* 3. SĐT */}
+                                      <td className="px-3 py-3 whitespace-nowrap font-mono font-semibold text-slate-700">
+                                        {t.user?.phone || '—'}
+                                      </td>
+
+                                      {/* 4. Trình độ */}
+                                      <td className="px-3 py-3">
+                                        <div className="font-medium text-slate-700 max-w-[180px] truncate" title={t.qualification || ''}>
+                                          {t.qualification || '—'}
+                                        </div>
+                                        {t.occupation && (
+                                          <div className="text-[10px] text-slate-400 max-w-[180px] truncate" title={t.occupation}>
+                                            {t.occupation}
                                           </div>
                                         )}
                                       </td>
 
-                                      <td className="px-4 py-3 text-center whitespace-nowrap">
-                                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${statusMeta.cls}`}>
+                                      {/* 5. Khu vực */}
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <div className="text-[11px] text-slate-600 max-w-[160px] truncate" title={areaText}>
+                                          {areaText}
+                                        </div>
+                                      </td>
+
+                                      {/* 6. Trạng thái */}
+                                      <td className="px-3 py-3 text-center whitespace-nowrap">
+                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusMeta.cls}`}>
                                           {statusMeta.label}
                                         </span>
+                                        {(() => {
+                                          if (t.approvalStatus !== 'APPROVED') return null;
+                                          const pendingCr = Array.isArray(t.changeRequests)
+                                            ? t.changeRequests.find((c: any) => c.status === 'PENDING' && Array.isArray(c.changedFields) && c.changedFields.length > 0)
+                                            : null;
+                                          if (!pendingCr) return null;
+                                          return (
+                                            <div className="mt-1">
+                                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-300">
+                                                <History size={10} /> Yêu cầu sửa (v{pendingCr.version})
+                                              </span>
+                                            </div>
+                                          );
+                                        })()}
                                         {t.approvalNotes && (
                                           <div className="text-[10px] text-amber-700 truncate max-w-[140px] mx-auto mt-0.5" title={t.approvalNotes}>
                                             {t.approvalNotes}
@@ -2218,24 +3079,61 @@ export default function AdminCRM() {
                                         )}
                                       </td>
 
-                                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                                        <div className="inline-flex items-center gap-1.5">
-                                          {canQuickApprove && (
-                                            <button
-                                              type="button"
-                                              onClick={() => setReviewTutorModal({ isOpen: true, tutor: t, status: 'APPROVED', reason: '' })}
-                                              className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg cursor-pointer inline-flex items-center gap-1"
-                                            >
-                                              <Check size={12} /> Duyệt
-                                            </button>
-                                          )}
+                                      {/* 7. Thao tác (Icon Buttons đồng bộ) */}
+                                      <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                                        <div className="inline-flex items-center justify-end gap-1">
                                           <button
                                             type="button"
-                                            onClick={() => setKycInspectTutor(t)}
-                                            className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] rounded-lg cursor-pointer inline-flex items-center gap-1"
+                                            onClick={() => navigate(`/admin/tutors/${t.id}`)}
+                                            title="Kiểm tra hồ sơ & ảnh KYC"
+                                            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
                                           >
-                                            <Eye size={12} /> {canQuickApprove ? 'Kiểm tra' : 'Xem hồ sơ'}
+                                            <Eye size={15} />
                                           </button>
+
+                                          {canQuickReview && (
+                                            <button
+                                              type="button"
+                                              disabled={!canApproveNow}
+                                              onClick={() => setReviewTutorModal({ isOpen: true, tutor: t, status: 'APPROVED', reason: '', sections: [] })}
+                                              title={
+                                                !hasCompleteDocs
+                                                  ? 'Chưa đủ 4 nhóm ảnh xác thực (Ảnh đại diện, CCCD mặt trước, Bằng cấp, Dạy học/bằng khen)'
+                                                  : !hasSubjects
+                                                    ? 'Gia sư chưa đăng ký tối thiểu 1 môn dạy'
+                                                    : 'Phê duyệt hồ sơ'
+                                              }
+                                              className={`w-8 h-8 rounded-lg inline-flex items-center justify-center border border-transparent transition-colors ${
+                                                canApproveNow
+                                                  ? 'text-emerald-600 hover:bg-emerald-50 hover:border-emerald-200 cursor-pointer'
+                                                  : 'text-slate-300 cursor-not-allowed'
+                                              }`}
+                                            >
+                                              <CheckCircle2 size={15} />
+                                            </button>
+                                          )}
+
+                                          {canQuickReview && (
+                                            <button
+                                              type="button"
+                                              onClick={() => setReviewTutorModal({ isOpen: true, tutor: t, status: 'NEED_UPDATE', reason: '', sections: [] })}
+                                              title="Yêu cầu bổ sung hồ sơ"
+                                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-amber-600 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition-colors cursor-pointer"
+                                            >
+                                              <Edit size={15} />
+                                            </button>
+                                          )}
+
+                                          {canQuickReview && (
+                                            <button
+                                              type="button"
+                                              onClick={() => setReviewTutorModal({ isOpen: true, tutor: t, status: 'REJECTED', reason: '', sections: [] })}
+                                              title="Từ chối hồ sơ"
+                                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
+                                            >
+                                              <XCircle size={15} />
+                                            </button>
+                                          )}
                                         </div>
                                       </td>
                                     </tr>
@@ -2316,46 +3214,360 @@ export default function AdminCRM() {
                                 </button>
                               </div>
 
+                              {/* Tab switcher: Hồ sơ hiện hành vs Yêu cầu thay đổi & Lịch sử */}
+                              {(() => {
+                                const pendingCount = kycChangeRequests.filter((c) => t.approvalStatus === 'APPROVED' && c.status === 'PENDING' && c.changedFields.length > 0).length;
+                                return (
+                                  <div className="px-6 py-2.5 border-b border-slate-100 bg-white flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setKycModalTab('profile')}
+                                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                                        kycModalTab === 'profile'
+                                          ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                          : 'text-slate-500 hover:bg-slate-50 border border-transparent'
+                                      }`}
+                                    >
+                                      <FileCheck size={13} /> Hồ sơ hiện hành
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setKycModalTab('changes')}
+                                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                                        kycModalTab === 'changes'
+                                          ? 'bg-amber-50 text-amber-800 border border-amber-300'
+                                          : 'text-slate-500 hover:bg-slate-50 border border-transparent'
+                                      }`}
+                                    >
+                                      <History size={13} /> Yêu cầu thay đổi & Lịch sử ({kycChangeRequests.length})
+                                      {pendingCount > 0 && (
+                                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-black leading-none">
+                                          {pendingCount} mới
+                                        </span>
+                                      )}
+                                    </button>
+                                  </div>
+                                );
+                              })()}
+
                               <div className="flex-1 overflow-y-auto p-6 space-y-4">
+                                {kycModalTab === 'changes' ? (
+                                  kycChangeLoading ? (
+                                    <div className="p-10 text-center text-xs text-slate-400">
+                                      Đang tải lịch sử thay đổi...
+                                    </div>
+                                  ) : kycChangeRequests.length === 0 ? (
+                                    <div className="p-10 text-center text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl">
+                                      Chưa có phiên bản hay yêu cầu thay đổi nào cho gia sư này.
+                                    </div>
+                                  ) : (
+                                    <div className="space-y-4">
+                                      {/* Yêu cầu PENDING nổi bật */}
+                                      {kycChangeRequests
+                                        .filter((cr) => cr.status === 'PENDING')
+                                        .map((cr) => {
+                                          const isKycSubmit = t.approvalStatus !== 'APPROVED' || cr.changedFields.length === 0;
+                                          if (isKycSubmit) {
+                                            return (
+                                              <div
+                                                key={cr.id}
+                                                className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3"
+                                              >
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                  <div className="flex items-center gap-2">
+                                                    <span className="px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-mono font-bold">
+                                                      v{cr.version}
+                                                    </span>
+                                                    <span className="text-xs font-extrabold text-indigo-900">
+                                                      Gia sư đã gửi hồ sơ chờ thẩm định KYC
+                                                      {cr.changedFields.length > 0 ? ` (${cr.changedFields.length} trường thay đổi)` : ''}
+                                                    </span>
+                                                  </div>
+                                                  <span className="text-[11px] text-indigo-700/80">
+                                                    Gửi lúc: {formatDateTime(cr.createdAt)}
+                                                  </span>
+                                                </div>
+                                                {cr.changedFields.length > 0 && (
+                                                  <TutorChangeDiff
+                                                    oldSnapshot={cr.oldSnapshot}
+                                                    newSnapshot={cr.newSnapshot}
+                                                    changedFields={cr.changedFields}
+                                                    onPreviewImage={(url, title) => setPreviewImage({ url, title })}
+                                                  />
+                                                )}
+                                                <p className="text-xs text-indigo-800/90">
+                                                  Vui lòng kiểm tra thông tin ở tab <strong>Hồ sơ hiện hành</strong> và sử dụng các nút <strong>Phê Duyệt / Yêu Cầu Bổ Sung / Từ Chối</strong> ở phía dưới để xử lý.
+                                                </p>
+                                              </div>
+                                            );
+                                          }
+                                          return (
+                                          <div
+                                            key={cr.id}
+                                            className="rounded-xl border-2 border-amber-300 bg-amber-50/40 p-4 space-y-3"
+                                          >
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                              <div className="flex items-center gap-2">
+                                                <span className="px-2 py-0.5 rounded-md bg-amber-600 text-white text-[10px] font-mono font-bold">
+                                                  v{cr.version}
+                                                </span>
+                                                <span className="text-xs font-extrabold text-amber-900">
+                                                  Yêu cầu chỉnh sửa đang chờ duyệt ({cr.changedFields.length} trường)
+                                                </span>
+                                              </div>
+                                              <span className="text-[11px] text-amber-800/80">
+                                                Gửi lúc: {formatDateTime(cr.createdAt)}
+                                              </span>
+                                            </div>
+
+                                            <TutorChangeDiff
+                                              oldSnapshot={cr.oldSnapshot}
+                                              newSnapshot={cr.newSnapshot}
+                                              changedFields={cr.changedFields}
+                                              onPreviewImage={(url, title) => setPreviewImage({ url, title })}
+                                            />
+
+                                            <div className="pt-2 border-t border-amber-200/80 space-y-2">
+                                              <label className="block text-[11px] font-bold text-slate-700">
+                                                Ghi chú / Lý do phản hồi cho gia sư{' '}
+                                                <span className="font-normal text-slate-400">(bắt buộc nếu Từ chối)</span>
+                                              </label>
+                                              <textarea
+                                                rows={2}
+                                                value={changeReviewNote}
+                                                onChange={(e) => setChangeReviewNote(e.target.value)}
+                                                placeholder="VD: Ảnh bằng cấp bị mờ góc phải, vui lòng chụp lại rõ nét..."
+                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-indigo-500 resize-none"
+                                              />
+                                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                                <button
+                                                  type="button"
+                                                  disabled={submittingChangeReview}
+                                                  onClick={() => handleReviewChangeRequest(t.id, cr.id, 'REJECTED')}
+                                                  className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1"
+                                                >
+                                                  <XCircle size={13} /> Từ chối thay đổi
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  disabled={submittingChangeReview}
+                                                  onClick={() => handleReviewChangeRequest(t.id, cr.id, 'APPROVED')}
+                                                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1"
+                                                >
+                                                  <CheckCircle2 size={13} /> Duyệt thay đổi
+                                                </button>
+                                              </div>
+                                            </div>
+                                          </div>
+                                          );
+                                        })}
+
+                                      {/* Lịch sử các phiên bản trước (APPROVED / REJECTED) */}
+                                      {kycChangeRequests.some((cr) => cr.status !== 'PENDING') && (
+                                        <div className="space-y-2">
+                                          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                                            Lịch sử các phiên bản
+                                          </div>
+                                          {kycChangeRequests
+                                            .filter((cr) => cr.status !== 'PENDING')
+                                            .map((cr) => {
+                                              const isExp = Boolean(kycExpandedChangeIds[cr.id]);
+                                              const isDraftBatch =
+                                                cr.status === 'APPLIED' &&
+                                                Boolean(cr.reviewNote && cr.reviewNote.includes('chưa gửi duyệt'));
+                                              const badgeCls =
+                                                cr.status === 'APPROVED'
+                                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                  : cr.status === 'APPLIED'
+                                                    ? isDraftBatch
+                                                      ? 'bg-slate-100 text-slate-700 border-slate-300'
+                                                      : 'bg-sky-50 text-sky-700 border-sky-200'
+                                                    : 'bg-rose-50 text-rose-700 border-rose-200';
+                                              const badgeText =
+                                                cr.status === 'APPROVED'
+                                                  ? 'Đã duyệt'
+                                                  : cr.status === 'APPLIED'
+                                                    ? isDraftBatch
+                                                      ? 'Chưa gửi duyệt'
+                                                      : 'Đã cập nhật'
+                                                    : 'Từ chối';
+                                              return (
+                                                <div
+                                                  key={cr.id}
+                                                  className="rounded-xl border border-slate-200 overflow-hidden bg-white"
+                                                >
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      setKycExpandedChangeIds((prev) => ({
+                                                        ...prev,
+                                                        [cr.id]: !prev[cr.id],
+                                                      }))
+                                                    }
+                                                    className="w-full px-4 py-2.5 bg-slate-50/70 hover:bg-slate-100/70 flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer"
+                                                  >
+                                                    <div className="flex items-center gap-2">
+                                                      <span className="px-2 py-0.5 rounded-md bg-slate-800 text-white text-[10px] font-mono font-bold">
+                                                        v{cr.version}
+                                                      </span>
+                                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeCls}`}>
+                                                        {badgeText}
+                                                      </span>
+                                                      <span className="text-[11px] text-slate-500">
+                                                        {cr.changedFields.length === 0
+                                                          ? cr.status === 'REJECTED'
+                                                            ? 'Kết quả thẩm định KYC'
+                                                            : 'Bản chốt duyệt gốc KYC'
+                                                          : `${cr.changedFields.length} trường thay đổi`}
+                                                      </span>
+                                                    </div>
+                                                    <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                                                      <span>
+                                                        {cr.reviewedAt
+                                                          ? formatDateTime(cr.reviewedAt)
+                                                          : formatDateTime(cr.createdAt)}
+                                                      </span>
+                                                      {isExp ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                                    </div>
+                                                  </button>
+                                                  {isExp && (
+                                                    <div className="p-3.5 border-t border-slate-100 space-y-2.5">
+                                                      {cr.reviewNote && (
+                                                        <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                                                          <strong>Ghi chú:</strong> {cr.reviewNote}
+                                                        </div>
+                                                      )}
+                                                      <TutorChangeDiff
+                                                        oldSnapshot={cr.oldSnapshot}
+                                                        newSnapshot={cr.newSnapshot}
+                                                        changedFields={cr.changedFields}
+                                                        onPreviewImage={(url, title) =>
+                                                          setPreviewImage({ url, title })
+                                                        }
+                                                      />
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              );
+                                            })}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )
+                                ) : (
+                                <>
                                 {t.approvalNotes && (
                                   <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
                                     <strong>Ghi chú thẩm định trước đó:</strong> {t.approvalNotes}
                                   </div>
                                 )}
 
+                                {/* Tóm tắt A & B mới */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                                  <div><span className="text-slate-400">Quê quán:</span> <strong>{pub.hometown || '—'}</strong></div>
+                                  <div><span className="text-slate-400">Giọng nói:</span> <strong>{pub.voiceAccent || '—'}</strong></div>
+                                  <div><span className="text-slate-400">Khu vực dạy:</span> <strong>{pub.province || '—'}</strong></div>
+                                  <div><span className="text-slate-400">Địa chỉ hiện tại:</span> <strong>{pub.currentAddress || '—'}</strong></div>
+                                  <div><span className="text-slate-400">Bậc học / Bằng cấp:</span> <strong>{pub.educationLevel || '—'}{pub.studentYear ? ` (${pub.studentYear})` : pub.graduationYear ? ` (TN ${pub.graduationYear})` : ''}</strong></div>
+                                  <div><span className="text-slate-400">Nơi công tác:</span> <strong>{pub.workplace || pub.university || '—'}</strong></div>
+                                  {(pub.experience || pub.bio) && (
+                                    <div className="sm:col-span-2"><span className="text-slate-400">Kinh nghiệm:</span> <span className="text-slate-700">{pub.experience || pub.bio}</span></div>
+                                  )}
+                                  {pub.achievements && (
+                                    <div className="sm:col-span-2"><span className="text-slate-400">Thành tích:</span> <span className="text-slate-700">{pub.achievements}</span></div>
+                                  )}
+                                </div>
+
                                 <div>
                                   <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2.5">
-                                    Ảnh minh chứng KYC (bấm để phóng to)
+                                    C1. Xác thực danh tính (bấm để phóng to)
                                   </span>
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    {[
-                                      { key: 'idFront', title: 'CCCD Mặt Trước' },
-                                      { key: 'idBack', title: 'CCCD Mặt Sau' },
-                                      { key: 'selfieWithId', title: 'Selfie Cầm CCCD' },
-                                      { key: 'degree', title: 'Thẻ SV / Bằng Tốt Nghiệp' },
-                                    ].map((slot) => (
-                                      <div key={slot.key} className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-center">
-                                        <span className="text-[10px] font-bold text-slate-500 uppercase block">{slot.title}</span>
-                                        {docs[slot.key] ? (
-                                          <div
-                                            className="h-40 flex items-center justify-center overflow-hidden rounded-lg bg-white border border-slate-100 cursor-pointer"
-                                            onClick={() => setPreviewImage({ url: docs[slot.key], title: slot.title })}
-                                          >
-                                            <SecureImage
-                                              src={docs[slot.key]}
-                                              alt={slot.title}
-                                              className="max-h-full max-w-full object-contain hover:scale-105 transition-transform"
-                                            />
-                                          </div>
+                                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-center">
+                                      <span className="text-[10px] font-bold text-slate-500 uppercase block">Ảnh đại diện</span>
+                                      {pub.avatarUrl ? (
+                                        <div
+                                          className="h-40 flex items-center justify-center overflow-hidden rounded-lg bg-white border border-slate-100 cursor-pointer"
+                                          onClick={() => setPreviewImage({ url: pub.avatarUrl, title: 'Ảnh đại diện' })}
+                                        >
+                                          <img src={pub.avatarUrl} alt="Ảnh đại diện" className="max-h-full max-w-full object-contain hover:scale-105 transition-transform" />
+                                        </div>
+                                      ) : (
+                                        <div className="h-40 flex items-center justify-center text-slate-300 text-xs italic bg-white rounded-lg border border-dashed border-slate-200">
+                                          Chưa tải ảnh
+                                        </div>
+                                      )}
+                                    </div>
+                                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-center">
+                                      <span className="text-[10px] font-bold text-slate-500 uppercase block">CCCD mặt trước</span>
+                                      {docs.idFront ? (
+                                        <div
+                                          className="h-40 flex items-center justify-center overflow-hidden rounded-lg bg-white border border-slate-100 cursor-pointer"
+                                          onClick={() => setPreviewImage({ url: docs.idFront, title: 'CCCD mặt trước' })}
+                                        >
+                                          <SecureImage src={docs.idFront} alt="CCCD mặt trước" className="max-h-full max-w-full object-contain hover:scale-105 transition-transform" />
+                                        </div>
+                                      ) : (
+                                        <div className="h-40 flex items-center justify-center text-slate-300 text-xs italic bg-white rounded-lg border border-dashed border-slate-200">
+                                          Chưa tải ảnh
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {(() => {
+                                  const degList: string[] = Array.isArray(docs.degreeDocs)
+                                    ? docs.degreeDocs.filter(Boolean)
+                                    : docs.degree
+                                      ? [docs.degree]
+                                      : [];
+                                  const teachList: string[] = Array.isArray(docs.teachingDocs) ? docs.teachingDocs.filter(Boolean) : [];
+                                  return (
+                                    <>
+                                      <div className="space-y-2">
+                                        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                                          C2. Bằng cấp / chứng chỉ ({degList.length}/3)
+                                        </span>
+                                        {degList.length === 0 ? (
+                                          <div className="text-xs italic text-slate-400">Chưa tải ảnh bằng cấp / chứng chỉ</div>
                                         ) : (
-                                          <div className="h-40 flex items-center justify-center text-slate-300 text-xs italic bg-white rounded-lg border border-dashed border-slate-200">
-                                            Chưa tải ảnh
+                                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                                            {degList.map((u, idx) => (
+                                              <div
+                                                key={idx}
+                                                onClick={() => setPreviewImage({ url: u, title: `Bằng cấp / chứng chỉ #${idx + 1}` })}
+                                                className="h-32 p-1.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-center overflow-hidden cursor-pointer"
+                                              >
+                                                <SecureImage src={u} alt={`Bằng cấp ${idx + 1}`} className="max-h-full max-w-full object-contain" />
+                                              </div>
+                                            ))}
                                           </div>
                                         )}
                                       </div>
-                                    ))}
-                                  </div>
-                                </div>
+                                      <div className="space-y-2">
+                                        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                                          C2. Dạy học / bằng khen ({teachList.length}/6)
+                                        </span>
+                                        {teachList.length === 0 ? (
+                                          <div className="text-xs italic text-slate-400">Chưa tải ảnh dạy học / bằng khen</div>
+                                        ) : (
+                                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                                            {teachList.map((u, idx) => (
+                                              <div
+                                                key={idx}
+                                                onClick={() => setPreviewImage({ url: u, title: `Dạy học / bằng khen #${idx + 1}` })}
+                                                className="h-32 p-1.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-center overflow-hidden cursor-pointer"
+                                              >
+                                                <SecureImage src={u} alt={`Bằng khen ${idx + 1}`} className="max-h-full max-w-full object-contain" />
+                                              </div>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </>
+                                  );
+                                })()}
 
                                 {Array.isArray(docs.extraDocs) && docs.extraDocs.length > 0 && (
                                   <div className="space-y-2">
@@ -2376,6 +3588,8 @@ export default function AdminCRM() {
                                     </div>
                                   </div>
                                 )}
+                                </>
+                                )}
                               </div>
 
                               <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
@@ -2387,7 +3601,7 @@ export default function AdminCRM() {
                                   }}
                                   className="px-3 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl cursor-pointer inline-flex items-center gap-1.5"
                                 >
-                                  <Eye size={13} /> Chi Tiết 360°
+                                  <Eye size={13} /> Xem chi tiết
                                 </button>
 
                                 <div className="flex flex-wrap items-center gap-2">
@@ -2396,7 +3610,7 @@ export default function AdminCRM() {
                                       type="button"
                                       onClick={() => {
                                         setKycInspectTutor(null);
-                                        setReviewTutorModal({ isOpen: true, tutor: t, status: 'REJECTED', reason: '' });
+                                        setReviewTutorModal({ isOpen: true, tutor: t, status: 'REJECTED', reason: '', sections: [] });
                                       }}
                                       className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl cursor-pointer"
                                     >
@@ -2408,7 +3622,7 @@ export default function AdminCRM() {
                                       type="button"
                                       onClick={() => {
                                         setKycInspectTutor(null);
-                                        setReviewTutorModal({ isOpen: true, tutor: t, status: 'NEED_UPDATE', reason: '' });
+                                        setReviewTutorModal({ isOpen: true, tutor: t, status: 'NEED_UPDATE', reason: '', sections: [] });
                                       }}
                                       className="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl cursor-pointer"
                                     >
@@ -2420,7 +3634,7 @@ export default function AdminCRM() {
                                       type="button"
                                       onClick={() => {
                                         setKycInspectTutor(null);
-                                        setReviewTutorModal({ isOpen: true, tutor: t, status: 'APPROVED', reason: '' });
+                                        setReviewTutorModal({ isOpen: true, tutor: t, status: 'APPROVED', reason: '', sections: [] });
                                       }}
                                       className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl cursor-pointer inline-flex items-center gap-1"
                                     >
@@ -2444,7 +3658,7 @@ export default function AdminCRM() {
                   );
                 })()}
 
-                {/* TAB 3: ĐIỀU PHỐI GHÉP LỚP & HOÀN CỌC (UC-ADM-11..13) */}
+                {/* TAB 3: ĐIỀU PHỐI GHÉP LỚP (UC-ADM-11..12) */}
                 {activeTab === 'matching' && (() => {
                   const TRIAL_VERDICT_LABELS: Record<string, string> = {
                     FAILED_NO_FAULT: 'Không đạt (Không lỗi GS)',
@@ -2453,35 +3667,15 @@ export default function AdminCRM() {
                     PASSED: 'Đạt yêu cầu',
                   };
 
-                  const urgentSlipsCount = refundSlips.filter(
-                    (s) => s.status === 'PENDING_TRANSFER' || s.status === 'DISPUTED'
-                  ).length;
-
-                  const filteredSlips = refundSlips.filter((slip) => {
-                    const matchStatus = slipStatusFilter === 'ALL' || slip.status === slipStatusFilter;
-                    const q = (slipSearch || searchQuery).trim().toLowerCase();
-                    const matchSearch =
-                      !q ||
-                      String(slip.id || '').toLowerCase().includes(q) ||
-                      (slip.tutor?.fullName || '').toLowerCase().includes(q) ||
-                      (slip.reasonType || slip.reasonNote || slip.reason || '').toLowerCase().includes(q) ||
-                      (slip.tutor?.tutorBankAccounts?.[0]?.accountNumber || '').toLowerCase().includes(q);
-                    return matchStatus && matchSearch;
-                  });
-
-                  const totalSlipPages = Math.max(1, Math.ceil(filteredSlips.length / pageSize));
-                  const safeSlipPage = Math.min(slipPage, totalSlipPages);
-                  const pagedSlips = filteredSlips.slice((safeSlipPage - 1) * pageSize, safeSlipPage * pageSize);
                   const hasReqFilter = requestStatusFilter !== 'ALL' || requestPriorityFilter !== 'ALL' || searchQuery.trim() !== '';
-                  const hasSlipFilter = slipStatusFilter !== 'ALL' || slipSearch.trim() !== '';
 
                   return (
                     <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-5 text-left">
                       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-100">
                         <div>
-                          <h3 className="text-lg font-bold text-slate-800">Điều Phối Ghép Lớp & Xử Lý Hoàn Cọc</h3>
+                          <h3 className="text-lg font-bold text-slate-800">Điều Phối Ghép Lớp</h3>
                           <p className="text-xs text-slate-400 mt-0.5">
-                            Tiếp nhận yêu cầu tìm gia sư, điều phối ghép lớp, phân xử dạy thử và giải tỏa cọc ký quỹ
+                            Tiếp nhận yêu cầu tìm gia sư, duyệt đăng bảng tin, chọn ứng viên và phân xử dạy thử
                           </p>
                         </div>
 
@@ -2489,7 +3683,6 @@ export default function AdminCRM() {
                           type="button"
                           onClick={() => {
                             fetchTutorRequests();
-                            fetchRefundSlips();
                             fetchTutors();
                           }}
                           className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -2498,68 +3691,42 @@ export default function AdminCRM() {
                         </button>
                       </div>
 
-                      {/* Sub-tabs: Requests vs Refund Slips */}
-                      <div className="flex flex-wrap bg-slate-100 p-1 rounded-xl w-fit border border-slate-200/80 text-xs font-bold gap-1">
-                        <button
-                          type="button"
-                          onClick={() => { setMatchingSubTab('requests'); setRequestPage(1); }}
-                          className={`px-4 py-2 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${matchingSubTab === 'requests' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
-                        >
-                          <ClipboardList size={14} /> Yêu Cầu Ghép Lớp ({tutorRequests.length})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => { setMatchingSubTab('refund-slips'); setSlipPage(1); }}
-                          className={`px-4 py-2 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${matchingSubTab === 'refund-slips' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600'}`}
-                        >
-                          <Wallet size={14} /> Phiếu Hoàn Cọc ({refundSlips.length})
-                          {urgentSlipsCount > 0 && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white leading-none">
-                              {urgentSlipsCount}
-                            </span>
-                          )}
-                        </button>
-                      </div>
-
-                      {/* SUBTAB 1: TUTOR REQUESTS (UC-ADM-11..12) */}
-                      {matchingSubTab === 'requests' && (
-                        <div className="space-y-4">
-                          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs">
-                            <span className="text-slate-500">
-                              Tìm thấy <strong className="text-slate-700">{filteredRequests.length}</strong> yêu cầu tìm gia sư
-                            </span>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <div className="relative flex-1 min-w-[190px] sm:w-56">
+                      {/* TUTOR REQUESTS (UC-ADM-11..12) */}
+                      <div className="space-y-4">
+                          {/* Filter Toolbar sát trái */}
+                            <div className="flex flex-wrap items-center gap-2 text-xs bg-slate-50/80 p-3 rounded-xl border border-slate-200/80">
+                              <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
                                 <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                                 <input
                                   type="text"
-                                  placeholder="Tìm môn, PH, HS, gia sư..."
+                                  placeholder="Tìm mã, môn, PH, HS, SĐT..."
                                   value={searchQuery}
                                   onChange={(e) => handleSearchChange(e.target.value)}
-                                  className="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700"
+                                  className="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 focus:outline-none focus:border-indigo-500"
                                 />
                               </div>
                               <select
-                                className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700"
+                                className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700 focus:outline-none focus:border-indigo-500"
                                 value={requestPriorityFilter}
                                 onChange={(e) => { setRequestPriorityFilter(e.target.value as any); setRequestPage(1); }}
                               >
                                 <option value="ALL">Mọi mức ưu tiên</option>
-                                <option value="OVERDUE_NEW">Chờ ghép &gt; 24h</option>
+                                <option value="OVERDUE_NEW">Chờ duyệt đăng &gt; 24h</option>
                                 <option value="HAS_APPLICANTS">Có GS ứng tuyển</option>
                                 <option value="PENDING_VERDICT">Chờ phân xử dạy thử</option>
                                 <option value="OVERDUE_DEPOSIT">GS chưa cọc &gt; 24h</option>
                               </select>
                               <select
-                                className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700"
+                                className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700 focus:outline-none focus:border-indigo-500"
                                 value={requestStatusFilter}
                                 onChange={(e) => { setRequestStatusFilter(e.target.value); setRequestPage(1); }}
                               >
                                 <option value="ALL">Tất cả trạng thái</option>
-                                <option value="NEW">Mới mở</option>
+                                <option value="NEW">Chờ duyệt đăng</option>
+                                <option value="PUBLISHED">Đã đăng bảng tin</option>
                                 <option value="CONSULTING">Đang ghép / Dạy thử</option>
                                 <option value="MATCHED">Đã thành lớp</option>
-                                <option value="CANCELLED">Đã hủy</option>
+                                <option value="CANCELLED">Đã hủy / Từ chối</option>
                               </select>
                               {hasReqFilter && (
                                 <button
@@ -2575,303 +3742,266 @@ export default function AdminCRM() {
                                 </button>
                               )}
                             </div>
-                          </div>
 
-                          {filteredRequests.length === 0 ? (
-                            <div className="py-14 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
-                              Không tìm thấy yêu cầu ghép lớp nào khớp bộ lọc hiện tại.
-                            </div>
-                          ) : (
-                            <div className="overflow-x-auto rounded-xl border border-slate-200">
-                              <table className="w-full text-left text-xs min-w-[860px]">
-                                <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                                  <tr>
-                                    <th className="px-4 py-3.5">Mã YC / Môn Học</th>
-                                    <th className="px-4 py-3.5">Học Sinh & Phụ Huynh</th>
-                                    <th className="px-4 py-3.5">Lịch Học & Địa Chỉ</th>
-                                    <th className="px-4 py-3.5 text-right">Học Phí / Cọc</th>
-                                    <th className="px-4 py-3.5">Trạng Thái & Cảnh Báo</th>
-                                    <th className="px-4 py-3.5 text-center">Điều Phối</th>
-                                  </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                  {paginatedRequests.map((req) => {
-                                    const escrowDeposit = Number(req.depositAmount || req.sessionsPerWeek * 250000);
-                                    const appliedCount = req.classApplications?.length || 0;
-                                    const nowMs = Date.now();
-                                    const createdMs = req.createdAt ? new Date(req.createdAt).getTime() : nowMs;
-                                    const approvedMs = req.clientApprovedAt ? new Date(req.clientApprovedAt).getTime() : null;
-                                    const updatedMs = req.updatedAt ? new Date(req.updatedAt).getTime() : createdMs;
-                                    const isNewOver24h = req.status === 'NEW' && !req.proposedTutorId && nowMs - createdMs > 24 * 3600 * 1000;
-                                    const isParentOver24h = Boolean(req.proposedTutorId) && !req.clientApprovedAt && req.status !== 'CANCELLED' && nowMs - updatedMs > 24 * 3600 * 1000;
-                                    const isDepositOver24h = Boolean(approvedMs) && !req.depositPaid && req.status !== 'CANCELLED' && nowMs - (approvedMs || nowMs) > 24 * 3600 * 1000;
-
-                                    return (
-                                      <tr key={req.id} className="hover:bg-slate-50/70">
-                                        <td className="px-4 py-3.5">
-                                          <div className="font-bold text-slate-800">{req.subject} - {req.grade}</div>
-                                          <div className="font-mono text-[10px] text-indigo-600">#{req.id.slice(0, 8)}</div>
-                                          {appliedCount > 0 && !req.proposedTutorId && (
-                                            <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                                              <Hand size={11} /> {appliedCount} GS ứng tuyển
-                                            </span>
-                                          )}
-                                          {req.proposedTutor?.fullName && (
-                                            <div className="mt-1 text-[10px] text-indigo-700 font-semibold truncate max-w-[160px]">
-                                              GS: {req.proposedTutor.fullName}
-                                            </div>
-                                          )}
-                                        </td>
-                                        <td className="px-4 py-3.5">
-                                          <div className="font-bold text-slate-800">{req.student?.fullName || 'Học sinh'}</div>
-                                          <div className="text-[11px] text-slate-400">PH: {req.parent?.fullName} ({req.parent?.user?.phone || req.parent?.phone})</div>
-                                        </td>
-                                        <td className="px-4 py-3.5">
-                                          <div className="font-semibold text-slate-700">{req.sessionsPerWeek} buổi/tuần</div>
-                                          <div className="text-[11px] text-slate-400 max-w-[180px] truncate" title={req.scheduleNotes}>{req.scheduleNotes || req.address}</div>
-                                        </td>
-                                        <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                                          <div className="font-mono font-bold text-emerald-600">
-                                            {Number(req.budgetPerSession || 0).toLocaleString('vi-VN')} đ/b
-                                          </div>
-                                          <div className="font-mono text-[11px] font-semibold text-amber-600 mt-0.5">
-                                            Cọc: {escrowDeposit.toLocaleString('vi-VN')} đ
-                                          </div>
-                                        </td>
-                                        <td className="px-4 py-3.5">
-                                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                            req.status === 'NEW' ? 'bg-blue-100 text-blue-800' :
-                                            req.status === 'CONSULTING' ? 'bg-amber-100 text-amber-800' :
-                                            req.status === 'MATCHED' ? 'bg-purple-100 text-purple-800' :
-                                            'bg-slate-100 text-slate-600'
-                                          }`}>
-                                            {req.status === 'NEW' ? 'Mới mở' :
-                                             req.status === 'CONSULTING' ? (req.proposedTutorId ? 'Đang ghép / Dạy thử' : 'Đang tuyển') :
-                                             req.status === 'MATCHED' ? 'Đã thành lớp' :
-                                             req.status === 'CANCELLED' ? 'Đã hủy' : req.status}
-                                          </span>
-                                          {req.trialCompleted && req.clientTrialPassed === false && (
-                                            <div className="mt-1 text-[10px] font-bold text-rose-600 inline-flex items-center gap-1">
-                                              <AlertTriangle size={11} />
-                                              {req.adminTrialVerdict
-                                                ? `Đã phân xử: ${TRIAL_VERDICT_LABELS[req.adminTrialVerdict] || req.adminTrialVerdict}`
-                                                : 'Thử không đạt - Chờ phân xử'}
-                                            </div>
-                                          )}
-                                          {isNewOver24h && (
-                                            <div className="mt-1 text-[10px] font-bold text-rose-600 flex items-center gap-1">
-                                              <AlertTriangle size={11} /> Chờ ghép &gt; 24h
-                                            </div>
-                                          )}
-                                          {isParentOver24h && (
-                                            <div className="mt-1 text-[10px] font-bold text-amber-700 flex items-center gap-1">
-                                              <Clock size={11} /> PH chưa duyệt &gt; 24h
-                                            </div>
-                                          )}
-                                          {isDepositOver24h && (
-                                            <div className="mt-1 text-[10px] font-bold text-rose-600 flex items-center gap-1">
-                                              <AlertTriangle size={11} /> GS chưa cọc &gt; 24h
-                                            </div>
-                                          )}
-                                        </td>
-                                        <td className="px-4 py-3.5 text-center">
-                                          <div className="flex flex-wrap items-center justify-center gap-1.5">
-                                            {req.status !== 'MATCHED' && req.status !== 'CANCELLED' && (
-                                              <button
-                                                type="button"
-                                                onClick={() => handleOpenSuggestModal(req)}
-                                                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
-                                              >
-                                                <Search size={12} /> Ghép Lớp
-                                              </button>
-                                            )}
-                                            {req.trialCompleted && req.clientTrialPassed === false && !req.adminTrialVerdict && (
-                                              <button
-                                                type="button"
-                                                onClick={() => setVerdictModal({ isOpen: true, request: req, verdict: 'FAILED_NO_FAULT', note: '' })}
-                                                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
-                                              >
-                                                <ShieldAlert size={12} /> Xét dạy thử
-                                              </button>
-                                            )}
-                                            {req.status !== 'MATCHED' && req.status !== 'CANCELLED' && req.proposedTutorId && (req.adminTrialVerdict || req.clientTrialPassed === false) && (
-                                              <button
-                                                type="button"
-                                                onClick={() => handleRematchRequest(req.id)}
-                                                disabled={rematchingId === req.id}
-                                                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
-                                              >
-                                                <RefreshCw size={12} className={rematchingId === req.id ? 'animate-spin' : ''} />
-                                                {rematchingId === req.id ? 'Đang xử lý...' : 'Ghép lại'}
-                                              </button>
-                                            )}
-                                          </div>
-                                        </td>
-                                      </tr>
-                                    );
-                                  })}
-                                </tbody>
-                              </table>
-                            </div>
-                          )}
-                          {renderPagination(requestPage, totalRequestPages, filteredRequests.length, setRequestPage)}
-                        </div>
-                      )}
-
-                      {/* SUBTAB 2: REFUND SLIPS (UC-ADM-13) */}
-                      {matchingSubTab === 'refund-slips' && (
-                        <div className="space-y-4">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-                            <span className="text-slate-500">
-                              Tìm thấy <strong className="text-slate-700">{filteredSlips.length}</strong> phiếu hoàn cọc
-                              {urgentSlipsCount > 0 && (
-                                <span className="ml-2 text-rose-600 font-bold">({urgentSlipsCount} cần xử lý)</span>
-                              )}
-                            </span>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <div className="relative min-w-[200px]">
-                                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                                <input
-                                  type="text"
-                                  value={slipSearch}
-                                  onChange={(e) => {
-                                    setSlipSearch(e.target.value);
-                                    setSlipPage(1);
-                                  }}
-                                  placeholder="Tìm mã phiếu, gia sư, STK..."
-                                  className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-indigo-500"
-                                />
+                            {filteredRequests.length === 0 ? (
+                              <div className="py-14 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
+                                Không tìm thấy yêu cầu tìm gia sư nào khớp bộ lọc hiện tại.
                               </div>
-                              <select
-                                value={slipStatusFilter}
-                                onChange={(e) => {
-                                  setSlipStatusFilter(e.target.value as any);
-                                  setSlipPage(1);
-                                }}
-                                className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700"
-                              >
-                                <option value="ALL">Tất cả trạng thái</option>
-                                <option value="PENDING_TRANSFER">Chờ Admin chuyển</option>
-                                <option value="TRANSFERRED">Chờ GS xác nhận</option>
-                                <option value="COMPLETED">Hoàn tất</option>
-                                <option value="DISPUTED">Đang khiếu nại</option>
-                              </select>
-                              {hasSlipFilter && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSlipSearch('');
-                                    setSlipStatusFilter('ALL');
-                                    setSlipPage(1);
-                                  }}
-                                  className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <RotateCcw size={12} /> Xóa lọc
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          {filteredSlips.length === 0 ? (
-                            <div className="py-14 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
-                              {refundSlips.length === 0
-                                ? 'Chưa có phiếu hoàn cọc nào phát sinh.'
-                                : 'Không tìm thấy phiếu hoàn cọc nào khớp bộ lọc hiện tại.'}
-                            </div>
-                          ) : (
-                            <div className="overflow-x-auto rounded-xl border border-slate-200">
-                              <table className="w-full text-left text-xs min-w-[820px]">
-                                <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                                  <tr>
-                                    <th className="px-4 py-3.5">Mã Phiếu</th>
-                                    <th className="px-4 py-3.5">Gia Sư & Lý Do Hoàn</th>
-                                    <th className="px-4 py-3.5">Tài Khoản Ngân Hàng Nhận</th>
-                                    <th className="px-4 py-3.5 text-right">Số Tiền Hoàn</th>
-                                    <th className="px-4 py-3.5">Trạng Thái</th>
-                                    <th className="px-4 py-3.5 text-center">Thao Tác</th>
-                                  </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                  {pagedSlips.map((slip) => (
-                                    <tr key={slip.id} className="hover:bg-slate-50/70">
-                                      <td className="px-4 py-3.5 font-mono font-bold text-indigo-600 whitespace-nowrap">
-                                        #{slip.id.substring(0, 8).toUpperCase()}
-                                      </td>
-                                      <td className="px-4 py-3.5">
-                                        <div className="font-bold text-slate-800">{slip.tutor?.fullName || 'Gia sư'}</div>
-                                        <div className="text-[11px] text-slate-400">{slip.reasonType || slip.reasonNote || slip.reason || '—'}</div>
-                                      </td>
-                                      <td className="px-4 py-3.5 font-mono text-slate-700">
-                                        {slip.tutor?.tutorBankAccounts?.[0] ? (
-                                          <div>
-                                            <div className="font-bold text-slate-800">{slip.tutor.tutorBankAccounts[0].bankName}</div>
-                                            <div className="text-indigo-600">{slip.tutor.tutorBankAccounts[0].accountNumber}</div>
-                                          </div>
-                                        ) : <span className="text-slate-400 italic font-sans">Chưa có STK</span>}
-                                      </td>
-                                      <td className="px-4 py-3.5 text-right font-mono font-bold text-emerald-600 text-sm whitespace-nowrap">
-                                        +{Number(slip.amount || 0).toLocaleString('vi-VN')} đ
-                                      </td>
-                                      <td className="px-4 py-3.5 whitespace-nowrap">
-                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                          slip.status === 'PENDING_TRANSFER' ? 'bg-amber-100 text-amber-800' :
-                                          slip.status === 'TRANSFERRED' ? 'bg-cyan-100 text-cyan-800' :
-                                          slip.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' :
-                                          'bg-rose-100 text-rose-800'
-                                        }`}>
-                                          {slip.status === 'PENDING_TRANSFER' ? 'Chờ Admin chuyển' :
-                                           slip.status === 'TRANSFERRED' ? 'Đã chuyển - Chờ GS xác nhận' :
-                                           slip.status === 'COMPLETED' ? 'Hoàn tất' : 'Đang khiếu nại'}
-                                        </span>
-                                      </td>
-                                      <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                                        <div className="flex flex-col items-center gap-1">
-                                          {slip.status === 'PENDING_TRANSFER' && (
-                                            <button
-                                              type="button"
-                                              onClick={() => setTransferModal({ isOpen: true, slip, transferRefCode: '', receiptUrl: '' })}
-                                              className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
-                                            >
-                                              Xác Nhận Chuyển Tiền
-                                            </button>
-                                          )}
-                                          {slip.status === 'DISPUTED' && (
-                                            <button
-                                              type="button"
-                                              onClick={() => setDisputeModal({ isOpen: true, slip, resolutionNote: '', action: 'RESOLVED_SUCCESS' })}
-                                              className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
-                                            >
-                                              Xử Lý Khiếu Nại
-                                            </button>
-                                          )}
-                                          {slip.status === 'COMPLETED' && (
-                                            <span className="text-[11px] text-emerald-600 font-semibold inline-flex items-center gap-1">
-                                              <CheckCircle2 size={13} /> Hoàn tất
-                                            </span>
-                                          )}
-                                          {slip.status === 'TRANSFERRED' && (
-                                            <span className="text-[11px] text-cyan-700 font-semibold">Chờ GS bấm nhận</span>
-                                          )}
-                                          {slip.receiptUrl && (
-                                            <button
-                                              type="button"
-                                              onClick={() => setPreviewImage({ url: slip.receiptUrl, title: `Biên lai phiếu #${String(slip.id || '').slice(0, 8).toUpperCase()}` })}
-                                              className="text-[11px] font-semibold text-indigo-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                                            >
-                                              <Eye size={11} /> Xem biên lai
-                                            </button>
-                                          )}
-                                        </div>
-                                      </td>
+                            ) : (
+                              <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                                <table className="w-full text-left text-xs min-w-[1080px] border-collapse">
+                                  <thead>
+                                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                      <th className="px-3.5 py-3 whitespace-nowrap">Mã YC</th>
+                                      <th className="px-3 py-3 whitespace-nowrap">Môn học</th>
+                                      <th className="px-3 py-3 whitespace-nowrap">Hình thức</th>
+                                      <th className="px-3 py-3 whitespace-nowrap">Học sinh</th>
+                                      <th className="px-3 py-3 whitespace-nowrap">Phụ huynh</th>
+                                      <th className="px-3 py-3 whitespace-nowrap">Lịch dự kiến</th>
+                                      <th className="px-3 py-3 text-right whitespace-nowrap">Học phí</th>
+                                      <th className="px-3 py-3 whitespace-nowrap">Ứng viên / GS</th>
+                                      <th className="px-3 py-3 whitespace-nowrap">Trạng thái</th>
+                                      <th className="px-3.5 py-3 text-right whitespace-nowrap">Thao tác</th>
                                     </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          )}
-                          {renderPagination(safeSlipPage, totalSlipPages, filteredSlips.length, setSlipPage)}
-                        </div>
-                      )}
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100">
+                                    {paginatedRequests.map((req) => {
+                                      const appliedCount = (req.classApplications || []).filter((a: any) => a.status !== 'REJECTED').length;
+                                      const nowMs = Date.now();
+                                      const createdMs = req.createdAt ? new Date(req.createdAt).getTime() : nowMs;
+                                      const approvedMs = req.clientApprovedAt ? new Date(req.clientApprovedAt).getTime() : null;
+                                      const updatedMs = req.updatedAt ? new Date(req.updatedAt).getTime() : createdMs;
+                                      const isNewOver24h = req.status === 'NEW' && !req.proposedTutorId && nowMs - createdMs > 24 * 3600 * 1000;
+                                      const isParentOver24h = Boolean(req.proposedTutorId) && !req.clientApprovedAt && req.status !== 'CANCELLED' && nowMs - updatedMs > 24 * 3600 * 1000;
+                                      const isDepositOver24h = Boolean(approvedMs) && !req.depositPaid && req.status !== 'CANCELLED' && nowMs - (approvedMs || nowMs) > 24 * 3600 * 1000;
+                                      const isOpen = req.status !== 'MATCHED' && req.status !== 'CANCELLED';
+
+                                      const statusStyle =
+                                        req.status === 'NEW' ? 'bg-slate-100 text-slate-700 border-slate-200' :
+                                        req.status === 'PUBLISHED' ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                                        req.status === 'CONSULTING' ? 'bg-amber-50 text-amber-800 border-amber-200' :
+                                        req.status === 'MATCHED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                                        'bg-rose-50 text-rose-700 border-rose-200';
+                                      const statusText =
+                                        req.status === 'NEW' ? 'Chờ duyệt đăng' :
+                                        req.status === 'PUBLISHED' ? 'Đã đăng bảng tin' :
+                                        req.status === 'CONSULTING' ? (req.proposedTutorId ? 'Đang ghép / Thử' : 'Đang tư vấn') :
+                                        req.status === 'MATCHED' ? 'Đã thành lớp' :
+                                        req.status === 'CANCELLED' ? 'Đã hủy' : req.status;
+
+                                      return (
+                                        <tr key={req.id} className="hover:bg-slate-50/80 transition-colors">
+                                          {/* 1. Mã YC */}
+                                          <td className="px-3.5 py-3 whitespace-nowrap">
+                                            <button
+                                              type="button"
+                                              onClick={() => navigate(`/admin/requests/${req.id}`)}
+                                              className="font-mono font-bold text-indigo-600 hover:underline cursor-pointer"
+                                            >
+                                              #{req.id.slice(0, 8)}
+                                            </button>
+                                            <div className="text-[10px] text-slate-400 mt-0.5">
+                                              {req.createdAt ? formatDate(req.createdAt) : '—'}
+                                            </div>
+                                          </td>
+
+                                          {/* 2. Môn / Khối */}
+                                          <td className="px-3 py-3 whitespace-nowrap">
+                                            <div className="font-bold text-slate-800">{req.subject}</div>
+                                            <div className="text-[11px] text-slate-400">{req.grade}</div>
+                                          </td>
+
+                                          {/* 3. Hình thức */}
+                                          <td className="px-3 py-3 whitespace-nowrap">
+                                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                              req.learningMode === 'ONLINE'
+                                                ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                                : 'bg-slate-50 text-slate-600 border-slate-200'
+                                            }`}>
+                                              {req.learningMode === 'ONLINE' ? 'Online' : 'Tại nhà'}
+                                            </span>
+                                          </td>
+
+                                          {/* 4. Học sinh */}
+                                          <td className="px-3 py-3 whitespace-nowrap">
+                                            <div className="font-semibold text-slate-800 max-w-[140px] truncate" title={req.student?.fullName || ''}>
+                                              {req.student?.fullName || '—'}
+                                            </div>
+                                          </td>
+
+                                          {/* 5. Phụ huynh */}
+                                          <td className="px-3 py-3 whitespace-nowrap">
+                                            <div className="font-semibold text-slate-700 max-w-[140px] truncate" title={req.parent?.fullName || ''}>
+                                              {req.parent?.fullName || '—'}
+                                            </div>
+                                            <div className="text-[11px] font-mono text-slate-400">
+                                              {req.parent?.user?.phone || req.parent?.phone || '—'}
+                                            </div>
+                                          </td>
+
+                                          {/* 6. Lịch dự kiến */}
+                                          <td className="px-3 py-3">
+                                            <div className="font-semibold text-slate-700 whitespace-nowrap">{req.sessionsPerWeek} b/tuần</div>
+                                            <div className="text-[11px] text-slate-400 max-w-[155px] truncate" title={req.scheduleNotes || req.address || ''}>
+                                              {req.scheduleNotes || 'Thỏa thuận'}
+                                            </div>
+                                          </td>
+
+                                          {/* 7. Học phí */}
+                                          <td className="px-3 py-3 text-right whitespace-nowrap">
+                                            <div className="font-mono font-bold text-emerald-600">
+                                              {Number(req.budgetPerSession || 0).toLocaleString('vi-VN')} đ/b
+                                            </div>
+                                            <div className="text-[10px] font-mono text-slate-400">
+                                              Cọc {Number(req.depositAmount || calculateDepositAmount(req.budgetPerSession, req.sessionsPerWeek)).toLocaleString('vi-VN')}
+                                            </div>
+                                          </td>
+
+                                          {/* 8. Ứng viên / GS */}
+                                          <td className="px-3 py-3 whitespace-nowrap">
+                                            {req.proposedTutor?.fullName ? (
+                                              <div className="font-semibold text-indigo-700 max-w-[140px] truncate" title={req.proposedTutor.fullName}>
+                                                {req.proposedTutor.fullName}
+                                              </div>
+                                            ) : appliedCount > 0 ? (
+                                              <button
+                                                type="button"
+                                                onClick={() => navigate(`/admin/requests/${req.id}/candidates`)}
+                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold cursor-pointer transition-colors"
+                                              >
+                                                <Users size={11} /> {appliedCount} ứng viên
+                                              </button>
+                                            ) : (
+                                              <span className="text-slate-300">—</span>
+                                            )}
+                                          </td>
+
+                                          {/* 9. Trạng thái */}
+                                          <td className="px-3 py-3 whitespace-nowrap">
+                                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusStyle}`}>
+                                              {statusText}
+                                            </span>
+                                            {req.trialCompleted && req.clientTrialPassed === true && req.status !== 'MATCHED' && (
+                                              <div className={`mt-1 text-[10px] font-bold flex items-center gap-1 ${req.tutorOfficialAccepted === false ? 'text-rose-600' : 'text-sky-700'}`}>
+                                                <Clock size={10} />
+                                                {req.tutorOfficialAccepted === false ? 'GS từ chối dạy tiếp' : 'Chờ GS xác nhận'}
+                                              </div>
+                                            )}
+                                            {req.trialCompleted && req.clientTrialPassed === false && (
+                                              <div className="mt-1 text-[10px] font-bold text-rose-600 flex items-center gap-1">
+                                                <AlertTriangle size={10} />
+                                                {req.adminTrialVerdict
+                                                  ? (TRIAL_VERDICT_LABELS[req.adminTrialVerdict] || req.adminTrialVerdict)
+                                                  : 'Chờ phân xử'}
+                                              </div>
+                                            )}
+                                            {isNewOver24h && (
+                                              <div className="mt-1 text-[10px] font-bold text-rose-600 flex items-center gap-1">
+                                                <AlertTriangle size={10} /> Quá 24h
+                                              </div>
+                                            )}
+                                            {isParentOver24h && (
+                                              <div className="mt-1 text-[10px] font-bold text-amber-700 flex items-center gap-1">
+                                                <Clock size={10} /> PH chưa duyệt &gt;24h
+                                              </div>
+                                            )}
+                                            {!req.depositPaid && req.depositReceiptUrl && (
+                                              <div className="mt-1">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => navigate(`/admin/requests/${req.id}`)}
+                                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 text-[10px] font-bold cursor-pointer"
+                                                >
+                                                  <Clock size={10} /> Chờ duyệt bill cọc
+                                                </button>
+                                              </div>
+                                            )}
+                                            {isDepositOver24h && !req.depositReceiptUrl && (
+                                              <div className="mt-1 text-[10px] font-bold text-rose-600 flex items-center gap-1">
+                                                <AlertTriangle size={10} /> GS chưa cọc &gt;24h
+                                              </div>
+                                            )}
+                                          </td>
+
+                                          {/* 10. Thao tác (Icon Buttons gọn gàng) */}
+                                          <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                                            <div className="inline-flex items-center justify-end gap-1">
+                                              <button
+                                                type="button"
+                                                onClick={() => navigate(`/admin/requests/${req.id}`)}
+                                                title="Xem chi tiết yêu cầu"
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
+                                              >
+                                                <Eye size={15} />
+                                              </button>
+
+                                              {req.status === 'NEW' && !req.proposedTutorId && (
+                                                <button
+                                                  type="button"
+                                                  disabled={rematchingId === req.id}
+                                                  onClick={() => confirmPublishRequest(req)}
+                                                  title="Duyệt đăng lên Bảng tin"
+                                                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-emerald-600 hover:bg-emerald-50 border border-transparent hover:border-emerald-200 transition-colors cursor-pointer disabled:opacity-40"
+                                                >
+                                                  <CheckCircle2 size={15} />
+                                                </button>
+                                              )}
+
+                                              {isOpen && appliedCount > 0 && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => navigate(`/admin/requests/${req.id}/candidates`)}
+                                                  title={`Chọn gia sư từ ${appliedCount} ứng viên`}
+                                                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
+                                                >
+                                                  <Users size={15} />
+                                                </button>
+                                              )}
+
+                                              {req.depositPaid && req.trialCompleted && req.clientTrialPassed === false && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setVerdictModal({ isOpen: true, request: req, verdict: 'FAILED_NO_FAULT', note: '' })}
+                                                  title="Phân xử kết quả dạy thử"
+                                                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
+                                                >
+                                                  <ShieldAlert size={15} />
+                                                </button>
+                                              )}
+
+                                              {isOpen && req.proposedTutorId && (req.adminTrialVerdict || req.clientTrialPassed === false || req.tutorOfficialAccepted === false) && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => confirmRematchRequest(req)}
+                                                  disabled={rematchingId === req.id}
+                                                  title="Ghép lại (Rematch)"
+                                                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-amber-600 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition-colors cursor-pointer disabled:opacity-40"
+                                                >
+                                                  <RefreshCw size={15} className={rematchingId === req.id ? 'animate-spin' : ''} />
+                                                </button>
+                                              )}
+
+                                              {req.status === 'NEW' && !req.proposedTutorId && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setRejectRequestModal({ isOpen: true, request: req, reason: '', loading: false })}
+                                                  title="Từ chối yêu cầu"
+                                                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
+                                                >
+                                                  <XCircle size={15} />
+                                                </button>
+                                              )}
+                                            </div>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+                            {renderPagination(requestPage, totalRequestPages, filteredRequests.length, setRequestPage)}
+                          </div>
                     </div>
                   );
                 })()}
@@ -2879,286 +4009,516 @@ export default function AdminCRM() {
                 {/* TAB 4: QUẢN LÝ LỚP HỌC (UC-ADM-14..15) */}
                 {activeTab === 'classes' && (() => {
                   const CLASS_STATUS_LABELS: Record<string, string> = {
-                    DEPOSIT: 'Chờ nộp cọc',
-                    TRIAL: 'Đang dạy thử',
                     TEACHING: 'Đang giảng dạy',
                     CLOSED: 'Đã kết thúc',
+                    DEPOSIT: 'Chờ nộp cọc',
+                    TRIAL: 'Đang dạy thử',
                   };
-                  const statusCards = [
-                    { status: 'DEPOSIT', label: 'Chờ nộp cọc', count: classes.filter((c) => c.status === 'DEPOSIT').length, activeCls: 'border-amber-400 bg-amber-50', numCls: 'text-amber-700' },
-                    { status: 'TRIAL', label: 'Đang dạy thử', count: classes.filter((c) => c.status === 'TRIAL').length, activeCls: 'border-indigo-400 bg-indigo-50', numCls: 'text-indigo-700' },
-                    { status: 'TEACHING', label: 'Đang giảng dạy', count: classes.filter((c) => c.status === 'TEACHING').length, activeCls: 'border-emerald-400 bg-emerald-50', numCls: 'text-emerald-700' },
-                    { status: 'CLOSED', label: 'Đã kết thúc / Hủy', count: classes.filter((c) => c.status === 'CLOSED').length, activeCls: 'border-slate-400 bg-slate-100', numCls: 'text-slate-700' },
-                  ];
                   const hasClassFilter = classStatusFilter !== 'ALL' || searchQuery.trim() !== '';
+                  const formatDayShort = (d: number) => (d === 8 || d === 0 ? 'CN' : `T${d}`);
 
                   return (
                     <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-4 text-left">
                       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-100">
                         <div>
-                          <h3 className="text-lg font-bold text-slate-800">Quản Lý & Tra Cứu Lớp Học</h3>
+                          <h3 className="text-lg font-bold text-slate-800">
+                            {classSubTab === 'requests' ? 'Yêu Cầu Hủy Lớp & Đổi Gia Sư' : 'Danh Sách Lớp Học'}
+                          </h3>
                           <p className="text-xs text-slate-400 mt-0.5">
-                            Theo dõi chi tiết lịch học, điểm danh, nhật ký học tập và đối soát cọc toàn hệ thống
+                            {classSubTab === 'requests'
+                              ? 'Đối soát buổi đã dạy, xem xác nhận gia sư và phân xử đóng lớp hoặc đổi gia sư mới'
+                              : 'Theo dõi lịch học cố định, tiến độ buổi dạy và chi tiết từng lớp học chính thức'}
                           </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => fetchClasses()}
-                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
-                          >
-                            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Làm mới
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setClassViewMode(classViewMode === 'kanban' ? 'table' : 'kanban')}
-                            className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-bold cursor-pointer transition-colors flex items-center gap-1.5"
-                          >
-                            {classViewMode === 'kanban' ? <List size={14} /> : <LayoutGrid size={14} />}
-                            <span>{classViewMode === 'kanban' ? 'Dạng Bảng' : 'Dạng Kanban'}</span>
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            fetchClasses();
+                            fetchDisputesAndReviews();
+                          }}
+                          className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Làm mới dữ liệu
+                        </button>
                       </div>
 
-                      {/* 4 thẻ lọc nhanh theo trạng thái */}
-                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                        {statusCards.map((card) => {
-                          const isSelected = classStatusFilter === card.status;
+                      {classSubTab === 'requests' ? (() => {
+                        const q = warrantySearch.trim().toLowerCase();
+                        const hasWarrantyFilter =
+                          q.length > 0 || warrantyTypeFilter !== 'ALL' || warrantyTutorFilter !== 'ALL';
+                        const filteredWarranty = warrantyRequests.filter((cls) => {
+                          if (warrantyTypeFilter !== 'ALL' && cls.requestType !== warrantyTypeFilter) return false;
+                          const tutorDec = cls.tutorDecision || 'PENDING';
+                          if (warrantyTutorFilter !== 'ALL' && tutorDec !== warrantyTutorFilter) return false;
+                          if (!q) return true;
                           return (
-                            <button
-                              key={card.status}
-                              type="button"
-                              onClick={() => {
-                                setClassStatusFilter(isSelected ? 'ALL' : card.status);
-                                setClassPage(1);
-                              }}
-                              className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
-                                isSelected ? card.activeCls + ' ring-1 ring-inset ring-current/10' : 'bg-slate-50/70 border-slate-200/80 hover:bg-slate-100/80'
-                              }`}
-                            >
-                              <div className="text-[11px] font-semibold text-slate-500">{card.label}</div>
-                              <div className={`text-xl font-black font-mono mt-0.5 ${card.numCls}`}>{card.count}</div>
-                            </button>
+                            (cls.id || '').toLowerCase().includes(q) ||
+                            (cls.student?.fullName || '').toLowerCase().includes(q) ||
+                            (cls.parent?.fullName || '').toLowerCase().includes(q) ||
+                            (cls.tutor?.fullName || '').toLowerCase().includes(q) ||
+                            (cls.tutorRequest?.subject || '').toLowerCase().includes(q) ||
+                            (cls.cancelReason || '').toLowerCase().includes(q) ||
+                            (cls.tutorNote || '').toLowerCase().includes(q)
                           );
-                        })}
-                      </div>
+                        });
+                        const totalWarrantyPages = Math.max(1, Math.ceil(filteredWarranty.length / pageSize));
+                        const safeWarrantyPage = Math.min(warrantyPage, totalWarrantyPages);
+                        const pagedWarranty = filteredWarranty.slice((safeWarrantyPage - 1) * pageSize, safeWarrantyPage * pageSize);
 
-                      {/* Thanh lọc & tìm kiếm */}
-                      <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
-                        <span className="text-slate-500">
-                          Tìm thấy <strong className="text-slate-700">{filteredClasses.length}</strong> lớp học
-                        </span>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <div className="relative flex-1 min-w-[190px] sm:w-56">
-                            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                            <input
-                              type="text"
-                              placeholder="Tìm mã lớp, HS, GS, môn..."
-                              value={searchQuery}
-                              onChange={(e) => handleSearchChange(e.target.value)}
-                              className="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700"
-                            />
-                          </div>
-                          <select
-                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700"
-                            value={classStatusFilter}
-                            onChange={(e) => { setClassStatusFilter(e.target.value); setClassPage(1); }}
-                          >
-                            <option value="ALL">Tất cả trạng thái</option>
-                            <option value="TEACHING">Đang giảng dạy</option>
-                            <option value="TRIAL">Đang dạy thử</option>
-                            <option value="DEPOSIT">Chờ nộp cọc</option>
-                            <option value="CLOSED">Đã kết thúc / Hủy</option>
-                          </select>
-                          {hasClassFilter && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setClassStatusFilter('ALL');
-                                handleSearchChange('');
-                              }}
-                              className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <RotateCcw size={12} /> Xóa lọc
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {classViewMode === 'kanban' ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                          {[
-                            { status: 'DEPOSIT', title: 'Chờ nộp cọc', badgeCls: 'bg-amber-100 text-amber-800', borderCls: 'border-amber-200' },
-                            { status: 'TRIAL', title: 'Đang dạy thử', badgeCls: 'bg-indigo-100 text-indigo-800', borderCls: 'border-indigo-200' },
-                            { status: 'TEACHING', title: 'Đang giảng dạy', badgeCls: 'bg-emerald-100 text-emerald-800', borderCls: 'border-emerald-200' },
-                            { status: 'CLOSED', title: 'Đã kết thúc / Hủy', badgeCls: 'bg-slate-200 text-slate-700', borderCls: 'border-slate-200' },
-                          ].map((col) => {
-                            const colItems = filteredClasses.filter((c) => c.status === col.status);
-                            return (
-                              <div key={col.status} className={`bg-slate-50/90 rounded-2xl border ${col.borderCls} p-3 space-y-3`}>
-                                <div className="flex items-center justify-between px-1">
-                                  <span className="text-xs font-extrabold text-slate-800">{col.title}</span>
-                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${col.badgeCls}`}>
-                                    {colItems.length}
-                                  </span>
+                        return (
+                          <div className="space-y-4">
+                            {/* Thanh lọc & tìm kiếm chuẩn bảng quản lý */}
+                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs bg-slate-50/80 p-3 rounded-xl border border-slate-200/80">
+                              <div className="flex flex-wrap items-center gap-2 flex-1">
+                                <div className="relative flex-1 min-w-[200px] sm:max-w-[260px]">
+                                  <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                  <input
+                                    type="text"
+                                    placeholder="Tìm mã lớp, môn, HS, PH, GS, lý do..."
+                                    value={warrantySearch}
+                                    onChange={(e) => {
+                                      setWarrantySearch(e.target.value);
+                                      setWarrantyPage(1);
+                                    }}
+                                    className="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 focus:outline-none focus:border-indigo-500"
+                                  />
                                 </div>
-                                <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-0.5">
-                                  {colItems.length === 0 ? (
-                                    <div className="p-4 text-center text-[11px] text-slate-400 bg-white/70 rounded-xl border border-dashed border-slate-200">
-                                      Chưa có lớp
-                                    </div>
-                                  ) : (
-                                    colItems.map((cls) => (
-                                      <div key={cls.id} className="bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-xs space-y-2 hover:border-indigo-300 transition-colors">
-                                        <div className="flex items-start justify-between gap-2">
-                                          <div className="font-bold text-xs text-slate-800">
-                                            {cls.tutorRequest?.subject || 'Lớp'} • {cls.tutorRequest?.grade || cls.student?.grade}
-                                          </div>
-                                          <span className="font-mono text-[10px] text-slate-400">#{cls.id.slice(0, 6)}</span>
-                                        </div>
-                                        <div className="text-[11px] text-slate-600 space-y-0.5">
-                                          <div>HS: <strong className="text-slate-800">{cls.student?.fullName || '—'}</strong></div>
-                                          <div>GS: <strong className="text-indigo-700">{cls.tutor?.fullName || 'Chưa phân công'}</strong></div>
-                                        </div>
-                                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                                          <span className="font-mono font-bold text-emerald-600">
-                                            {Number(cls.tutorWageRate || cls.hourlyRate || 0).toLocaleString('vi-VN')}đ/b
-                                          </span>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleOpenClassDetail(cls.id)}
-                                            className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-lg font-bold cursor-pointer inline-flex items-center gap-1"
-                                          >
-                                            <Eye size={12} /> 360°
-                                          </button>
-                                        </div>
-                                      </div>
-                                    ))
-                                  )}
-                                </div>
+                                <select
+                                  className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700 focus:outline-none focus:border-indigo-500"
+                                  value={warrantyTypeFilter}
+                                  onChange={(e) => {
+                                    setWarrantyTypeFilter(e.target.value as 'ALL' | 'CLOSE_CLASS' | 'REPLACE_TUTOR');
+                                    setWarrantyPage(1);
+                                  }}
+                                >
+                                  <option value="ALL">Tất cả loại yêu cầu</option>
+                                  <option value="CLOSE_CLASS">Yêu cầu hủy lớp</option>
+                                  <option value="REPLACE_TUTOR">Yêu cầu đổi gia sư</option>
+                                </select>
+                                <select
+                                  className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700 focus:outline-none focus:border-indigo-500"
+                                  value={warrantyTutorFilter}
+                                  onChange={(e) => {
+                                    setWarrantyTutorFilter(e.target.value as 'ALL' | 'PENDING' | 'AGREED' | 'DISPUTED');
+                                    setWarrantyPage(1);
+                                  }}
+                                >
+                                  <option value="ALL">Tất cả xác nhận GS</option>
+                                  <option value="PENDING">Chờ GS xác nhận</option>
+                                  <option value="AGREED">GS đã đồng ý</option>
+                                  <option value="DISPUTED">GS phản đối</option>
+                                </select>
+                                {hasWarrantyFilter && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setWarrantySearch('');
+                                      setWarrantyTypeFilter('ALL');
+                                      setWarrantyTutorFilter('ALL');
+                                      setWarrantyPage(1);
+                                    }}
+                                    className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <RotateCcw size={12} /> Xóa lọc
+                                  </button>
+                                )}
                               </div>
-                            );
-                          })}
+                            </div>
+
+                            {warrantyRequests.length === 0 ? (
+                              <div className="py-16 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl">
+                                <CheckCircle2 size={36} className="mx-auto text-emerald-500 mb-2 opacity-60" />
+                                <h4 className="text-sm font-bold text-slate-700">Không có yêu cầu hủy lớp / đổi gia sư nào!</h4>
+                                <p className="text-xs text-slate-400">Các lớp học chính thức đang vận hành ổn định.</p>
+                              </div>
+                            ) : pagedWarranty.length === 0 ? (
+                              <div className="py-12 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
+                                Không tìm thấy yêu cầu nào khớp bộ lọc hiện tại.
+                              </div>
+                            ) : (
+                              <div className="space-y-4">
+                                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                                  <table className="w-full text-left text-xs min-w-[1060px] border-collapse">
+                                    <thead>
+                                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                        <th className="px-3.5 py-3 whitespace-nowrap">Mã lớp / Môn học</th>
+                                        <th className="px-3 py-3 whitespace-nowrap">Học sinh / Phụ huynh</th>
+                                        <th className="px-3 py-3 whitespace-nowrap">Gia sư hiện tại</th>
+                                        <th className="px-3 py-3 text-center whitespace-nowrap">Loại yêu cầu</th>
+                                        <th className="px-3 py-3 whitespace-nowrap">Lý do &amp; Phản hồi GS</th>
+                                        <th className="px-3 py-3 whitespace-nowrap">Đối soát buổi</th>
+                                        <th className="px-3 py-3 text-center whitespace-nowrap">Xác nhận GS</th>
+                                        <th className="px-3.5 py-3 text-right whitespace-nowrap">Thao tác</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {pagedWarranty.map((cls) => {
+                                        const isCloseReq = cls.requestType === 'CLOSE_CLASS';
+                                        const tutorDec = cls.tutorDecision || 'PENDING';
+                                        const recon = cls.reconciliation;
+                                        return (
+                                          <tr key={cls.warrantyClaimId || cls.id} className="hover:bg-slate-50/80 transition-colors">
+                                            {/* 1. Mã lớp / Môn học */}
+                                            <td className="px-3.5 py-3 whitespace-nowrap">
+                                              <button
+                                                type="button"
+                                                onClick={() => handleOpenClassDetail(cls.id)}
+                                                className="font-mono font-bold text-indigo-600 hover:underline cursor-pointer"
+                                              >
+                                                #{cls.id.slice(0, 8)}
+                                              </button>
+                                              <div className="font-bold text-slate-800 mt-0.5">
+                                                {cls.tutorRequest?.subject || 'Môn học'}
+                                                <span className="font-normal text-slate-400">
+                                                  {' '}({cls.tutorRequest?.grade || cls.student?.grade || '—'})
+                                                </span>
+                                              </div>
+                                            </td>
+
+                                            {/* 2. Học sinh / Phụ huynh */}
+                                            <td className="px-3 py-3 whitespace-nowrap">
+                                              <div className="font-semibold text-slate-800 max-w-[160px] truncate" title={cls.student?.fullName || ''}>
+                                                {cls.student?.fullName || '—'}
+                                              </div>
+                                              <div className="text-[11px] text-slate-500 max-w-[160px] truncate" title={cls.parent?.fullName || ''}>
+                                                PH: {cls.parent?.fullName || '—'}
+                                              </div>
+                                            </td>
+
+                                            {/* 3. Gia sư hiện tại */}
+                                            <td className="px-3 py-3 whitespace-nowrap">
+                                              <div className="font-semibold text-indigo-700 max-w-[150px] truncate" title={cls.tutor?.fullName || ''}>
+                                                {cls.tutor?.fullName || 'Chưa rõ'}
+                                              </div>
+                                              {cls.tutor?.user?.phone && (
+                                                <div className="text-[11px] font-mono text-slate-400">{cls.tutor.user.phone}</div>
+                                              )}
+                                            </td>
+
+                                            {/* 4. Loại yêu cầu */}
+                                            <td className="px-3 py-3 text-center whitespace-nowrap">
+                                              <span
+                                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                  isCloseReq
+                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                                }`}
+                                              >
+                                                {isCloseReq ? 'Hủy lớp' : 'Đổi gia sư'}
+                                              </span>
+                                            </td>
+
+                                            {/* 5. Lý do & Phản hồi GS */}
+                                            <td className="px-3 py-3 max-w-[260px]">
+                                              <div
+                                                className="text-xs text-slate-700 line-clamp-2"
+                                                title={cls.cancelReason || 'Yêu cầu hỗ trợ lớp học'}
+                                              >
+                                                {cls.cancelReason || 'Yêu cầu hỗ trợ lớp học'}
+                                              </div>
+                                              {cls.tutorNote && (
+                                                <div
+                                                  className="text-[11px] text-slate-500 italic truncate mt-0.5"
+                                                  title={`Phản hồi GS: ${cls.tutorNote}`}
+                                                >
+                                                  GS: “{cls.tutorNote}”
+                                                </div>
+                                              )}
+                                            </td>
+
+                                            {/* 6. Đối soát buổi */}
+                                            <td className="px-3 py-3 whitespace-nowrap">
+                                              {recon ? (
+                                                <div>
+                                                  <div className="text-[11px] text-slate-600">
+                                                    <span className="font-bold text-slate-800">{recon.confirmedCount}</span> XN
+                                                    <span className="text-slate-300 mx-1">•</span>
+                                                    <span className="font-semibold text-amber-700">{recon.attendedCount}</span> chờ
+                                                    <span className="text-slate-300 mx-1">•</span>
+                                                    <span className="font-semibold text-rose-600">{recon.scheduledFutureCount}</span> hủy
+                                                  </div>
+                                                  <div className="text-[11px] font-mono font-bold text-emerald-600 mt-0.5">
+                                                    {Number(recon.estimatedConfirmedFee || 0).toLocaleString('vi-VN')} đ
+                                                  </div>
+                                                </div>
+                                              ) : (
+                                                <span className="text-slate-400">—</span>
+                                              )}
+                                            </td>
+
+                                            {/* 7. Xác nhận GS */}
+                                            <td className="px-3 py-3 text-center whitespace-nowrap">
+                                              <span
+                                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                  tutorDec === 'AGREED'
+                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                    : tutorDec === 'DISPUTED'
+                                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                                                }`}
+                                              >
+                                                {tutorDec === 'AGREED'
+                                                  ? 'GS đã đồng ý'
+                                                  : tutorDec === 'DISPUTED'
+                                                    ? 'GS phản đối'
+                                                    : 'Chờ GS xác nhận'}
+                                              </span>
+                                            </td>
+
+                                            {/* 8. Thao tác */}
+                                            <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                                              <div className="inline-flex items-center gap-1">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setSelectedWarrantyDetail(cls)}
+                                                  title="Xem chi tiết yêu cầu"
+                                                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
+                                                >
+                                                  <Eye size={15} />
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    setConfirmModal({
+                                                      isOpen: true,
+                                                      title: isCloseReq ? 'Từ chối yêu cầu hủy lớp' : 'Từ chối yêu cầu đổi gia sư',
+                                                      message: `Bạn muốn từ chối yêu cầu cho lớp ${cls.tutorRequest?.subject || ''} (HS: ${cls.student?.fullName || ''}) và giữ nguyên lớp tiếp tục?`,
+                                                      isDestructive: false,
+                                                      onConfirm: () => handleResolveWarranty(cls.id, 'DISMISS'),
+                                                    })
+                                                  }
+                                                  title="Từ chối yêu cầu (Giữ lớp tiếp tục)"
+                                                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-amber-700 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition-colors cursor-pointer"
+                                                >
+                                                  <RotateCcw size={14} />
+                                                </button>
+                                                {!isCloseReq ? (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => openClassVerdictModal(cls, 'REPLACE_TUTOR', false)}
+                                                    title="Phân xử & Đổi gia sư mới"
+                                                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white border border-indigo-200 transition-colors cursor-pointer"
+                                                  >
+                                                    <RefreshCw size={15} />
+                                                  </button>
+                                                ) : (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => openClassVerdictModal(cls, 'CLOSE_CLASS', false)}
+                                                    title="Phân xử & Đóng lớp"
+                                                    className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 transition-colors cursor-pointer"
+                                                  >
+                                                    <XCircle size={15} />
+                                                  </button>
+                                                )}
+                                              </div>
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                                {renderPagination(safeWarrantyPage, totalWarrantyPages, filteredWarranty.length, setWarrantyPage)}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })() : (
+                      <>
+                      {/* Thanh lọc & tìm kiếm sát trái */}
+                      <div className="flex flex-wrap items-center gap-2 text-xs bg-slate-50/80 p-3 rounded-xl border border-slate-200/80">
+                        <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+                          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                          <input
+                            type="text"
+                            placeholder="Tìm mã lớp, môn, HS, PH, GS..."
+                            value={searchQuery}
+                            onChange={(e) => handleSearchChange(e.target.value)}
+                            className="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 focus:outline-none focus:border-indigo-500"
+                          />
                         </div>
-                      ) : filteredClasses.length === 0 ? (
+                        <select
+                          className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700 focus:outline-none focus:border-indigo-500"
+                          value={classStatusFilter}
+                          onChange={(e) => { setClassStatusFilter(e.target.value); setClassPage(1); }}
+                        >
+                          <option value="ALL">Tất cả trạng thái</option>
+                          <option value="TEACHING">Đang giảng dạy</option>
+                          <option value="CLOSED">Đã kết thúc</option>
+                        </select>
+                        {hasClassFilter && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setClassStatusFilter('ALL');
+                              handleSearchChange('');
+                            }}
+                            className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <RotateCcw size={12} /> Xóa lọc
+                          </button>
+                        )}
+                      </div>
+
+                      {filteredClasses.length === 0 ? (
                         <div className="py-14 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
                           {classes.length === 0
-                            ? 'Chưa có lớp học nào trên hệ thống.'
+                            ? 'Chưa có lớp học chính thức nào trên hệ thống.'
                             : 'Không tìm thấy lớp học nào khớp bộ lọc hiện tại.'}
                         </div>
                       ) : (
                         <div className="space-y-4">
-                          <div className="overflow-x-auto rounded-xl border border-slate-200">
-                            <table className="w-full text-left text-xs min-w-[820px]">
-                              <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                                <tr>
-                                  <th className="px-5 py-3.5">Mã Lớp / Môn</th>
-                                  <th className="px-4 py-3.5">Học Sinh</th>
-                                  <th className="px-4 py-3.5">Gia Sư Đảm Nhiệm</th>
-                                  <th className="px-4 py-3.5 text-right">Thù Lao / Buổi</th>
-                                  <th className="px-4 py-3.5 text-center">Trạng Thái</th>
-                                  <th className="px-4 py-3.5 text-center">Buổi Đã Dạy</th>
-                                  <th className="px-5 py-3.5 text-center">Thao Tác</th>
+                          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                            <table className="w-full text-left text-xs min-w-[1060px] border-collapse">
+                              <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                  <th className="px-3.5 py-3 whitespace-nowrap">Mã lớp</th>
+                                  <th className="px-3 py-3 whitespace-nowrap">Môn học</th>
+                                  <th className="px-3 py-3 whitespace-nowrap">Học sinh</th>
+                                  <th className="px-3 py-3 whitespace-nowrap">Phụ huynh</th>
+                                  <th className="px-3 py-3 whitespace-nowrap">Gia sư</th>
+                                  <th className="px-3 py-3 whitespace-nowrap">Lịch cố định</th>
+                                  <th className="px-3 py-3 text-right whitespace-nowrap">Học phí / b</th>
+                                  <th className="px-3 py-3 text-center whitespace-nowrap">Trạng thái</th>
+                                  <th className="px-3.5 py-3 text-right whitespace-nowrap">Thao tác</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100">
-                                {paginatedClasses.map((cls) => (
-                                  <tr key={cls.id} className="hover:bg-slate-50/70">
-                                    <td className="px-5 py-3.5">
-                                      <div className="font-bold text-slate-800">
-                                        {cls.tutorRequest?.subject || 'Lớp học'} - {cls.tutorRequest?.grade || cls.student?.grade}
-                                      </div>
-                                      <div className="font-mono text-[10px] text-indigo-600">#{cls.id.slice(0, 8)}</div>
-                                    </td>
-                                    <td className="px-4 py-3.5">
-                                      <div className="font-bold text-slate-800">{cls.student?.fullName || 'Chưa rõ'}</div>
-                                      <div className="text-[11px] text-slate-400">PH: {cls.parent?.fullName}</div>
-                                    </td>
-                                    <td className="px-4 py-3.5">
-                                      <div className="font-bold text-slate-800">{cls.tutor?.fullName || 'Chưa phân công'}</div>
-                                    </td>
-                                    <td className="px-4 py-3.5 text-right font-mono font-bold text-emerald-600 whitespace-nowrap">
-                                      {Number(cls.tutorWageRate || cls.hourlyRate || 0).toLocaleString('vi-VN')} đ/b
-                                    </td>
-                                    <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                                        cls.status === 'TEACHING' ? 'bg-emerald-100 text-emerald-800' :
-                                        cls.status === 'TRIAL' ? 'bg-indigo-100 text-indigo-800' :
-                                        cls.status === 'DEPOSIT' ? 'bg-amber-100 text-amber-800' :
-                                        'bg-slate-100 text-slate-600'
-                                      }`}>
-                                        {CLASS_STATUS_LABELS[cls.status] || cls.status}
-                                      </span>
-                                    </td>
-                                    <td className="px-4 py-3.5 text-center font-bold text-slate-700 whitespace-nowrap">
-                                      {cls._count?.sessions || 0} buổi
-                                    </td>
-                                    <td className="px-5 py-3.5 text-center whitespace-nowrap">
-                                      <button
-                                        type="button"
-                                        onClick={() => handleOpenClassDetail(cls.id)}
-                                        className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
-                                      >
-                                        <Eye size={13} /> Chi Tiết 360°
-                                      </button>
-                                    </td>
-                                  </tr>
-                                ))}
+                                {paginatedClasses.map((cls) => {
+                                  const schedules = Array.isArray(cls.classSchedules) ? cls.classSchedules : [];
+                                  const scheduleSummary = schedules.length > 0
+                                    ? schedules.map((s: any) => `${formatDayShort(s.dayOfWeek)} (${s.slotStart})`).join(', ')
+                                    : 'Chưa xếp lịch';
+                                  const totalSessions = cls._count?.sessions ?? 0;
+                                  const remainSessions = cls.remainingSessions ?? 0;
+
+                                  return (
+                                    <tr key={cls.id} className="hover:bg-slate-50/80 transition-colors">
+                                      {/* 1. Mã lớp */}
+                                      <td className="px-3.5 py-3 whitespace-nowrap">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleOpenClassDetail(cls.id)}
+                                          className="font-mono font-bold text-indigo-600 hover:underline cursor-pointer"
+                                        >
+                                          #{cls.id.slice(0, 8)}
+                                        </button>
+                                        <div className="text-[10px] text-slate-400 mt-0.5">
+                                          {cls.createdAt ? formatDate(cls.createdAt) : '—'}
+                                        </div>
+                                      </td>
+
+                                      {/* 2. Môn học */}
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <div className="font-bold text-slate-800">{cls.tutorRequest?.subject || 'Lớp học'}</div>
+                                        <div className="text-[11px] text-slate-400">
+                                          {cls.tutorRequest?.grade || cls.student?.grade || '—'}
+                                          {cls.tutorRequest?.learningMode === 'ONLINE' ? ' • Online' : ''}
+                                        </div>
+                                      </td>
+
+                                      {/* 3. Học sinh */}
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <div className="font-semibold text-slate-800 max-w-[140px] truncate" title={cls.student?.fullName || ''}>
+                                          {cls.student?.fullName || '—'}
+                                        </div>
+                                      </td>
+
+                                      {/* 4. Phụ huynh */}
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <div className="font-semibold text-slate-700 max-w-[140px] truncate" title={cls.parent?.fullName || ''}>
+                                          {cls.parent?.fullName || '—'}
+                                        </div>
+                                        <div className="text-[11px] font-mono text-slate-400">
+                                          {cls.parent?.user?.phone || '—'}
+                                        </div>
+                                      </td>
+
+                                      {/* 5. Gia sư */}
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <div className="font-semibold text-indigo-700 max-w-[140px] truncate" title={cls.tutor?.fullName || ''}>
+                                          {cls.tutor?.fullName || '—'}
+                                        </div>
+                                        <div className="text-[11px] font-mono text-slate-400">
+                                          {cls.tutor?.user?.phone || '—'}
+                                        </div>
+                                      </td>
+
+                                      {/* 6. Lịch cố định */}
+                                      <td className="px-3 py-3">
+                                        <div className="text-[11px] font-medium text-slate-700 max-w-[165px] truncate" title={scheduleSummary}>
+                                          {scheduleSummary}
+                                        </div>
+                                      </td>
+
+                                      {/* 7. Học phí / buổi */}
+                                      <td className="px-3 py-3 text-right font-mono font-bold text-emerald-600 whitespace-nowrap">
+                                        {Number(cls.tutorWageRate || cls.hourlyRate || 0).toLocaleString('vi-VN')} đ
+                                      </td>
+
+                                      {/* 8. Trạng thái */}
+                                      <td className="px-3 py-3 text-center whitespace-nowrap">
+                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                          cls.status === 'TEACHING'
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                                        }`}>
+                                          {CLASS_STATUS_LABELS[cls.status] || cls.status}
+                                        </span>
+                                      </td>
+
+                                      {/* 10. Thao tác */}
+                                      <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                                        <div className="inline-flex items-center gap-1">
+                                          <button
+                                            type="button"
+                                            onClick={() => handleOpenClassDetail(cls.id)}
+                                            title="Xem chi tiết lớp học"
+                                            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
+                                          >
+                                            <Eye size={15} />
+                                          </button>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
                               </tbody>
                             </table>
                           </div>
                           {renderPagination(classPage, totalClassPages, filteredClasses.length, setClassPage)}
                         </div>
                       )}
+                      </>
+                      )}
                     </div>
                   );
                 })()}
 
-                {/* ⭐ TAB 5: QUẢN LÝ ĐÁNH GIÁ (UC-ADM-16) */}
+                {/* ⭐ TAB 5: ĐÁNH GIÁ & KHIẾU NẠI (2 TRANG CON TỪ SIDEBAR) */}
                 {activeTab === 'disputes' && (
                   <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-5 text-left">
-                    <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 pb-4 border-b border-slate-100">
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-100">
                       <div>
-                        <h3 className="text-lg font-bold text-slate-800">Đánh Giá, Khiếu Nại & Bảo Hành</h3>
-                        <p className="text-xs text-slate-400 mt-0.5">Theo dõi chất lượng dạy học thực tế, giải quyết khiếu nại ca dạy và xử lý đổi gia sư</p>
+                        <h3 className="text-lg font-bold text-slate-800">
+                          {disputeSubTab === 'disputes' ? 'Khiếu Nại Ca Dạy' : 'Đánh Giá Phụ Huynh'}
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          {disputeSubTab === 'disputes'
+                            ? 'Đối soát và phân xử các ca dạy bị phụ huynh báo khiếu nại'
+                            : 'Theo dõi chất lượng giảng dạy, kiểm duyệt đánh giá và phản hồi phụ huynh'}
+                        </p>
                       </div>
 
-                      <div className="flex items-center gap-2 max-w-full flex-wrap">
-                        <button
-                          type="button"
-                          onClick={() => fetchDisputesAndReviews()}
-                          className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
-                        >
-                          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Làm mới
-                        </button>
-                        <div className="flex overflow-x-auto bg-slate-100 p-1 rounded-xl border border-slate-200/80 max-w-full gap-1">
-                        <button
-                          onClick={() => setDisputeSubTab('reviews')}
-                          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                            disputeSubTab === 'reviews' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600 hover:text-slate-800'
-                          }`}
-                        >
-                          <Star size={13} /> Đánh Giá Phụ Huynh ({reviewsList.length})
-                        </button>
-                        <button
-                          onClick={() => setDisputeSubTab('disputes')}
-                          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                            disputeSubTab === 'disputes' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600 hover:text-slate-800'
-                          }`}
-                        >
-                          <AlertTriangle size={13} /> Khiếu Nại Ca Dạy ({disputesList.length})
-                        </button>
-                        <button
-                          onClick={() => setDisputeSubTab('warranty')}
-                          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                            disputeSubTab === 'warranty' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-600 hover:text-slate-800'
-                          }`}
-                        >
-                          <RefreshCw size={13} /> Bảo Hành / Đổi Gia Sư ({warrantyRequests.length})
-                        </button>
-                        </div>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => fetchDisputesAndReviews()}
+                        className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+                      >
+                        <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Làm mới dữ liệu
+                      </button>
                     </div>
 
                     {/* Kiểm duyệt đánh giá (UC-ADM-16) — tối ưu cho 100+ đánh giá */}
@@ -3190,6 +4550,7 @@ export default function AdminCRM() {
                             reviewStatusFilter === 'ALL' ||
                             (reviewStatusFilter === 'VISIBLE' && rev.status !== 'HIDDEN') ||
                             (reviewStatusFilter === 'HIDDEN' && rev.status === 'HIDDEN') ||
+                            (reviewStatusFilter === 'FEATURED' && Boolean(rev.isFeatured)) ||
                             (reviewStatusFilter === 'UNREPLIED' && !rev.adminResponse) ||
                             (reviewStatusFilter === 'REPLIED' && Boolean(rev.adminResponse));
                           const matchSearch =
@@ -3285,10 +4646,10 @@ export default function AdminCRM() {
                             </div>
                           )}
 
-                          {/* Thanh lọc đa tiêu chí + chuyển đổi Bảng / Thẻ */}
+                          {/* Thanh lọc đa tiêu chí sát trái */}
                           {reviewsList.length > 0 && (
-                            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
-                              <div className="relative flex-1 min-w-[200px] xl:max-w-sm">
+                            <div className="flex flex-wrap items-center gap-2 bg-slate-50/80 p-3 rounded-xl border border-slate-200/80 text-xs">
+                              <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
                                 <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                                 <input
                                   type="text"
@@ -3302,88 +4663,66 @@ export default function AdminCRM() {
                                 />
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-2">
-                                <select
-                                  value={reviewStarFilter}
-                                  onChange={(e) => {
-                                    setReviewStarFilter(e.target.value as any);
+                              <select
+                                value={reviewStarFilter}
+                                onChange={(e) => {
+                                  setReviewStarFilter(e.target.value as any);
+                                  setReviewPage(1);
+                                }}
+                                className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700 cursor-pointer"
+                              >
+                                <option value="ALL">Mọi số sao</option>
+                                <option value="5">5 sao</option>
+                                <option value="4">4 sao</option>
+                                <option value="3">3 sao</option>
+                                <option value="LOW">1–2 sao</option>
+                              </select>
+
+                              <select
+                                value={reviewStatusFilter}
+                                onChange={(e) => {
+                                  setReviewStatusFilter(e.target.value as any);
+                                  setReviewPage(1);
+                                }}
+                                className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700 cursor-pointer"
+                              >
+                                <option value="ALL">Mọi trạng thái</option>
+                                <option value="VISIBLE">Đang hiển thị</option>
+                                <option value="FEATURED">Đang ghim Trang chủ</option>
+                                <option value="HIDDEN">Đã ẩn</option>
+                                <option value="UNREPLIED">Chưa phản hồi</option>
+                                <option value="REPLIED">Đã phản hồi</option>
+                              </select>
+
+                              <select
+                                value={reviewSortBy}
+                                onChange={(e) => {
+                                  setReviewSortBy(e.target.value as any);
+                                  setReviewPage(1);
+                                }}
+                                className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700 cursor-pointer"
+                              >
+                                <option value="NEWEST">Mới nhất</option>
+                                <option value="OLDEST">Cũ nhất</option>
+                                <option value="LOWEST">Sao thấp → cao</option>
+                                <option value="HIGHEST">Sao cao → thấp</option>
+                              </select>
+
+                              {hasReviewFilter && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setReviewStarFilter('ALL');
+                                    setReviewStatusFilter('ALL');
+                                    setReviewSortBy('NEWEST');
+                                    setReviewSearch('');
                                     setReviewPage(1);
                                   }}
-                                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700"
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
                                 >
-                                  <option value="ALL">Mọi số sao</option>
-                                  <option value="5">5 sao ({starCounts[5]})</option>
-                                  <option value="4">4 sao ({starCounts[4]})</option>
-                                  <option value="3">3 sao ({starCounts[3]})</option>
-                                  <option value="LOW">1–2 sao ({starCounts[1] + starCounts[2]})</option>
-                                </select>
-
-                                <select
-                                  value={reviewStatusFilter}
-                                  onChange={(e) => {
-                                    setReviewStatusFilter(e.target.value as any);
-                                    setReviewPage(1);
-                                  }}
-                                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700"
-                                >
-                                  <option value="ALL">Mọi trạng thái</option>
-                                  <option value="VISIBLE">Đang hiển thị</option>
-                                  <option value="HIDDEN">Đã ẩn ({hiddenCount})</option>
-                                  <option value="UNREPLIED">Chưa phản hồi ({unrepliedCount})</option>
-                                  <option value="REPLIED">Đã phản hồi</option>
-                                </select>
-
-                                <select
-                                  value={reviewSortBy}
-                                  onChange={(e) => {
-                                    setReviewSortBy(e.target.value as any);
-                                    setReviewPage(1);
-                                  }}
-                                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700"
-                                >
-                                  <option value="NEWEST">Mới nhất</option>
-                                  <option value="OLDEST">Cũ nhất</option>
-                                  <option value="LOWEST">Sao thấp → cao</option>
-                                  <option value="HIGHEST">Sao cao → thấp</option>
-                                </select>
-
-                                {hasReviewFilter && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setReviewStarFilter('ALL');
-                                      setReviewStatusFilter('ALL');
-                                      setReviewSortBy('NEWEST');
-                                      setReviewSearch('');
-                                      setReviewPage(1);
-                                    }}
-                                    className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <RotateCcw size={12} /> Xóa lọc
-                                  </button>
-                                )}
-
-                                <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-                                  <button
-                                    type="button"
-                                    onClick={() => setReviewViewMode('table')}
-                                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                                      reviewViewMode === 'table' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-500'
-                                    }`}
-                                  >
-                                    <List size={12} /> Bảng
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setReviewViewMode('cards')}
-                                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                                      reviewViewMode === 'cards' ? 'bg-white text-indigo-600 shadow-xs' : 'text-slate-500'
-                                    }`}
-                                  >
-                                    <LayoutGrid size={12} /> Thẻ
-                                  </button>
-                                </div>
-                              </div>
+                                  <RotateCcw size={12} /> Xóa lọc
+                                </button>
+                              )}
                             </div>
                           )}
 
@@ -3392,13 +4731,13 @@ export default function AdminCRM() {
                             <div className="py-16 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl">
                               <Star size={36} className="mx-auto text-amber-400 mb-2 opacity-60" />
                               <h4 className="text-sm font-bold text-slate-700">Chưa có đánh giá nào từ phụ huynh!</h4>
-                              <p className="text-xs text-slate-400">Các đánh giá sau buổi học sẽ hiển thị tại đây.</p>
+                              <p className="text-xs text-slate-400">Các đánh giá chất lượng gia sư theo lớp học sẽ hiển thị tại đây.</p>
                             </div>
                           ) : pagedReviews.length === 0 ? (
                             <div className="py-12 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
                               Không tìm thấy đánh giá nào phù hợp bộ lọc hiện tại.
                             </div>
-                          ) : reviewViewMode === 'table' ? (
+                          ) : (
                             <div className="space-y-3">
                               <div className="overflow-x-auto rounded-xl border border-slate-200">
                                 <table className="w-full text-left text-xs min-w-[820px]">
@@ -3456,45 +4795,87 @@ export default function AdminCRM() {
                                             <p className="text-slate-600 line-clamp-1" title={rev.comment || ''}>
                                               {rev.comment || <span className="italic text-slate-400">Không có nhận xét</span>}
                                             </p>
-                                            {rev.adminResponse && (
-                                              <span className="inline-block mt-0.5 text-[10px] font-semibold text-indigo-600">
-                                                Đã có phản hồi Admin
-                                              </span>
-                                            )}
+                                            <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                                              {rev.adminResponse && (
+                                                <span className="text-[10px] font-semibold text-indigo-600">
+                                                  Đã có phản hồi Admin
+                                                </span>
+                                              )}
+                                              {Array.isArray(rev.editHistory) && rev.editHistory.length > 0 && (
+                                                <span className="text-[10px] font-semibold text-slate-400 inline-flex items-center gap-0.5">
+                                                  <History size={10} /> Đã sửa {rev.editHistory.length} lần
+                                                </span>
+                                              )}
+                                            </div>
                                           </td>
                                           <td className="px-3 py-2.5 text-center whitespace-nowrap">
-                                            <span
-                                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                                rev.status !== 'HIDDEN'
-                                                  ? 'bg-emerald-100 text-emerald-800'
-                                                  : 'bg-rose-100 text-rose-800'
-                                              }`}
-                                            >
-                                              {rev.status !== 'HIDDEN' ? 'Hiển thị' : 'Đã ẩn'}
-                                            </span>
+                                            <div className="inline-flex flex-col items-center gap-1">
+                                              <span
+                                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                                  rev.status !== 'HIDDEN'
+                                                    ? 'bg-emerald-100 text-emerald-800'
+                                                    : 'bg-rose-100 text-rose-800'
+                                                }`}
+                                              >
+                                                {rev.status !== 'HIDDEN' ? 'Hiển thị' : 'Đã ẩn'}
+                                              </span>
+                                              {rev.isFeatured && (
+                                                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                  <Pin size={9} /> Trang chủ
+                                                </span>
+                                              )}
+                                            </div>
                                           </td>
                                           <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                            <div className="inline-flex items-center gap-1.5">
+                                            <div className="inline-flex items-center gap-1">
                                               <button
                                                 type="button"
+                                                title="Xem chi tiết đánh giá"
                                                 onClick={() => setReviewDetail(rev)}
-                                                className="px-2 py-1 bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 rounded-lg text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1"
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
                                               >
-                                                <Eye size={11} /> Xem
+                                                <Eye size={15} />
                                               </button>
                                               <button
                                                 type="button"
+                                                disabled={rev.status === 'HIDDEN' && !rev.isFeatured}
+                                                title={
+                                                  rev.status === 'HIDDEN'
+                                                    ? 'Cần hiện đánh giá trước khi ghim lên Trang chủ'
+                                                    : rev.isFeatured
+                                                      ? 'Bỏ ghim khỏi Trang chủ'
+                                                      : 'Ghim lên Trang chủ'
+                                                }
+                                                onClick={() => handleToggleReviewFeatured(rev.id)}
+                                                className={`w-8 h-8 rounded-lg inline-flex items-center justify-center border transition-colors ${
+                                                  rev.status === 'HIDDEN' && !rev.isFeatured
+                                                    ? 'text-slate-300 border-transparent cursor-not-allowed'
+                                                    : rev.isFeatured
+                                                      ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700 cursor-pointer'
+                                                      : 'text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border-transparent hover:border-indigo-200 cursor-pointer'
+                                                }`}
+                                              >
+                                                <Pin size={14} />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                title={rev.status !== 'HIDDEN' ? 'Ẩn đánh giá' : 'Hiện lại đánh giá'}
                                                 onClick={() => handleToggleReviewVisibility(rev.id)}
-                                                className="px-2 py-1 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-lg text-[11px] font-semibold cursor-pointer"
+                                                className={`w-8 h-8 rounded-lg inline-flex items-center justify-center border border-transparent transition-colors cursor-pointer ${
+                                                  rev.status !== 'HIDDEN'
+                                                    ? 'text-slate-500 hover:text-amber-700 hover:bg-amber-50 hover:border-amber-200'
+                                                    : 'text-emerald-600 hover:bg-emerald-50 hover:border-emerald-200'
+                                                }`}
                                               >
-                                                {rev.status !== 'HIDDEN' ? 'Ẩn' : 'Hiện'}
+                                                {rev.status !== 'HIDDEN' ? <EyeOff size={15} /> : <CheckCircle2 size={15} />}
                                               </button>
                                               <button
                                                 type="button"
+                                                title="Phản hồi từ Admin"
                                                 onClick={() => setReviewReplyModal({ isOpen: true, reviewId: rev.id, parentName: rev.parent?.fullName, response: rev.adminResponse || '' })}
-                                                className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-[11px] font-bold cursor-pointer"
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
                                               >
-                                                Phản hồi
+                                                <MessageSquareQuote size={15} />
                                               </button>
                                             </div>
                                           </td>
@@ -3503,56 +4884,6 @@ export default function AdminCRM() {
                                     })}
                                   </tbody>
                                 </table>
-                              </div>
-                              {renderPagination(safeReviewPage, totalReviewPages, filteredReviews.length, setReviewPage)}
-                            </div>
-                          ) : (
-                            <div className="space-y-4">
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {pagedReviews.map((rev) => (
-                                  <div key={rev.id} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
-                                    <div className="flex justify-between items-start">
-                                      <div>
-                                        <div className="text-xs font-bold text-slate-800">{rev.parent?.fullName || 'Phụ huynh'}</div>
-                                        <div className="text-[11px] text-slate-400">Gia sư: <strong>{rev.class?.tutor?.fullName || rev.tutor?.fullName}</strong></div>
-                                      </div>
-                                      <div className="flex text-amber-400">
-                                        {[...Array(5)].map((_, i) => (
-                                          <Star key={i} size={13} className={i < (rev.rating || 5) ? 'fill-amber-400' : 'text-slate-200'} />
-                                        ))}
-                                      </div>
-                                    </div>
-                                    <p className="text-xs text-slate-600 bg-white p-3 rounded-xl border border-slate-100 italic">
-                                      "{rev.comment || 'Không có nhận xét'}"
-                                    </p>
-                                    {rev.adminResponse && (
-                                      <div className="text-[11px] bg-indigo-50 border border-indigo-100 p-2.5 rounded-xl text-indigo-900">
-                                        <strong>Phản hồi từ Admin:</strong> {rev.adminResponse}
-                                      </div>
-                                    )}
-                                    <div className="flex justify-between items-center pt-1 border-t border-slate-200">
-                                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${rev.status !== 'HIDDEN' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
-                                        {rev.status !== 'HIDDEN' ? 'Đang hiển thị' : 'Đã ẩn'}
-                                      </span>
-                                      <div className="flex gap-2">
-                                        <button
-                                          type="button"
-                                          onClick={() => handleToggleReviewVisibility(rev.id)}
-                                          className="text-xs text-slate-600 hover:text-indigo-600 font-semibold cursor-pointer"
-                                        >
-                                          {rev.status !== 'HIDDEN' ? 'Ẩn đánh giá' : 'Hiện đánh giá'}
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => setReviewReplyModal({ isOpen: true, reviewId: rev.id, parentName: rev.parent?.fullName, response: rev.adminResponse || '' })}
-                                          className="text-xs text-indigo-600 font-bold hover:underline cursor-pointer"
-                                        >
-                                          Phản hồi từ Admin
-                                        </button>
-                                      </div>
-                                    </div>
-                                  </div>
-                                ))}
                               </div>
                               {renderPagination(safeReviewPage, totalReviewPages, filteredReviews.length, setReviewPage)}
                             </div>
@@ -3609,8 +4940,60 @@ export default function AdminCRM() {
                                       <p className="leading-relaxed whitespace-pre-line">{reviewDetail.adminResponse}</p>
                                     </div>
                                   )}
+
+                                  {Array.isArray(reviewDetail.editHistory) && reviewDetail.editHistory.length > 0 && (
+                                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                                        <History size={12} className="text-slate-400" />
+                                        Lịch sử thay đổi đánh giá ({reviewDetail.editHistory.length} bản trước đó)
+                                      </div>
+                                      <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                                        {reviewDetail.editHistory.map((h: any, idx: number) => (
+                                          <div
+                                            key={idx}
+                                            className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-1"
+                                          >
+                                            <div className="flex items-center justify-between gap-2">
+                                              <div className="flex items-center gap-1">
+                                                {[1, 2, 3, 4, 5].map((i) => (
+                                                  <Star
+                                                    key={i}
+                                                    size={11}
+                                                    className={i <= Math.round(Number(h.rating || 0)) ? 'fill-amber-400 text-amber-400' : 'text-slate-200'}
+                                                  />
+                                                ))}
+                                                <span className="ml-1 font-mono font-bold text-slate-700 text-[11px]">
+                                                  {Number(h.rating || 0).toFixed(1)}★
+                                                </span>
+                                              </div>
+                                              <span className="text-[10px] text-slate-400">
+                                                {h.changedAt ? formatDateTime(h.changedAt) : '—'}
+                                              </span>
+                                            </div>
+                                            <p className="text-[11px] text-slate-600 leading-relaxed whitespace-pre-line">
+                                              {h.comment || <span className="italic text-slate-400">Không có nhận xét</span>}
+                                            </p>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
                                 <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap justify-end gap-2">
+                                  {reviewDetail.status !== 'HIDDEN' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleReviewFeatured(reviewDetail.id)}
+                                      className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
+                                        reviewDetail.isFeatured
+                                          ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                                          : 'bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border-slate-200'
+                                      }`}
+                                    >
+                                      <Pin size={13} />
+                                      {reviewDetail.isFeatured ? 'Bỏ ghim Trang chủ' : 'Ghim lên Trang chủ'}
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -3649,13 +5032,19 @@ export default function AdminCRM() {
 
                     {/* Khiếu nại buổi dạy */}
                     {disputeSubTab === 'disputes' && (() => {
-                      const q = searchQuery.trim().toLowerCase();
+                      const q = (disputeSearch || searchQuery).trim().toLowerCase();
                       const filteredDisputes = disputesList.filter((dis) => {
                         if (!q) return true;
+                        const cls = dis.class || dis.session?.class;
                         return (
-                          (dis.reason || '').toLowerCase().includes(q) ||
-                          (dis.session?.class?.student?.fullName || '').toLowerCase().includes(q) ||
-                          (dis.session?.class?.tutorRequest?.subject || '').toLowerCase().includes(q)
+                          String(cls?.id || '').toLowerCase().includes(q) ||
+                          (dis.reason || dis.disputeReason || '').toLowerCase().includes(q) ||
+                          (cls?.student?.fullName || '').toLowerCase().includes(q) ||
+                          (cls?.parent?.fullName || '').toLowerCase().includes(q) ||
+                          (cls?.parent?.user?.phone || '').toLowerCase().includes(q) ||
+                          (cls?.tutor?.fullName || '').toLowerCase().includes(q) ||
+                          (cls?.tutor?.user?.phone || '').toLowerCase().includes(q) ||
+                          (cls?.tutorRequest?.subject || '').toLowerCase().includes(q)
                         );
                       });
                       const totalDisputePages = Math.max(1, Math.ceil(filteredDisputes.length / pageSize));
@@ -3664,6 +5053,37 @@ export default function AdminCRM() {
 
                       return (
                         <div className="space-y-4">
+                          {/* Thanh tìm kiếm sát trái */}
+                          {disputesList.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-2 text-xs bg-slate-50/80 p-3 rounded-xl border border-slate-200/80">
+                              <div className="relative flex-1 min-w-[220px] sm:max-w-sm">
+                                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                <input
+                                  type="text"
+                                  value={disputeSearch}
+                                  onChange={(e) => {
+                                    setDisputeSearch(e.target.value);
+                                    setDisputeListPage(1);
+                                  }}
+                                  placeholder="Tìm mã lớp, môn học, HS, PH, GS, lý do..."
+                                  className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-indigo-500"
+                                />
+                              </div>
+                              {disputeSearch.trim() !== '' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDisputeSearch('');
+                                    setDisputeListPage(1);
+                                  }}
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <RotateCcw size={12} /> Xóa lọc
+                                </button>
+                              )}
+                            </div>
+                          )}
+
                           {disputesList.length === 0 ? (
                             <div className="py-16 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl">
                               <CheckCircle2 size={36} className="mx-auto text-emerald-500 mb-2 opacity-60" />
@@ -3675,349 +5095,1068 @@ export default function AdminCRM() {
                               Không tìm thấy khiếu nại nào khớp từ khóa tìm kiếm.
                             </div>
                           ) : (
-                            <>
-                              <div className="grid grid-cols-1 gap-4">
-                                {pagedDisputes.map((dis) => (
-                                  <div key={dis.id} className="p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-                                    <div className="flex flex-wrap justify-between items-center gap-2 pb-2 border-b border-slate-200">
-                                      <div className="font-bold text-sm text-slate-800">
-                                        Lớp: {dis.session?.class?.student?.fullName || 'Học sinh'} ({dis.session?.class?.tutorRequest?.subject || 'Môn học'})
-                                      </div>
-                                      <span className="text-xs text-slate-400">
-                                        {formatDate(dis.createdAt)}
-                                      </span>
-                                    </div>
-                                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800">
-                                      <strong>Lý do khiếu nại từ Phụ huynh:</strong> {dis.reason}
-                                    </div>
-                                    <div className="flex flex-wrap justify-end gap-2 pt-1">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setConfirmModal({
-                                            isOpen: true,
-                                            title: 'Xác nhận hủy ca dạy',
-                                            message: `Hủy buổi học của học sinh ${dis.session?.class?.student?.fullName || ''} (sẽ không tính vào đối soát học phí tháng giữa Phụ huynh và Gia sư)?`,
-                                            isDestructive: true,
-                                            onConfirm: () => handleResolveSessionDispute(dis.id, 'RESOLVED_CANCEL'),
-                                          })
-                                        }
-                                        className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                                      >
-                                        Hủy Ca Dạy (Không tính buổi)
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setConfirmModal({
-                                            isOpen: true,
-                                            title: 'Xác nhận buổi học hợp lệ',
-                                            message: `Công nhận buổi học của học sinh ${dis.session?.class?.student?.fullName || ''} là hợp lệ và tính vào đối soát tháng?`,
-                                            isDestructive: false,
-                                            onConfirm: () => handleResolveSessionDispute(dis.id, 'RESOLVED_CONFIRM'),
-                                          })
-                                        }
-                                        className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                                      >
-                                        Công Nhận Buổi Học Hợp Lệ
-                                      </button>
-                                    </div>
-                                  </div>
-                                ))}
+                            <div className="space-y-3">
+                              <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                                <table className="w-full text-left text-xs min-w-[960px] border-collapse">
+                                  <thead>
+                                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                      <th className="px-3.5 py-3 whitespace-nowrap">Lớp / Thời gian ca</th>
+                                      <th className="px-3 py-3 whitespace-nowrap">Học sinh</th>
+                                      <th className="px-3 py-3 whitespace-nowrap">Phụ huynh</th>
+                                      <th className="px-3 py-3 whitespace-nowrap">Gia sư</th>
+                                      <th className="px-3 py-3 min-w-[220px]">Lý do khiếu nại</th>
+                                      <th className="px-3 py-3 text-right whitespace-nowrap">Học phí ca</th>
+                                      <th className="px-3.5 py-3 text-right whitespace-nowrap">Thao tác</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100">
+                                    {pagedDisputes.map((dis) => {
+                                      const cls = dis.class || dis.session?.class;
+                                      const subject = cls?.tutorRequest?.subject || 'Lớp học';
+                                      const grade = cls?.tutorRequest?.grade || cls?.student?.grade || '';
+                                      const studentName = cls?.student?.fullName || '—';
+                                      const parentName = cls?.parent?.fullName || dis.parent?.fullName || '—';
+                                      const parentPhone = cls?.parent?.user?.phone || dis.parent?.user?.phone || '';
+                                      const tutorName = cls?.tutor?.fullName || '—';
+                                      const tutorPhone = cls?.tutor?.user?.phone || '';
+                                      const fee = Number(cls?.tutorWageRate || cls?.hourlyRate || 0);
+                                      const reasonText = dis.reason || dis.disputeReason || '—';
+
+                                      return (
+                                        <tr
+                                          key={dis.id}
+                                          onClick={() => setSelectedDisputeDetail(dis)}
+                                          className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                                        >
+                                          <td className="px-3.5 py-3 whitespace-nowrap">
+                                            <div className="font-bold text-slate-800">
+                                              {subject}
+                                              {grade ? <span className="font-normal text-slate-400"> ({grade})</span> : null}
+                                            </div>
+                                            <div className="text-[11px] text-slate-500 mt-0.5">
+                                              {dis.scheduledTime ? formatDateTime(dis.scheduledTime) : formatDate(dis.createdAt)}
+                                            </div>
+                                          </td>
+                                          <td className="px-3 py-3 whitespace-nowrap">
+                                            <div className="font-semibold text-slate-800 max-w-[140px] truncate" title={studentName}>
+                                              {studentName}
+                                            </div>
+                                            {cls?.id && (
+                                              <div className="text-[10px] font-mono text-indigo-600 mt-0.5">
+                                                #{cls.id.slice(0, 8)}
+                                              </div>
+                                            )}
+                                          </td>
+                                          <td className="px-3 py-3 whitespace-nowrap">
+                                            <div className="font-semibold text-slate-700 max-w-[140px] truncate" title={parentName}>
+                                              {parentName}
+                                            </div>
+                                            <div className="text-[11px] font-mono text-slate-400">{parentPhone || '—'}</div>
+                                          </td>
+                                          <td className="px-3 py-3 whitespace-nowrap">
+                                            <div className="font-semibold text-indigo-700 max-w-[140px] truncate" title={tutorName}>
+                                              {tutorName}
+                                            </div>
+                                            <div className="text-[11px] font-mono text-slate-400">{tutorPhone || '—'}</div>
+                                          </td>
+                                          <td className="px-3 py-3 max-w-[260px]">
+                                            <p className="text-rose-700 line-clamp-2 leading-relaxed" title={reasonText}>
+                                              {reasonText}
+                                            </p>
+                                          </td>
+                                          <td className="px-3 py-3 text-right font-mono font-bold text-emerald-600 whitespace-nowrap">
+                                            {fee > 0 ? `${fee.toLocaleString('vi-VN')} đ` : '—'}
+                                          </td>
+                                          <td className="px-3.5 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                            <div className="inline-flex items-center gap-1">
+                                              <button
+                                                type="button"
+                                                title="Xem chi tiết đối chất"
+                                                onClick={() => setSelectedDisputeDetail(dis)}
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
+                                              >
+                                                <Eye size={15} />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                title="Công nhận buổi học hợp lệ"
+                                                onClick={() =>
+                                                  setDisputeResolveModal({
+                                                    isOpen: true,
+                                                    dispute: dis,
+                                                    outcome: 'RESOLVED_CONFIRM',
+                                                    note: '',
+                                                    submitting: false,
+                                                  })
+                                                }
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 transition-colors cursor-pointer"
+                                              >
+                                                <Check size={15} />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                title="Hủy ca dạy (Không tính buổi & trừ -10 điểm tín nhiệm GS)"
+                                                onClick={() =>
+                                                  setDisputeResolveModal({
+                                                    isOpen: true,
+                                                    dispute: dis,
+                                                    outcome: 'RESOLVED_CANCEL',
+                                                    note: '',
+                                                    submitting: false,
+                                                  })
+                                                }
+                                                className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 transition-colors cursor-pointer"
+                                              >
+                                                <XCircle size={15} />
+                                              </button>
+                                            </div>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
                               </div>
                               {renderPagination(safeDisputePage, totalDisputePages, filteredDisputes.length, setDisputeListPage)}
-                            </>
+                            </div>
                           )}
-                        </div>
-                      );
-                    })()}
 
-                    {/* Bảo hành / Đổi gia sư */}
-                    {disputeSubTab === 'warranty' && (() => {
-                      const q = searchQuery.trim().toLowerCase();
-                      const filteredWarranty = warrantyRequests.filter((cls) => {
-                        if (!q) return true;
-                        return (
-                          (cls.student?.fullName || '').toLowerCase().includes(q) ||
-                          (cls.parent?.fullName || '').toLowerCase().includes(q) ||
-                          (cls.tutor?.fullName || '').toLowerCase().includes(q) ||
-                          (cls.tutorRequest?.subject || '').toLowerCase().includes(q) ||
-                          (cls.cancelReason || '').toLowerCase().includes(q)
-                        );
-                      });
-                      const totalWarrantyPages = Math.max(1, Math.ceil(filteredWarranty.length / pageSize));
-                      const safeWarrantyPage = Math.min(warrantyPage, totalWarrantyPages);
-                      const pagedWarranty = filteredWarranty.slice((safeWarrantyPage - 1) * pageSize, safeWarrantyPage * pageSize);
+                          {/* Modal Chi tiết Khiếu nại Ca dạy */}
+                          {selectedDisputeDetail && (() => {
+                            const dis = selectedDisputeDetail;
+                            const cls = dis.class || dis.session?.class;
+                            const parentPhone = cls?.parent?.user?.phone || dis.parent?.user?.phone;
+                            const tutorPhone = cls?.tutor?.user?.phone;
+                            const fee = Number(cls?.tutorWageRate || cls?.hourlyRate || 0);
+                            return (
+                              <div
+                                className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+                                onClick={() => setSelectedDisputeDetail(null)}
+                              >
+                                <div
+                                  className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 text-left"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
+                                    <div>
+                                      <h4 className="text-base font-extrabold text-slate-900">
+                                        Chi Tiết Khiếu Nại Ca Dạy
+                                      </h4>
+                                      <p className="text-xs text-slate-500 mt-0.5">
+                                        <strong>{cls?.tutorRequest?.subject || 'Lớp học'}</strong>
+                                        {cls?.tutorRequest?.grade || cls?.student?.grade
+                                          ? ` (${cls?.tutorRequest?.grade || cls?.student?.grade})`
+                                          : ''}{' '}
+                                        • Ca học: <strong>{dis.scheduledTime ? formatDateTime(dis.scheduledTime) : '—'}</strong>
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedDisputeDetail(null)}
+                                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 cursor-pointer"
+                                    >
+                                      <X size={18} />
+                                    </button>
+                                  </div>
 
-                      return (
-                        <div className="space-y-4">
-                          {warrantyRequests.length === 0 ? (
-                            <div className="py-16 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl">
-                              <CheckCircle2 size={36} className="mx-auto text-emerald-500 mb-2 opacity-60" />
-                              <h4 className="text-sm font-bold text-slate-700">Không có yêu cầu đổi gia sư / dừng lớp nào!</h4>
-                              <p className="text-xs text-slate-400">Các lớp học chính thức đang vận hành ổn định.</p>
-                            </div>
-                          ) : pagedWarranty.length === 0 ? (
-                            <div className="py-12 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
-                              Không tìm thấy yêu cầu bảo hành nào khớp từ khóa tìm kiếm.
-                            </div>
-                          ) : (
-                            <>
-                              <div className="grid grid-cols-1 gap-4">
-                                {pagedWarranty.map((cls) => (
-                                  <div key={cls.id} className="p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-                                    <div className="flex flex-wrap justify-between items-center gap-2 pb-2 border-b border-slate-200">
+                                  <div className="p-6 overflow-y-auto space-y-4 text-xs">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
                                       <div>
-                                        <div className="font-bold text-sm text-slate-800">
-                                          {cls.tutorRequest?.subject || 'Môn học'} ({cls.tutorRequest?.grade || cls.student?.grade}) — HS: {cls.student?.fullName}
-                                        </div>
-                                        <div className="text-xs text-slate-500 mt-0.5">
-                                          Phụ huynh: <strong>{cls.parent?.fullName}</strong> • Gia sư hiện tại: <strong>{cls.tutor?.fullName || 'Chưa rõ'}</strong>
-                                        </div>
+                                        <span className="text-[10px] font-bold uppercase text-slate-400 block">Học sinh</span>
+                                        <strong className="text-slate-800">{cls?.student?.fullName || '—'}</strong>
+                                        {fee > 0 && (
+                                          <div className="text-[11px] font-mono font-bold text-emerald-600 mt-0.5">
+                                            {fee.toLocaleString('vi-VN')} đ/buổi
+                                          </div>
+                                        )}
                                       </div>
-                                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
-                                        Chờ xử lý đổi gia sư
-                                      </span>
+                                      <div>
+                                        <span className="text-[10px] font-bold uppercase text-slate-400 block">Phụ huynh</span>
+                                        <strong className="text-slate-800">{cls?.parent?.fullName || dis.parent?.fullName || '—'}</strong>
+                                        {parentPhone && (
+                                          <a href={`tel:${parentPhone}`} className="block text-[11px] font-mono font-semibold text-indigo-600 hover:underline mt-0.5">
+                                            {parentPhone}
+                                          </a>
+                                        )}
+                                      </div>
+                                      <div>
+                                        <span className="text-[10px] font-bold uppercase text-slate-400 block">Gia sư</span>
+                                        <strong className="text-indigo-700">{cls?.tutor?.fullName || '—'}</strong>
+                                        {tutorPhone && (
+                                          <a href={`tel:${tutorPhone}`} className="block text-[11px] font-mono font-semibold text-indigo-600 hover:underline mt-0.5">
+                                            {tutorPhone}
+                                          </a>
+                                        )}
+                                      </div>
                                     </div>
-                                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
-                                      <strong>Lý do yêu cầu:</strong> {cls.cancelReason || 'Phụ huynh yêu cầu đổi gia sư'}
+
+                                    <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 space-y-1">
+                                      <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                                        Lý do khiếu nại từ Phụ huynh
+                                      </div>
+                                      <p className="text-rose-900 leading-relaxed whitespace-pre-line">
+                                        {dis.reason || dis.disputeReason || '—'}
+                                      </p>
                                     </div>
-                                    <div className="flex flex-wrap justify-end gap-2 pt-1">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setConfirmModal({
-                                            isOpen: true,
-                                            title: 'Từ chối yêu cầu đổi gia sư',
-                                            message: `Bạn muốn từ chối yêu cầu đổi gia sư cho lớp ${cls.tutorRequest?.subject || ''} (HS: ${cls.student?.fullName || ''}) và giữ nguyên lớp tiếp tục?`,
-                                            isDestructive: false,
-                                            onConfirm: () => handleResolveWarranty(cls.id, 'DISMISS'),
-                                          })
-                                        }
-                                        className="px-3.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                                      >
-                                        Từ chối (Tiếp tục lớp)
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setConfirmModal({
-                                            isOpen: true,
-                                            title: 'Chấp nhận đổi gia sư mới',
-                                            message: `Chấp nhận bảo hành và mở lại yêu cầu ghép gia sư mới cho lớp ${cls.tutorRequest?.subject || ''} (HS: ${cls.student?.fullName || ''})?`,
-                                            isDestructive: true,
-                                            onConfirm: () => handleResolveWarranty(cls.id, 'REPLACE_TUTOR'),
-                                          })
-                                        }
-                                        className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                                      >
-                                        Chấp nhận Đổi Gia Sư Mới
-                                      </button>
+
+                                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                        Nhật ký điểm danh của Gia sư
+                                      </div>
+                                      <p className="text-slate-700 leading-relaxed whitespace-pre-line">
+                                        {dis.tutorNotes || 'Gia sư không để lại ghi chú bài dạy.'}
+                                      </p>
+                                      {(dis.actualStart || dis.actualEnd) && (
+                                        <div className="text-[11px] text-slate-400 pt-1">
+                                          Ghi nhận điểm danh: {dis.actualStart ? formatDateTime(dis.actualStart) : '—'}
+                                          {dis.actualEnd ? ` → ${formatDateTime(dis.actualEnd)}` : ''}
+                                        </div>
+                                      )}
                                     </div>
                                   </div>
-                                ))}
+
+                                  <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap justify-end gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedDisputeDetail(null)}
+                                      className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 rounded-xl text-xs font-semibold cursor-pointer"
+                                    >
+                                      Đóng
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedDisputeDetail(null);
+                                        setDisputeResolveModal({
+                                          isOpen: true,
+                                          dispute: dis,
+                                          outcome: 'RESOLVED_CANCEL',
+                                          note: '',
+                                          submitting: false,
+                                        });
+                                      }}
+                                      className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                                    >
+                                      Hủy Ca Dạy (Không tính buổi)
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedDisputeDetail(null);
+                                        setDisputeResolveModal({
+                                          isOpen: true,
+                                          dispute: dis,
+                                          outcome: 'RESOLVED_CONFIRM',
+                                          note: '',
+                                          submitting: false,
+                                        });
+                                      }}
+                                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                                    >
+                                      Công Nhận Buổi Học Hợp Lệ
+                                    </button>
+                                  </div>
+                                </div>
                               </div>
-                              {renderPagination(safeWarrantyPage, totalWarrantyPages, filteredWarranty.length, setWarrantyPage)}
-                            </>
-                          )}
+                            );
+                          })()}
+
+                          {/* Modal Xác nhận Phân xử Khiếu nại Ca dạy */}
+                          {disputeResolveModal.isOpen && disputeResolveModal.dispute && (() => {
+                            const dis = disputeResolveModal.dispute;
+                            const cls = dis.class || dis.session?.class;
+                            const isConfirm = disputeResolveModal.outcome === 'RESOLVED_CONFIRM';
+                            return (
+                              <div
+                                className="fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+                                onClick={() => !disputeResolveModal.submitting && setDisputeResolveModal((p) => ({ ...p, isOpen: false }))}
+                              >
+                                <div
+                                  className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden text-left"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
+                                    <h4 className="text-base font-extrabold text-slate-900">
+                                      {isConfirm ? 'Công Nhận Buổi Học Hợp Lệ' : 'Hủy Ca Dạy (Không Tính Buổi)'}
+                                    </h4>
+                                    <button
+                                      type="button"
+                                      disabled={disputeResolveModal.submitting}
+                                      onClick={() => setDisputeResolveModal((p) => ({ ...p, isOpen: false }))}
+                                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                                    >
+                                      <X size={18} />
+                                    </button>
+                                  </div>
+
+                                  <form
+                                    onSubmit={(e) => {
+                                      e.preventDefault();
+                                      setDisputeResolveModal((p) => ({ ...p, submitting: true }));
+                                      handleResolveSessionDispute(dis.id, disputeResolveModal.outcome, disputeResolveModal.note);
+                                    }}
+                                    className="p-6 space-y-4 text-xs"
+                                  >
+                                    <div
+                                      className={`p-3 rounded-xl border leading-relaxed ${
+                                        isConfirm
+                                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                          : 'bg-rose-50 border-rose-200 text-rose-900'
+                                      }`}
+                                    >
+                                      {isConfirm
+                                        ? `Buổi học môn ${cls?.tutorRequest?.subject || ''} (HS: ${cls?.student?.fullName || '—'}) sẽ được xác nhận hợp lệ và tính vào bảng đối soát học phí tháng.`
+                                        : `Buổi học môn ${cls?.tutorRequest?.subject || ''} (HS: ${cls?.student?.fullName || '—'}) sẽ bị hủy (không tính học phí cho phụ huynh) và trừ -10 điểm tín nhiệm của gia sư.`}
+                                    </div>
+
+                                    <div>
+                                      <label className="block font-bold text-slate-700 mb-1.5">
+                                        Ghi chú kết luận phân xử của Admin
+                                      </label>
+                                      <textarea
+                                        rows={3}
+                                        value={disputeResolveModal.note}
+                                        onChange={(e) =>
+                                          setDisputeResolveModal((p) => ({ ...p, note: e.target.value }))
+                                        }
+                                        placeholder={
+                                          isConfirm
+                                            ? 'VD: Đã đối chiếu với gia sư và phụ huynh, gia sư dạy bù đủ 25 phút cuối giờ...'
+                                            : 'VD: Đã xác minh gia sư đến muộn và dạy thiếu thời lượng, không tính buổi này...'
+                                        }
+                                        className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500"
+                                      />
+                                    </div>
+
+                                    <div className="flex justify-end gap-2 pt-1">
+                                      <button
+                                        type="button"
+                                        disabled={disputeResolveModal.submitting}
+                                        onClick={() => setDisputeResolveModal((p) => ({ ...p, isOpen: false }))}
+                                        className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl cursor-pointer"
+                                      >
+                                        Hủy
+                                      </button>
+                                      <button
+                                        type="submit"
+                                        disabled={disputeResolveModal.submitting}
+                                        className={`px-4 py-2 text-white font-bold rounded-xl cursor-pointer disabled:opacity-50 ${
+                                          isConfirm ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
+                                        }`}
+                                      >
+                                        {disputeResolveModal.submitting
+                                          ? 'Đang xử lý...'
+                                          : isConfirm
+                                            ? 'Xác nhận hợp lệ'
+                                            : 'Xác nhận hủy ca'}
+                                      </button>
+                                    </div>
+                                  </form>
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
                       );
                     })()}
                   </div>
                 )}
 
-                {/* 📈 TAB 6: BÁO CÁO THỐNG KÊ (UC-ADM-17..18) */}
+                {/* 📈 TAB 6: TÀI CHÍNH & KÝ QUỸ (2 TRANG CON: BÁO CÁO & PHIẾU HOÀN CỌC) */}
                 {activeTab === 'reports' && (
-                  <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-5 text-left">
-                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-slate-100">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-lg font-bold text-slate-800">Báo Cáo Thống Kê & Dòng Tiền Ký Quỹ</h3>
+                  financeSubTab === 'refund-slips' ? (() => {
+                    const REASON_META: Record<string, { label: string; badge: string }> = {
+                      TRIAL_FAIL_NO_FAULT: {
+                        label: 'Dạy thử không đạt',
+                        badge: 'bg-violet-50 text-violet-700 border-violet-200',
+                      },
+                      REDUCE_SESSIONS: {
+                        label: 'Giảm số buổi',
+                        badge: 'bg-sky-50 text-sky-700 border-sky-200',
+                      },
+                      PARENT_CANCELLED_AFTER_DEPOSIT: {
+                        label: 'PH hủy yêu cầu',
+                        badge: 'bg-orange-50 text-orange-700 border-orange-200',
+                      },
+                      EARLY_CLASS_END_NO_FAULT: {
+                        label: 'Hủy / Đổi GS sớm',
+                        badge: 'bg-rose-50 text-rose-700 border-rose-200',
+                      },
+                      ADMIN_REMATCH_AFTER_DEPOSIT: {
+                        label: 'Ghép lại gia sư',
+                        badge: 'bg-amber-50 text-amber-800 border-amber-200',
+                      },
+                      ADMIN_REJECTED_REQUEST: {
+                        label: 'Admin từ chối YC',
+                        badge: 'bg-slate-100 text-slate-700 border-slate-200',
+                      },
+                    };
+                    const getReasonMeta = (type?: string) =>
+                      REASON_META[String(type || '')] || {
+                        label: 'Hoàn cọc khác',
+                        badge: 'bg-slate-100 text-slate-600 border-slate-200',
+                      };
+                    const getSlipBank = (slip: any) => {
+                      const defAcc = slip?.tutor?.tutorBankAccounts?.[0];
+                      const bankName = defAcc?.bankName || slip?.bankName || '';
+                      const accountNumber = defAcc?.accountNumber || slip?.accountNumber || '';
+                      const accountHolder = defAcc?.accountHolder || slip?.accountHolder || '';
+                      return { bankName, accountNumber, accountHolder };
+                    };
+                    const getSlipClassInfo = (slip: any) => {
+                      const subject = slip?.tutorRequest?.subject || slip?.class?.tutorRequest?.subject || '';
+                      const grade = slip?.tutorRequest?.grade || slip?.class?.tutorRequest?.grade || slip?.class?.student?.grade || '';
+                      const student = slip?.tutorRequest?.student?.fullName || slip?.class?.student?.fullName || '';
+                      return { subject, grade, student };
+                    };
+
+                    const filteredSlips = refundSlips.filter((slip) => {
+                      const matchStatus = slipStatusFilter === 'ALL' || slip.status === slipStatusFilter;
+                      const matchReason = slipReasonFilter === 'ALL' || slip.reasonType === slipReasonFilter;
+                      const q = (slipSearch || searchQuery).trim().toLowerCase();
+                      const bank = getSlipBank(slip);
+                      const clsInfo = getSlipClassInfo(slip);
+                      const matchSearch =
+                        !q ||
+                        String(slip.id || '').toLowerCase().includes(q) ||
+                        (slip.tutor?.fullName || '').toLowerCase().includes(q) ||
+                        (slip.tutor?.user?.phone || '').toLowerCase().includes(q) ||
+                        (slip.reasonNote || '').toLowerCase().includes(q) ||
+                        (slip.transferTxCode || '').toLowerCase().includes(q) ||
+                        bank.bankName.toLowerCase().includes(q) ||
+                        bank.accountNumber.toLowerCase().includes(q) ||
+                        clsInfo.subject.toLowerCase().includes(q) ||
+                        clsInfo.student.toLowerCase().includes(q);
+                      return matchStatus && matchReason && matchSearch;
+                    });
+                    const totalSlipPages = Math.max(1, Math.ceil(filteredSlips.length / pageSize));
+                    const safeSlipPage = Math.min(slipPage, totalSlipPages);
+                    const pagedSlips = filteredSlips.slice((safeSlipPage - 1) * pageSize, safeSlipPage * pageSize);
+                    const hasSlipFilter = slipStatusFilter !== 'ALL' || slipReasonFilter !== 'ALL' || slipSearch.trim() !== '';
+
+                    return (
+                      <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-5 text-left">
+                        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-slate-100">
+                          <div>
+                            <h3 className="text-lg font-bold text-slate-800">Phiếu Hoàn Cọc</h3>
+                            <p className="text-xs text-slate-400 mt-0.5">
+                              Theo dõi phân loại phiếu hoàn cọc, xác nhận chuyển khoản cho gia sư và đối soát khiếu nại
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => fetchRefundSlips()}
+                            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Làm mới dữ liệu
+                          </button>
                         </div>
-                        <p className="text-xs text-slate-400 mt-0.5">Bảng đối soát chi tiết dòng tiền cọc ký quỹ và doanh thu dịch vụ trung tâm</p>
+
+                        {/* Thanh tìm kiếm & bộ lọc sát bên trái */}
+                        <div className="flex flex-wrap items-center gap-2 text-xs bg-slate-50/80 p-3 rounded-xl border border-slate-200/80">
+                          <div className="relative flex-1 min-w-[220px] sm:max-w-xs">
+                            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <input
+                              type="text"
+                              value={slipSearch}
+                              onChange={(e) => {
+                                setSlipSearch(e.target.value);
+                                setSlipPage(1);
+                              }}
+                              placeholder="Tìm mã phiếu, gia sư, SĐT, môn học, STK..."
+                              className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-indigo-500"
+                            />
+                          </div>
+                          <select
+                            value={slipStatusFilter}
+                            onChange={(e) => {
+                              setSlipStatusFilter(e.target.value as any);
+                              setSlipPage(1);
+                            }}
+                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700"
+                          >
+                            <option value="ALL">Tất cả trạng thái</option>
+                            <option value="PENDING_TRANSFER">Chờ Admin chuyển</option>
+                            <option value="DISPUTED">Đang khiếu nại</option>
+                            <option value="TRANSFERRED">Chờ GS xác nhận</option>
+                            <option value="COMPLETED">Đã hoàn tất</option>
+                          </select>
+                          <select
+                            value={slipReasonFilter}
+                            onChange={(e) => {
+                              setSlipReasonFilter(e.target.value);
+                              setSlipPage(1);
+                            }}
+                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white text-slate-700"
+                          >
+                            <option value="ALL">Tất cả lý do hoàn</option>
+                            <option value="TRIAL_FAIL_NO_FAULT">Dạy thử không đạt</option>
+                            <option value="REDUCE_SESSIONS">Giảm số buổi</option>
+                            <option value="PARENT_CANCELLED_AFTER_DEPOSIT">PH hủy yêu cầu</option>
+                            <option value="EARLY_CLASS_END_NO_FAULT">Hủy / Đổi GS sớm</option>
+                            <option value="ADMIN_REMATCH_AFTER_DEPOSIT">Ghép lại gia sư</option>
+                            <option value="ADMIN_REJECTED_REQUEST">Admin từ chối YC</option>
+                          </select>
+                          {hasSlipFilter && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSlipSearch('');
+                                setSlipStatusFilter('ALL');
+                                setSlipReasonFilter('ALL');
+                                setSlipPage(1);
+                              }}
+                              className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <RotateCcw size={12} /> Xóa lọc
+                            </button>
+                          )}
+                        </div>
+
+                        {filteredSlips.length === 0 ? (
+                          <div className="py-14 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
+                            {refundSlips.length === 0
+                              ? 'Chưa có phiếu hoàn cọc nào phát sinh.'
+                              : 'Không tìm thấy phiếu hoàn cọc nào khớp bộ lọc hiện tại.'}
+                          </div>
+                        ) : (
+                          <div className="overflow-x-auto rounded-xl border border-slate-200">
+                            <table className="w-full text-left text-xs min-w-[960px]">
+                              <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                <tr>
+                                  <th className="px-4 py-3.5">Mã Phiếu / Ngày</th>
+                                  <th className="px-4 py-3.5">Gia Sư Nhận Hoàn</th>
+                                  <th className="px-4 py-3.5">Lý Do &amp; Lớp Liên Quan</th>
+                                  <th className="px-4 py-3.5">Tài Khoản Ngân Hàng</th>
+                                  <th className="px-4 py-3.5 text-right">Số Tiền Hoàn</th>
+                                  <th className="px-4 py-3.5">Trạng Thái</th>
+                                  <th className="px-4 py-3.5 text-right">Thao Tác</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {pagedSlips.map((slip) => {
+                                  const reasonMeta = getReasonMeta(slip.reasonType);
+                                  const bank = getSlipBank(slip);
+                                  const clsInfo = getSlipClassInfo(slip);
+                                  const isUrgent = slip.status === 'PENDING_TRANSFER' || slip.status === 'DISPUTED';
+                                  return (
+                                    <tr
+                                      key={slip.id}
+                                      className={`transition-colors ${
+                                        slip.status === 'DISPUTED'
+                                          ? 'bg-rose-50/35 hover:bg-rose-50/60'
+                                          : slip.status === 'PENDING_TRANSFER'
+                                            ? 'bg-amber-50/25 hover:bg-amber-50/50'
+                                            : 'hover:bg-slate-50/70'
+                                      }`}
+                                    >
+                                      <td className="px-4 py-3.5 whitespace-nowrap align-top">
+                                        <div className="font-mono font-bold text-indigo-600">
+                                          #{String(slip.id || '').substring(0, 8).toUpperCase()}
+                                        </div>
+                                        <div className="text-[11px] text-slate-400 mt-0.5">
+                                          {slip.createdAt ? formatDate(slip.createdAt) : '—'}
+                                        </div>
+                                      </td>
+
+                                      <td className="px-4 py-3.5 align-top whitespace-nowrap">
+                                        <div className="font-bold text-slate-800">{slip.tutor?.fullName || 'Gia sư'}</div>
+                                        <div className="text-[11px] text-slate-500 mt-0.5">
+                                          {slip.tutor?.user?.phone || 'Chưa có SĐT'}
+                                        </div>
+                                      </td>
+
+                                      <td className="px-4 py-3.5 align-top max-w-[280px]">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${reasonMeta.badge}`}>
+                                            {reasonMeta.label}
+                                          </span>
+                                          {(clsInfo.subject || clsInfo.student) && (
+                                            <span className="text-[11px] font-semibold text-slate-700">
+                                              {clsInfo.subject}
+                                              {clsInfo.grade ? ` (${clsInfo.grade})` : ''}
+                                              {clsInfo.student ? ` • HS ${clsInfo.student}` : ''}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="text-[11px] text-slate-500 mt-1 line-clamp-1" title={slip.reasonNote || ''}>
+                                          {slip.reasonNote || '—'}
+                                        </div>
+                                      </td>
+
+                                      <td className="px-4 py-3.5 align-top">
+                                        {bank.bankName && bank.accountNumber ? (
+                                          <div>
+                                            <div className="font-bold text-slate-800">{bank.bankName}</div>
+                                            <div className="font-mono text-indigo-600 font-semibold">{bank.accountNumber}</div>
+                                            {bank.accountHolder && (
+                                              <div className="text-[10px] text-slate-400 uppercase">{bank.accountHolder}</div>
+                                            )}
+                                          </div>
+                                        ) : (
+                                          <span className="text-slate-400 italic">Gia sư chưa cập nhật STK</span>
+                                        )}
+                                      </td>
+
+                                      <td className="px-4 py-3.5 text-right align-top whitespace-nowrap">
+                                        <div className="font-mono font-extrabold text-emerald-700 text-sm">
+                                          {Number(slip.amount || 0).toLocaleString('vi-VN')} đ
+                                        </div>
+                                        {slip.transferredAt && (
+                                          <div className="text-[10px] text-slate-400 mt-0.5">
+                                            Chuyển: {formatDate(slip.transferredAt)}
+                                          </div>
+                                        )}
+                                      </td>
+
+                                      <td className="px-4 py-3.5 align-top whitespace-nowrap">
+                                        <span
+                                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                                            slip.status === 'PENDING_TRANSFER'
+                                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                              : slip.status === 'TRANSFERRED'
+                                                ? 'bg-sky-50 text-sky-800 border-sky-200'
+                                                : slip.status === 'COMPLETED'
+                                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                  : 'bg-rose-50 text-rose-800 border-rose-200'
+                                          }`}
+                                        >
+                                          <span
+                                            className={`w-1.5 h-1.5 rounded-full ${
+                                              slip.status === 'PENDING_TRANSFER'
+                                                ? 'bg-amber-500'
+                                                : slip.status === 'TRANSFERRED'
+                                                  ? 'bg-sky-500'
+                                                  : slip.status === 'COMPLETED'
+                                                    ? 'bg-emerald-500'
+                                                    : 'bg-rose-500'
+                                            }`}
+                                          />
+                                          {slip.status === 'PENDING_TRANSFER'
+                                            ? 'Chờ chuyển khoản'
+                                            : slip.status === 'TRANSFERRED'
+                                              ? 'Chờ GS xác nhận'
+                                              : slip.status === 'COMPLETED'
+                                                ? 'Đã hoàn tất'
+                                                : 'Đang khiếu nại'}
+                                        </span>
+                                        {isUrgent && slip.status === 'DISPUTED' && slip.disputeNote && (
+                                          <div className="text-[10px] text-rose-600 mt-1 max-w-[160px] truncate" title={slip.disputeNote}>
+                                            {slip.disputeNote}
+                                          </div>
+                                        )}
+                                      </td>
+
+                                      <td className="px-4 py-3.5 text-right align-top whitespace-nowrap">
+                                        <div className="inline-flex items-center justify-end gap-1">
+                                          <button
+                                            type="button"
+                                            title="Xem chi tiết phiếu hoàn cọc"
+                                            onClick={() => setSlipDetailModal({ isOpen: true, slip })}
+                                            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors cursor-pointer"
+                                          >
+                                            <Eye size={15} />
+                                          </button>
+                                          {slip.status === 'PENDING_TRANSFER' && (
+                                            <button
+                                              type="button"
+                                              title="Xác nhận chuyển khoản hoàn cọc"
+                                              onClick={() => setTransferModal({ isOpen: true, slip, transferRefCode: '', receiptUrl: '' })}
+                                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white border border-indigo-200 transition-colors cursor-pointer"
+                                            >
+                                              <DollarSign size={15} />
+                                            </button>
+                                          )}
+                                          {slip.status === 'DISPUTED' && (
+                                            <button
+                                              type="button"
+                                              title="Xử lý khiếu nại hoàn cọc"
+                                              onClick={() => setDisputeModal({ isOpen: true, slip, resolutionNote: '', action: 'RESOLVED_SUCCESS' })}
+                                              className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 transition-colors cursor-pointer"
+                                            >
+                                              <ShieldAlert size={15} />
+                                            </button>
+                                          )}
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                        {renderPagination(safeSlipPage, totalSlipPages, filteredSlips.length, setSlipPage)}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 print:hidden">
+                    );
+                  })() : (() => {
+                    const totalCollected = Number(escrowStats?.totalDepositCollected ?? escrowStats?.totalHeldDeposit ?? 0);
+                    const totalRevenue = Number(
+                      escrowStats?.totalCenterRevenue ??
+                        escrowStats?.netEscrowRevenue ??
+                        escrowStats?.totalForfeitedDeposit ??
+                        0,
+                    );
+                    const totalRefunded = Number(escrowStats?.totalDepositRefunded ?? escrowStats?.totalRefundedDeposit ?? 0);
+                    const totalHolding = Math.max(0, totalCollected - totalRevenue - totalRefunded);
+                    const pendingRefundAmt = refundSlips
+                      .filter((s) => s.status === 'PENDING_TRANSFER' || s.status === 'TRANSFERRED' || s.status === 'DISPUTED')
+                      .reduce((sum, s) => sum + Number(s.amount || 0), 0);
+
+                    const baseTotal = Math.max(totalRevenue + totalRefunded + totalHolding, 1);
+                    const revPct = Math.round((totalRevenue / baseTotal) * 100);
+                    const refPct = Math.round((totalRefunded / baseTotal) * 100);
+                    const holdPct = Math.max(0, 100 - revPct - refPct);
+
+                    const TXN_META: Record<string, { label: string; cls: string; sign: '+' | '-' | '' }> = {
+                      DEPOSIT_HELD: { label: 'Nộp cọc nhận lớp', cls: 'bg-amber-50 text-amber-800 border-amber-200', sign: '+' },
+                      FEE_CONFIRMED: { label: 'Chốt phí kết nối', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200', sign: '+' },
+                      FORFEITED: { label: 'Giữ cọc (Lỗi GS)', cls: 'bg-purple-50 text-purple-700 border-purple-200', sign: '+' },
+                      DEPOSIT_REFUNDED: { label: 'Hoàn cọc gia sư', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', sign: '-' },
+                      REFUND: { label: 'Hoàn tiền', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', sign: '-' },
+                      TUTOR_SALARY: { label: 'Học phí / Thù lao', cls: 'bg-sky-50 text-sky-700 border-sky-200', sign: '' },
+                      SALARY_WITHDRAWAL: { label: 'Rút tiền', cls: 'bg-slate-100 text-slate-600 border-slate-200', sign: '-' },
+                    };
+
+                    const q = txnSearch.trim().toLowerCase();
+                    const filteredTxns = adminTransactions.filter((t) => {
+                      if (txnTypeFilter !== 'ALL' && t.type !== txnTypeFilter) return false;
+                      if (txnMonthFilter && t.createdAt) {
+                        const d = new Date(t.createdAt);
+                        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                        if (ym !== txnMonthFilter) return false;
+                      }
+                      if (!q) return true;
+                      return (
+                        String(t.id || '').toLowerCase().includes(q) ||
+                        (t.reference || '').toLowerCase().includes(q) ||
+                        (t.tutor?.fullName || '').toLowerCase().includes(q) ||
+                        (t.tutor?.user?.phone || '').toLowerCase().includes(q) ||
+                        (t.class?.tutorRequest?.subject || '').toLowerCase().includes(q) ||
+                        (t.class?.student?.fullName || '').toLowerCase().includes(q)
+                      );
+                    });
+
+                    const totalTxnPages = Math.max(1, Math.ceil(filteredTxns.length / pageSize));
+                    const safeTxnPage = Math.min(txnPage, totalTxnPages);
+                    const pagedTxns = filteredTxns.slice((safeTxnPage - 1) * pageSize, safeTxnPage * pageSize);
+                    const hasTxnFilter = txnSearch.trim() !== '' || txnTypeFilter !== 'ALL' || txnMonthFilter !== '';
+
+                    return (
+                  <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-6 text-left">
+                    {/* Header */}
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-100">
+                      <div>
+                        <h3 className="text-lg font-bold text-slate-800">Báo Cáo Tài Chính &amp; Ký Quỹ</h3>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Tổng hợp dòng tiền cọc ký quỹ, doanh thu phí kết nối và sổ chi tiết giao dịch (học phí tháng phụ huynh trả trực tiếp cho gia sư)
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
+                        <button
+                          type="button"
+                          onClick={handleOpenBankConfigModal}
+                          className="px-3.5 py-2 bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <Building2 size={14} /> Tài khoản nhận cọc
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
                             fetchStats();
-                            fetchClasses();
-                            fetchTutors();
-                            fetchParents();
+                            fetchRefundSlips();
                           }}
-                          className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer flex items-center gap-1.5 transition-colors"
+                          className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                         >
                           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Làm mới
                         </button>
                         <button
                           type="button"
-                          onClick={() => window.print()}
-                          className="px-4 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5 transition-colors"
-                        >
-                          <Printer size={14} /> In / Xuất PDF
-                        </button>
-                        <button
                           onClick={handleExportCSV}
                           className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
                         >
-                          <Download size={14} /> Xuất Báo Cáo Excel (.CSV)
+                          <Download size={14} /> Xuất Excel (.CSV)
                         </button>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div className="p-5 bg-amber-50/60 border border-amber-200 rounded-2xl space-y-1">
-                        <span className="text-[11px] font-bold text-amber-800 uppercase block">Tổng Cọc Đã Tiếp Nhận (Escrow)</span>
+                    {/* 4 thẻ KPI tài chính cân đối */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                      <div className="p-4 bg-amber-50/60 border border-amber-200/90 rounded-2xl space-y-1">
+                        <span className="text-[11px] font-bold text-amber-800 uppercase block">Tổng cọc đã thu</span>
                         <div className="text-2xl font-black text-amber-600 font-mono">
-                          {Number(escrowStats?.totalDepositCollected ?? escrowStats?.totalHeldDeposit ?? 0).toLocaleString('vi-VN')} đ
+                          {totalCollected.toLocaleString('vi-VN')} đ
                         </div>
-                        <p className="text-[11px] text-slate-500">Tổng tiền cọc cam kết các lớp đã nộp qua hệ thống</p>
+                        <p className="text-[11px] text-slate-500">Tổng cọc gia sư đã nộp nhận lớp</p>
                       </div>
 
-                      <div className="p-5 bg-indigo-50/60 border border-indigo-200 rounded-2xl space-y-1">
-                        <span className="text-[11px] font-bold text-indigo-800 uppercase block">Doanh Thu Trung Tâm (Phí & Phạt Cọc)</span>
+                      <div className="p-4 bg-indigo-50/60 border border-indigo-200/90 rounded-2xl space-y-1">
+                        <span className="text-[11px] font-bold text-indigo-800 uppercase block">Doanh thu trung tâm</span>
                         <div className="text-2xl font-black text-indigo-600 font-mono">
-                          {Number(escrowStats?.totalCenterRevenue ?? escrowStats?.netEscrowRevenue ?? escrowStats?.totalForfeitedDeposit ?? 0).toLocaleString('vi-VN')} đ
+                          {totalRevenue.toLocaleString('vi-VN')} đ
                         </div>
-                        <p className="text-[11px] text-slate-500">Thu nhập trung tâm từ phí kết nối & cọc giữ lại</p>
+                        <p className="text-[11px] text-slate-500">Phí kết nối chốt lớp &amp; cọc giữ lại</p>
                       </div>
 
-                      <div className="p-5 bg-emerald-50/60 border border-emerald-200 rounded-2xl space-y-1">
-                        <span className="text-[11px] font-bold text-emerald-800 uppercase block">Cọc Đã Hoàn Cho Gia Sư</span>
+                      <div className="p-4 bg-emerald-50/60 border border-emerald-200/90 rounded-2xl space-y-1">
+                        <span className="text-[11px] font-bold text-emerald-800 uppercase block">Đã hoàn gia sư</span>
                         <div className="text-2xl font-black text-emerald-600 font-mono">
-                          {Number(escrowStats?.totalDepositRefunded ?? escrowStats?.totalRefundedDeposit ?? 0).toLocaleString('vi-VN')} đ
+                          {totalRefunded.toLocaleString('vi-VN')} đ
                         </div>
-                        <p className="text-[11px] text-slate-500">Hoàn trả 100% hoặc hoàn chênh lệch giảm buổi</p>
+                        <p className="text-[11px] text-slate-500">Hoàn 100% hoặc hoàn theo tỷ lệ</p>
+                      </div>
+
+                      <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-1">
+                        <span className="text-[11px] font-bold text-slate-600 uppercase block">Đang tạm giữ</span>
+                        <div className="text-2xl font-black text-slate-800 font-mono">
+                          {totalHolding.toLocaleString('vi-VN')} đ
+                        </div>
+                        {pendingRefundAmt > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => setFinanceSubTab('refund-slips')}
+                            className="text-[11px] font-bold text-rose-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            Phiếu hoàn chờ xử lý: {pendingRefundAmt.toLocaleString('vi-VN')} đ &rarr;
+                          </button>
+                        ) : (
+                          <p className="text-[11px] text-slate-500">Chờ kết thúc dạy thử / đối soát</p>
+                        )}
                       </div>
                     </div>
 
-                    {/* BIỂU ĐỒ TRỰC QUAN */}
-                    {(() => {
-                      const totalCollected = Number(escrowStats?.totalDepositCollected ?? escrowStats?.totalHeldDeposit ?? 0);
-                      const totalRevenue = Number(escrowStats?.totalCenterRevenue ?? escrowStats?.netEscrowRevenue ?? escrowStats?.totalForfeitedDeposit ?? 0);
-                      const totalRefunded = Number(escrowStats?.totalDepositRefunded ?? escrowStats?.totalRefundedDeposit ?? 0);
-                      const maxMoney = Math.max(totalCollected, totalRevenue + totalRefunded, 1);
+                    {/* 1 thanh tỷ trọng dòng tiền duy nhất (gọn, không lặp) */}
+                    <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-slate-700">Cơ cấu phân bổ quỹ cọc ký quỹ</span>
+                        <span className="text-[11px] text-slate-400">
+                          Tổng cọc = Doanh thu + Đã hoàn + Đang tạm giữ
+                        </span>
+                      </div>
+                      <div className="w-full h-3 rounded-full bg-slate-200/80 overflow-hidden flex">
+                        {totalRevenue > 0 && (
+                          <div
+                            className="h-full bg-indigo-600 transition-all duration-500"
+                            style={{ width: `${revPct}%` }}
+                            title={`Doanh thu: ${totalRevenue.toLocaleString('vi-VN')} đ (${revPct}%)`}
+                          />
+                        )}
+                        {totalRefunded > 0 && (
+                          <div
+                            className="h-full bg-emerald-500 transition-all duration-500"
+                            style={{ width: `${refPct}%` }}
+                            title={`Đã hoàn: ${totalRefunded.toLocaleString('vi-VN')} đ (${refPct}%)`}
+                          />
+                        )}
+                        {totalHolding > 0 && (
+                          <div
+                            className="h-full bg-amber-400 transition-all duration-500"
+                            style={{ width: `${holdPct}%` }}
+                            title={`Đang tạm giữ: ${totalHolding.toLocaleString('vi-VN')} đ (${holdPct}%)`}
+                          />
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-[11px] text-slate-600">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
+                          Doanh thu: <strong className="text-slate-800">{revPct}%</strong> ({totalRevenue.toLocaleString('vi-VN')} đ)
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                          Đã hoàn gia sư: <strong className="text-slate-800">{refPct}%</strong> ({totalRefunded.toLocaleString('vi-VN')} đ)
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                          Đang tạm giữ: <strong className="text-slate-800">{holdPct}%</strong> ({totalHolding.toLocaleString('vi-VN')} đ)
+                        </span>
+                      </div>
+                    </div>
 
-                      const reqNew = tutorRequests.filter((r) => r.status === 'NEW').length;
-                      const reqConsulting = tutorRequests.filter((r) => r.status === 'CONSULTING').length;
-                      const reqMatched = tutorRequests.filter((r) => r.status === 'MATCHED').length;
-                      const clsTeaching = classes.filter((c) => c.status === 'TEACHING').length;
-                      const clsClosed = classes.filter((c) => c.status === 'CLOSED').length;
-                      const maxCount = Math.max(reqNew, reqConsulting, reqMatched, clsTeaching, clsClosed, 1);
+                    {/* Sổ Chi Tiết Giao Dịch Ký Quỹ */}
+                    <div className="space-y-3">
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-800">Sổ Chi Tiết Giao Dịch Ký Quỹ</h4>
+                        <p className="text-[11px] text-slate-400">
+                          Lịch sử từng khoản nộp cọc, chốt phí kết nối và hoàn cọc trên hệ thống
+                        </p>
+                      </div>
 
-                      const statusBars = [
-                        { label: 'Yêu cầu mới', value: reqNew, color: 'bg-sky-500' },
-                        { label: 'Đang ghép / Dạy thử', value: reqConsulting, color: 'bg-amber-500' },
-                        { label: 'Đã khớp thành lớp', value: reqMatched, color: 'bg-indigo-600' },
-                        { label: 'Lớp đang giảng dạy', value: clsTeaching, color: 'bg-emerald-500' },
-                        { label: 'Lớp đã kết thúc', value: clsClosed, color: 'bg-slate-400' },
-                      ];
-
-                      return (
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-2">
-                          {/* Chart 1: Trạng thái Yêu cầu & Lớp học */}
-                          <div className="p-5 rounded-2xl border border-slate-200/80 bg-slate-50/40 space-y-4">
-                            <div>
-                              <h4 className="text-sm font-bold text-slate-800">Phân bố Trạng thái Yêu cầu & Lớp học</h4>
-                              <p className="text-[11px] text-slate-400">Số lượng hồ sơ theo từng giai đoạn vận hành</p>
-                            </div>
-                            <div className="space-y-3">
-                              {statusBars.map((b) => (
-                                <div key={b.label} className="space-y-1">
-                                  <div className="flex justify-between text-xs">
-                                    <span className="font-semibold text-slate-700">{b.label}</span>
-                                    <span className="font-bold text-slate-900">{b.value}</span>
-                                  </div>
-                                  <div className="w-full h-2.5 bg-slate-200/80 rounded-full overflow-hidden">
-                                    <div
-                                      className={`h-full rounded-full transition-all duration-500 ${b.color}`}
-                                      style={{ width: `${Math.max(4, Math.round((b.value / maxCount) * 100))}%` }}
-                                    />
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-
-                          {/* Chart 2: Cơ cấu Dòng tiền Ký quỹ */}
-                          <div className="p-5 rounded-2xl border border-slate-200/80 bg-slate-50/40 space-y-4">
-                            <div>
-                              <h4 className="text-sm font-bold text-slate-800">Cơ cấu Dòng tiền Ký quỹ (Escrow)</h4>
-                              <p className="text-[11px] text-slate-400">So sánh tỷ trọng cọc tiếp nhận, doanh thu giữ lại và hoàn trả</p>
-                            </div>
-                            <div className="space-y-3.5">
-                              {[
-                                { label: 'Tổng cọc đã tiếp nhận', val: totalCollected, color: 'bg-amber-500' },
-                                { label: 'Doanh thu phí & phạt cọc', val: totalRevenue, color: 'bg-indigo-600' },
-                                { label: 'Đã hoàn trả cho gia sư', val: totalRefunded, color: 'bg-emerald-500' },
-                              ].map((m) => (
-                                <div key={m.label} className="space-y-1">
-                                  <div className="flex justify-between text-xs">
-                                    <span className="font-semibold text-slate-700">{m.label}</span>
-                                    <span className="font-mono font-bold text-slate-900">{m.val.toLocaleString('vi-VN')} đ</span>
-                                  </div>
-                                  <div className="w-full h-3 bg-slate-200/80 rounded-full overflow-hidden">
-                                    <div
-                                      className={`h-full rounded-full transition-all duration-500 ${m.color}`}
-                                      style={{ width: `${Math.max(m.val > 0 ? 6 : 0, Math.round((m.val / maxMoney) * 100))}%` }}
-                                    />
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
+                      {/* Thanh lọc sát trái */}
+                      <div className="flex flex-wrap items-center gap-2 text-xs bg-slate-50/80 p-3 rounded-xl border border-slate-200/80 print:hidden">
+                        <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+                          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                          <input
+                            type="text"
+                            value={txnSearch}
+                            onChange={(e) => {
+                              setTxnSearch(e.target.value);
+                              setTxnPage(1);
+                            }}
+                            placeholder="Tìm gia sư, SĐT, môn học, nội dung..."
+                            className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-indigo-500"
+                          />
                         </div>
-                      );
-                    })()}
 
-                    {/* Bảng đối soát tổng hợp dòng tiền ký quỹ */}
-                    {(() => {
-                      const totalCollected = Number(escrowStats?.totalDepositCollected ?? escrowStats?.totalHeldDeposit ?? 0);
-                      const totalRevenue = Number(escrowStats?.totalCenterRevenue ?? escrowStats?.netEscrowRevenue ?? escrowStats?.totalForfeitedDeposit ?? 0);
-                      const totalRefunded = Number(escrowStats?.totalDepositRefunded ?? escrowStats?.totalRefundedDeposit ?? 0);
-                      const totalHolding = Math.max(0, totalCollected - totalRevenue - totalRefunded);
-                      const pendingRefundAmt = refundSlips
-                        .filter((s) => s.status === 'PENDING_TRANSFER' || s.status === 'TRANSFERRED' || s.status === 'DISPUTED')
-                        .reduce((sum, s) => sum + Number(s.amount || 0), 0);
-                      const rows = [
-                        { label: 'Tổng tiền cọc đã tiếp nhận (Escrow)', note: 'Toàn bộ khoản cọc gia sư đã nộp nhận lớp', value: totalCollected, cls: 'text-amber-700' },
-                        { label: 'Doanh thu trung tâm (Phí kết nối & phạt cọc)', note: 'Phí môi giới thu 1 lần theo quy chế nhận lớp', value: totalRevenue, cls: 'text-indigo-700' },
-                        { label: 'Tiền cọc đã hoàn trả cho gia sư', note: 'Hoàn 100% hoặc hoàn chênh lệch giảm buổi', value: totalRefunded, cls: 'text-emerald-700' },
-                        { label: 'Quỹ cọc đang tạm giữ', note: 'Chờ kết thúc giai đoạn dạy thử / đối soát', value: totalHolding, cls: 'text-slate-800' },
-                        { label: 'Giá trị phiếu hoàn đang chờ xử lý', note: 'Bao gồm chờ chuyển, chờ GS xác nhận & khiếu nại', value: pendingRefundAmt, cls: 'text-rose-600' },
-                      ];
-                      return (
-                        <div className="rounded-2xl border border-slate-200 overflow-hidden">
-                          <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Bảng đối soát dòng tiền ký quỹ</h4>
-                            <span className="text-[11px] text-slate-400">Học phí tháng do PH trả trực tiếp cho GS</span>
+                        <select
+                          aria-label="Lọc theo loại giao dịch"
+                          value={txnTypeFilter}
+                          onChange={(e) => {
+                            setTxnTypeFilter(e.target.value);
+                            setTxnPage(1);
+                          }}
+                          className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
+                        >
+                          <option value="ALL">Tất cả loại giao dịch</option>
+                          <option value="DEPOSIT_HELD">Nộp cọc nhận lớp</option>
+                          <option value="FEE_CONFIRMED">Chốt phí kết nối</option>
+                          <option value="DEPOSIT_REFUNDED">Hoàn cọc gia sư</option>
+                          <option value="FORFEITED">Giữ cọc (Lỗi GS)</option>
+                        </select>
+
+                        {txnMonthFilter ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <MonthInput
+                              value={txnMonthFilter}
+                              onChange={(ym) => {
+                                setTxnMonthFilter(ym);
+                                setTxnPage(1);
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTxnMonthFilter('');
+                                setTxnPage(1);
+                              }}
+                              title="Xem tất cả các tháng"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            >
+                              <X size={13} />
+                            </button>
                           </div>
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs">
-                              <thead className="bg-slate-50/70 text-slate-400 font-bold uppercase text-[10px] border-b border-slate-100">
-                                <tr>
-                                  <th className="px-5 py-2.5">Hạng mục</th>
-                                  <th className="px-5 py-2.5">Diễn giải</th>
-                                  <th className="px-5 py-2.5 text-right">Số tiền (VNĐ)</th>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const now = new Date();
+                              setTxnMonthFilter(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
+                              setTxnPage(1);
+                            }}
+                            className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-semibold text-slate-600 inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Calendar size={12} /> Lọc theo tháng
+                          </button>
+                        )}
+
+                        {hasTxnFilter && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTxnSearch('');
+                              setTxnTypeFilter('ALL');
+                              setTxnMonthFilter('');
+                              setTxnPage(1);
+                            }}
+                            className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <RotateCcw size={12} /> Xóa lọc
+                          </button>
+                        )}
+                      </div>
+
+                      {pagedTxns.length === 0 ? (
+                        <div className="py-12 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
+                          {adminTransactions.length === 0
+                            ? 'Chưa phát sinh giao dịch ký quỹ nào.'
+                            : 'Không tìm thấy giao dịch nào khớp bộ lọc hiện tại.'}
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                            <table className="w-full text-left text-xs min-w-[880px] border-collapse">
+                              <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                                  <th className="px-3.5 py-3 whitespace-nowrap">Thời gian</th>
+                                  <th className="px-3 py-3 whitespace-nowrap">Loại giao dịch</th>
+                                  <th className="px-3 py-3 whitespace-nowrap">Gia sư</th>
+                                  <th className="px-3 py-3 whitespace-nowrap">Lớp / Môn học</th>
+                                  <th className="px-3 py-3 min-w-[200px]">Diễn giải</th>
+                                  <th className="px-3.5 py-3 text-right whitespace-nowrap">Số tiền</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-100">
-                                {rows.map((r) => (
-                                  <tr key={r.label} className="hover:bg-slate-50/60">
-                                    <td className="px-5 py-3 font-semibold text-slate-800">{r.label}</td>
-                                    <td className="px-5 py-3 text-slate-500">{r.note}</td>
-                                    <td className={`px-5 py-3 text-right font-mono font-bold whitespace-nowrap ${r.cls}`}>
-                                      {r.value.toLocaleString('vi-VN')} đ
-                                    </td>
-                                  </tr>
-                                ))}
+                                {pagedTxns.map((txn) => {
+                                  const meta = TXN_META[txn.type] || {
+                                    label: txn.type,
+                                    cls: 'bg-slate-100 text-slate-600 border-slate-200',
+                                    sign: '' as const,
+                                  };
+                                  const isOut = meta.sign === '-';
+                                  const subject = txn.class?.tutorRequest?.subject;
+                                  const grade = txn.class?.tutorRequest?.grade;
+                                  return (
+                                    <tr key={txn.id} className="hover:bg-slate-50/80 transition-colors">
+                                      <td className="px-3.5 py-3 whitespace-nowrap text-slate-600 font-medium">
+                                        {txn.createdAt ? formatDateTime(txn.createdAt) : '—'}
+                                      </td>
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${meta.cls}`}>
+                                          {meta.label}
+                                        </span>
+                                      </td>
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        <div className="font-semibold text-slate-800 max-w-[150px] truncate">
+                                          {txn.tutor?.fullName || '—'}
+                                        </div>
+                                        {txn.tutor?.user?.phone && (
+                                          <div className="text-[11px] font-mono text-slate-400">
+                                            {txn.tutor.user.phone}
+                                          </div>
+                                        )}
+                                      </td>
+                                      <td className="px-3 py-3 whitespace-nowrap">
+                                        {subject ? (
+                                          <>
+                                            <div className="font-semibold text-slate-800">
+                                              {subject}
+                                              {grade ? <span className="font-normal text-slate-400"> ({grade})</span> : null}
+                                            </div>
+                                            {txn.class?.student?.fullName && (
+                                              <div className="text-[11px] text-slate-400">
+                                                HS: {txn.class.student.fullName}
+                                              </div>
+                                            )}
+                                          </>
+                                        ) : (
+                                          <span className="text-slate-400">—</span>
+                                        )}
+                                      </td>
+                                      <td className="px-3 py-3 max-w-[260px]">
+                                        <p className="text-slate-600 line-clamp-2" title={txn.reference || ''}>
+                                          {txn.reference || '—'}
+                                        </p>
+                                      </td>
+                                      <td
+                                        className={`px-3.5 py-3 text-right font-mono font-bold whitespace-nowrap ${
+                                          isOut ? 'text-emerald-600' : 'text-slate-800'
+                                        }`}
+                                      >
+                                        {meta.sign}
+                                        {Number(txn.amount || 0).toLocaleString('vi-VN')} đ
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
                               </tbody>
                             </table>
                           </div>
+                          {renderPagination(safeTxnPage, totalTxnPages, filteredTxns.length, setTxnPage)}
                         </div>
-                      );
-                    })()}
+                      )}
+                    </div>
                   </div>
+                    );
+                  })()
                 )}
 
                 {/* TAB 7: NHẬT KÝ HỆ THỐNG (AUDIT LOG) */}
@@ -4056,9 +6195,8 @@ export default function AdminCRM() {
                   onChange={(e) => setNewUserForm(prev => ({ ...prev, role: e.target.value as any }))}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
                 >
-                  <option value="TUTOR">Gia Sư (TUTOR)</option>
-                  <option value="PARENT">Phụ Huynh (PARENT)</option>
-                  <option value="ADMIN">Quản Trị Viên (ADMIN)</option>
+                  <option value="TUTOR">Gia sư</option>
+                  <option value="PARENT">Phụ huynh</option>
                 </select>
               </div>
 
@@ -4177,33 +6315,6 @@ export default function AdminCRM() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Vai Trò</label>
-                  <select
-                    value={editUserModal.role}
-                    onChange={(e) => setEditUserModal(prev => ({ ...prev, role: e.target.value }))}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
-                  >
-                    <option value="TUTOR">TUTOR (Gia sư)</option>
-                    <option value="PARENT">PARENT (Phụ huynh)</option>
-                    <option value="ADMIN">ADMIN (Quản trị viên)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Trạng Thái</label>
-                  <select
-                    value={editUserModal.isActive ? 'ACTIVE' : 'BLOCKED'}
-                    onChange={(e) => setEditUserModal(prev => ({ ...prev, isActive: e.target.value === 'ACTIVE' }))}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
-                  >
-                    <option value="ACTIVE">Hoạt động</option>
-                    <option value="BLOCKED">Bị khóa</option>
-                  </select>
-                </div>
-              </div>
-
               <div className="flex justify-end gap-2.5 pt-2">
                 <button
                   type="button"
@@ -4235,7 +6346,7 @@ export default function AdminCRM() {
               </div>
               <div>
                 <h4 className="text-base font-bold text-slate-800">Khóa Tài Khoản: {lockModal.userName}</h4>
-                <p className="text-xs text-rose-600 font-semibold">Quy tắc BR-ADM-01: Bắt buộc nhập lý do</p>
+                <p className="text-xs text-rose-600 font-semibold">Bắt buộc nhập lý do khóa tài khoản</p>
               </div>
             </div>
 
@@ -4374,7 +6485,7 @@ export default function AdminCRM() {
                 onClick={() => {
                   const t = tutorDetailModal.tutor;
                   setTutorDetailModal({ isOpen: false, tutor: null });
-                  setReviewTutorModal({ isOpen: true, tutor: t, status: 'APPROVED', reason: '' });
+                  setReviewTutorModal({ isOpen: true, tutor: t, status: 'APPROVED', reason: '', sections: [] });
                 }}
                 className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold"
               >
@@ -4384,7 +6495,7 @@ export default function AdminCRM() {
                 onClick={() => {
                   const t = tutorDetailModal.tutor;
                   setTutorDetailModal({ isOpen: false, tutor: null });
-                  setReviewTutorModal({ isOpen: true, tutor: t, status: 'NEED_UPDATE', reason: '' });
+                  setReviewTutorModal({ isOpen: true, tutor: t, status: 'NEED_UPDATE', reason: '', sections: [] });
                 }}
                 className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold"
               >
@@ -4408,16 +6519,56 @@ export default function AdminCRM() {
             </p>
 
             <form onSubmit={handleSubmitReviewTutor} className="space-y-4">
+              {reviewTutorModal.status === 'NEED_UPDATE' && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-2">
+                    Chọn các mục cần gia sư sửa / bổ sung
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {KYC_SECTIONS.map((sec) => {
+                      const checked = reviewTutorModal.sections.includes(sec.key);
+                      return (
+                        <label
+                          key={sec.key}
+                          className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
+                            checked
+                              ? 'bg-orange-50 border-orange-300 text-orange-800'
+                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setReviewTutorModal((prev) => ({
+                                ...prev,
+                                sections: checked
+                                  ? prev.sections.filter((k) => k !== sec.key)
+                                  : [...prev.sections, sec.key],
+                              }))
+                            }
+                            className="accent-orange-500 rounded"
+                          />
+                          <span className="truncate">{sec.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {reviewTutorModal.status !== 'APPROVED' && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    {reviewTutorModal.status === 'NEED_UPDATE' ? 'Nội dung chi tiết cần bổ sung *' : 'Lý do từ chối hồ sơ *'}
+                    {reviewTutorModal.status === 'NEED_UPDATE'
+                      ? 'Ghi chú chi tiết thêm (tùy chọn nếu đã chọn mục)'
+                      : 'Lý do từ chối hồ sơ *'}
                   </label>
                   <textarea
-                    required
+                    required={reviewTutorModal.status === 'REJECTED'}
                     rows={3}
                     placeholder={reviewTutorModal.status === 'NEED_UPDATE' 
-                      ? 'Ví dụ: Ảnh mặt sau CCCD bị mờ góc, vui lòng chụp lại rõ ràng...' 
+                      ? 'Ví dụ: Ảnh mặt trước CCCD bị mờ góc phải, vui lòng chụp lại rõ số...' 
                       : 'Ví dụ: Thông tin không trùng khớp với cơ sở dữ liệu xác thực...'}
                     value={reviewTutorModal.reason}
                     onChange={(e) => setReviewTutorModal(prev => ({ ...prev, reason: e.target.value }))}
@@ -4462,7 +6613,7 @@ export default function AdminCRM() {
           <div className="bg-white rounded-3xl max-w-2xl w-full p-6 text-left shadow-2xl border border-slate-100 space-y-4 max-h-[85vh] overflow-y-auto">
             <div className="flex justify-between items-center pb-3 border-b border-slate-100">
               <div>
-                <h4 className="text-base font-bold text-slate-800">Điều Phối Ghép Lớp - Đề Xuất Gia Sư</h4>
+                <h4 className="text-base font-bold text-slate-800">Chọn Gia Sư Từ Danh Sách Đã Ứng Tuyển</h4>
                 <p className="text-xs text-slate-400">
                   Lớp: {suggestModal.request?.subject} ({suggestModal.request?.grade}) - Học sinh: {suggestModal.request?.student?.fullName}
                 </p>
@@ -4475,12 +6626,15 @@ export default function AdminCRM() {
             {suggestModal.loading ? (
               <div className="py-12 text-center text-slate-400 space-y-2">
                 <RefreshCw size={24} className="animate-spin mx-auto text-indigo-600" />
-                <p className="text-xs">Đang tìm kiếm gia sư phù hợp theo chuyên môn và lịch rảnh...</p>
+                <p className="text-xs">Đang chấm điểm xếp hạng các gia sư đã ứng tuyển...</p>
               </div>
             ) : suggestModal.candidates.length === 0 ? (
               <div className="py-12 text-center text-slate-400 space-y-2">
                 <AlertCircle size={28} className="mx-auto text-amber-500" />
-                <p className="text-xs font-semibold">Chưa tìm thấy gia sư phù hợp với môn học này</p>
+                <p className="text-xs font-semibold text-slate-600">Chưa có gia sư nào ứng tuyển vào lớp này</p>
+                <p className="text-[11px] text-slate-400">
+                  Hãy đảm bảo yêu cầu đã được <strong>Duyệt đăng</strong> lên Bảng tin để gia sư xem và tự ứng tuyển.
+                </p>
               </div>
             ) : (
               <div className="space-y-3">
@@ -4619,12 +6773,17 @@ export default function AdminCRM() {
                 </div>
                 <div>
                   <h4 className="text-base font-bold text-slate-800">
-                    Kho Dữ Liệu Lớp Học 360°
+                    Chi Tiết Lớp Học
                   </h4>
-                  <p className="text-xs text-slate-400 font-mono">Mã lớp: #{classDetailModal.classData?.id?.slice(0, 8)}</p>
+                  <p className="text-xs text-slate-400 font-mono">
+                    Mã lớp: #{classDetailModal.classData?.id?.slice(0, 8)}
+                    {classDetailModal.classData?.tutorRequest?.subject
+                      ? ` • ${classDetailModal.classData.tutorRequest.subject}${classDetailModal.classData.tutorRequest.grade ? ` (${classDetailModal.classData.tutorRequest.grade})` : ''}`
+                      : ''}
+                  </p>
                 </div>
               </div>
-              <button onClick={handleCloseClassDetail} className="text-slate-400 hover:text-slate-600">
+              <button onClick={handleCloseClassDetail} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X size={18} />
               </button>
             </div>
@@ -4632,7 +6791,7 @@ export default function AdminCRM() {
             {classDetailModal.loading ? (
               <div className="py-16 text-center text-slate-400 space-y-2">
                 <RefreshCw size={24} className="animate-spin mx-auto text-indigo-600" />
-                <p className="text-xs">Đang nạp hồ sơ lớp học 360 độ...</p>
+                <p className="text-xs">Đang tải thông tin chi tiết lớp học...</p>
               </div>
             ) : classDetailModal.classData && (
               <div className="space-y-4 text-xs">
@@ -4653,7 +6812,7 @@ export default function AdminCRM() {
                   <div>
                     <span className="text-slate-400 block text-[10px]">Thù lao buổi:</span>
                     <strong className="text-emerald-600 font-mono font-bold">
-                      {Number(classDetailModal.classData.tutorWageRate || classDetailModal.classData.hourlyRate || 0).toLocaleString()} đ
+                      {Number(classDetailModal.classData.tutorWageRate || classDetailModal.classData.hourlyRate || 0).toLocaleString('vi-VN')} đ
                     </strong>
                   </div>
                 </div>
@@ -4662,40 +6821,15 @@ export default function AdminCRM() {
                 <div>
                   <h5 className="font-bold text-slate-700 uppercase tracking-wider mb-2">Lịch Học Cố Định Trong Tuần:</h5>
                   <div className="flex flex-wrap gap-2">
-                    {classDetailModal.classData.classSchedules?.map((sch: any) => (
-                      <span key={sch.id} className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-lg font-bold border border-indigo-100">
-                        {sch.dayOfWeek === 8 || sch.dayOfWeek === 0 ? 'Chủ Nhật' : `Thứ ${sch.dayOfWeek}`} ({sch.slotStart} - {sch.slotEnd})
-                      </span>
-                    )) || <span className="text-slate-400">Chưa có lịch cố định</span>}
-                  </div>
-                </div>
-
-                {/* 3. Lịch sử buổi học (Sessions Diary) */}
-                <div>
-                  <h5 className="font-bold text-slate-700 uppercase tracking-wider mb-2">
-                    Nhật Ký Tất Cả Buổi Học ({classDetailModal.classData.sessions?.length || 0} buổi):
-                  </h5>
-                  <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100">
-                    {classDetailModal.classData.sessions?.map((s: any, idx: number) => (
-                      <div key={s.id} className="p-3 bg-white flex items-center justify-between">
-                        <div>
-                          <div className="font-bold text-slate-800">
-                            Buổi #{idx + 1} — {formatDate(s.scheduledTime)}
-                          </div>
-                          <div className="text-[11px] text-slate-500 italic mt-0.5">
-                            Ghi chú: {s.tutorNotes || s.curriculumNote || 'Chưa có nhật ký'}
-                          </div>
-                        </div>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          s.status === 'CONFIRMED' ? 'bg-emerald-100 text-emerald-800' :
-                          s.status === 'ATTENDED' ? 'bg-blue-100 text-blue-800' :
-                          s.status === 'SCHEDULED' ? 'bg-amber-100 text-amber-800' :
-                          'bg-rose-100 text-rose-800'
-                        }`}>
-                          {s.status}
+                    {classDetailModal.classData.classSchedules?.length > 0 ? (
+                      classDetailModal.classData.classSchedules.map((sch: any) => (
+                        <span key={sch.id} className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-lg font-bold border border-indigo-100">
+                          {sch.dayOfWeek === 8 || sch.dayOfWeek === 0 ? 'Chủ Nhật' : `Thứ ${sch.dayOfWeek}`} ({sch.slotStart} - {sch.slotEnd})
                         </span>
-                      </div>
-                    ))}
+                      ))
+                    ) : (
+                      <span className="text-slate-400">Chưa có lịch cố định</span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -4704,135 +6838,593 @@ export default function AdminCRM() {
         </div>
       )}
 
-      {/* MODAL 8: XÁC NHẬN CHUYỂN KHOẢN HOÀN CỌC (UC-ADM-13) */}
-      {transferModal.isOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 text-left shadow-2xl border border-slate-100 space-y-4">
-            <h4 className="text-base font-bold text-slate-800">Xác Nhận Chuyển Khoản Hoàn Cọc</h4>
-            <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
-              <div>Gia sư: <strong>{transferModal.slip?.tutor?.fullName}</strong></div>
-              <div>Số tiền hoàn: <strong className="text-emerald-600 font-mono text-sm">+{Number(transferModal.slip?.amount || 0).toLocaleString()} đ</strong></div>
-              {transferModal.slip?.tutor?.tutorBankAccounts?.[0] && (
-                <div className="pt-2 flex flex-col items-center">
-                  {(() => {
-                    const bankAcc = transferModal.slip.tutor.tutorBankAccounts[0];
-                    const qrUrl = buildVietQrUrl({
-                      bankName: bankAcc.bankName,
-                      accountNumber: bankAcc.accountNumber,
-                      accountHolder: bankAcc.accountHolder,
-                      amount: Number(transferModal.slip.amount || 0),
-                      addInfo: `HOANCOC-${String(transferModal.slip.id || '').slice(0, 8)}`,
-                    });
-                    return qrUrl ? (
-                      <>
-                        <img
-                          src={qrUrl}
-                          alt="VietQR hoàn cọc"
-                          className="w-44 h-44 object-contain rounded-xl border border-slate-200 bg-white p-1"
-                        />
-                        <span className="text-[10px] text-slate-500 mt-1">
-                          {bankAcc.bankName} • {bankAcc.accountNumber} ({bankAcc.accountHolder})
-                        </span>
-                      </>
-                    ) : null;
-                  })()}
+      {/* MODAL 7B: CHI TIẾT PHIẾU HOÀN CỌC */}
+      {slipDetailModal.isOpen && slipDetailModal.slip && (() => {
+        const slip = slipDetailModal.slip;
+        const shortCode = String(slip.id || '').slice(0, 8).toUpperCase();
+        const defAcc = slip.tutor?.tutorBankAccounts?.[0];
+        const bankName = defAcc?.bankName || slip.bankName || '';
+        const accountNumber = defAcc?.accountNumber || slip.accountNumber || '';
+        const accountHolder = defAcc?.accountHolder || slip.accountHolder || '';
+        const reqObj = slip.tutorRequest || slip.class?.tutorRequest || null;
+        const subject = reqObj?.subject || '';
+        const grade = reqObj?.grade || slip.class?.student?.grade || '';
+        const student = slip.tutorRequest?.student?.fullName || slip.class?.student?.fullName || '';
+        const parentName = slip.tutorRequest?.parent?.fullName || slip.class?.parent?.fullName || '';
+        const parentPhone = slip.tutorRequest?.parent?.user?.phone || slip.class?.parent?.user?.phone || '';
+        const origDeposit = Number(reqObj?.depositAmount || 0);
+        const refundAmt = Number(slip.amount || 0);
+        const refundPct = origDeposit > 0 ? Math.min(100, Math.round((refundAmt / origDeposit) * 100)) : null;
+        const receiptSrc = slip.receiptImageUrl || slip.receiptUrl || '';
+        const transferMemo = `HOANCOC-${shortCode}`;
+
+        const reasonLabels: Record<string, { label: string; desc: string; badge: string }> = {
+          TRIAL_FAIL_NO_FAULT: {
+            label: 'Dạy thử không đạt',
+            desc: 'Hoàn 100% cọc do buổi dạy thử không đạt và không phải lỗi gia sư',
+            badge: 'bg-violet-50 text-violet-700 border-violet-200',
+          },
+          REDUCE_SESSIONS: {
+            label: 'Giảm số buổi/tuần',
+            desc: 'Hoàn phần cọc chênh lệch khi phụ huynh chốt ít buổi hơn ban đầu',
+            badge: 'bg-sky-50 text-sky-700 border-sky-200',
+          },
+          PARENT_CANCELLED_AFTER_DEPOSIT: {
+            label: 'Phụ huynh hủy yêu cầu',
+            desc: 'Hoàn 100% cọc vì phụ huynh hủy yêu cầu sau khi gia sư đã nộp cọc',
+            badge: 'bg-orange-50 text-orange-700 border-orange-200',
+          },
+          EARLY_CLASS_END_NO_FAULT: {
+            label: 'Hủy lớp / Đổi GS sớm',
+            desc: 'Hoàn cọc theo tỷ lệ số buổi chưa dạy trong tháng đầu (không lỗi gia sư)',
+            badge: 'bg-rose-50 text-rose-700 border-rose-200',
+          },
+          ADMIN_REMATCH_AFTER_DEPOSIT: {
+            label: 'Ghép lại gia sư khác',
+            desc: 'Hoàn 100% cọc cho gia sư cũ khi trung tâm mở ghép gia sư mới',
+            badge: 'bg-amber-50 text-amber-800 border-amber-200',
+          },
+          ADMIN_REJECTED_REQUEST: {
+            label: 'Admin từ chối yêu cầu',
+            desc: 'Hoàn 100% cọc vì trung tâm đóng/từ chối yêu cầu sau khi gia sư đã cọc',
+            badge: 'bg-slate-100 text-slate-700 border-slate-200',
+          },
+        };
+        const rMeta = reasonLabels[String(slip.reasonType || '')] || {
+          label: 'Hoàn cọc khác',
+          desc: 'Phiếu hoàn tiền cọc theo đối soát của trung tâm',
+          badge: 'bg-slate-100 text-slate-600 border-slate-200',
+        };
+        const statusCfg =
+          slip.status === 'PENDING_TRANSFER'
+            ? { label: 'Chờ Admin chuyển khoản', cls: 'bg-amber-50 text-amber-800 border-amber-200', dot: 'bg-amber-500' }
+            : slip.status === 'TRANSFERRED'
+              ? { label: 'Đã chuyển — Chờ GS xác nhận', cls: 'bg-sky-50 text-sky-800 border-sky-200', dot: 'bg-sky-500' }
+              : slip.status === 'COMPLETED'
+                ? { label: 'Đã hoàn tất', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', dot: 'bg-emerald-500' }
+                : { label: 'Đang khiếu nại', cls: 'bg-rose-50 text-rose-800 border-rose-200', dot: 'bg-rose-500' };
+
+        const noteLines = String(slip.reasonNote || '')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean);
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 text-left">
+              {/* Header */}
+              <div className="px-6 py-4 border-b border-slate-200/80 bg-slate-50/90 flex items-start justify-between gap-3 shrink-0">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-base font-extrabold text-slate-900">
+                      Chi Tiết Phiếu Hoàn Cọc #{shortCode}
+                    </h4>
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${statusCfg.cls}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot}`} />
+                      {statusCfg.label}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Ngày tạo phiếu: <strong className="text-slate-700">{slip.createdAt ? formatDateTime(slip.createdAt) : '—'}</strong>
+                  </p>
                 </div>
-              )}
-            </div>
-
-            <form onSubmit={handleConfirmTransferSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Mã Giao Dịch Ngân Hàng *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ví dụ: FT24082298765432..."
-                  value={transferModal.transferRefCode}
-                  onChange={(e) => setTransferModal(prev => ({ ...prev, transferRefCode: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-800"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Ảnh Biên Lai Chuyển Khoản (Tải ảnh hoặc dán URL)</label>
-                <div className="space-y-2">
-                  <label className="inline-flex items-center gap-2 px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold cursor-pointer">
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      onChange={(e) => e.target.files?.[0] && handleUploadReceiptFile(e.target.files[0])}
-                    />
-                    <Upload size={13} /> Tải ảnh biên lai (JPG/PNG/WEBP ≤ 5MB)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="/api/v1/uploads/receipts/... hoặc https://..."
-                    value={transferModal.receiptUrl}
-                    onChange={(e) => setTransferModal(prev => ({ ...prev, receiptUrl: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setTransferModal(prev => ({ ...prev, isOpen: false }))}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
+                  onClick={() => setSlipDetailModal({ isOpen: false, slip: null })}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 cursor-pointer"
                 >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer"
-                >
-                  Xác Nhận Đã Chuyển
+                  <X size={18} />
                 </button>
               </div>
-            </form>
+
+              {/* Body */}
+              <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 text-xs">
+                {/* 1. Tóm tắt số tiền & loại hoàn cọc */}
+                <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">Số tiền hoàn trả cho gia sư</div>
+                    <div className="flex items-baseline gap-2.5 mt-1">
+                      <span className="text-2xl font-black font-mono text-emerald-700">
+                        {refundAmt.toLocaleString('vi-VN')} đ
+                      </span>
+                      {origDeposit > 0 && (
+                        <span className="text-xs font-semibold text-emerald-800/80">
+                          ({refundPct}% trên cọc gốc {origDeposit.toLocaleString('vi-VN')} đ)
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="sm:text-right">
+                    <span className={`inline-block px-2.5 py-1 rounded-lg text-xs font-bold border ${rMeta.badge}`}>
+                      {rMeta.label}
+                    </span>
+                    <div className="text-[11px] text-slate-600 mt-1 max-w-[260px]">{rMeta.desc}</div>
+                  </div>
+                </div>
+
+                {/* 2. Khiếu nại (nếu có — đưa lên đầu để Admin thấy ngay) */}
+                {slip.disputeNote && (
+                  <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 space-y-1">
+                    <div className="font-extrabold flex items-center gap-1.5 text-rose-800">
+                      <AlertTriangle size={15} className="shrink-0" />
+                      Gia sư báo khiếu nại chưa nhận được tiền
+                      {slip.disputedAt && (
+                        <span className="text-[11px] font-normal text-rose-700 ml-auto">
+                          {formatDateTime(slip.disputedAt)}
+                        </span>
+                      )}
+                    </div>
+                    <p className="leading-relaxed text-rose-900/90">{slip.disputeNote}</p>
+                  </div>
+                )}
+
+                {/* 3. Thông tin đối soát 2 cột rõ ràng */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Cột trái: Hồ sơ & lớp học */}
+                  <div className="rounded-xl border border-slate-200 overflow-hidden">
+                    <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                      Thông tin gia sư &amp; lớp học
+                    </div>
+                    <div className="p-4 space-y-2.5">
+                      <div className="flex justify-between gap-3">
+                        <span className="text-slate-500 shrink-0">Gia sư nhận hoàn</span>
+                        <span className="font-bold text-slate-900 text-right">{slip.tutor?.fullName || 'Gia sư'}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-slate-500 shrink-0">SĐT gia sư</span>
+                        <span className="font-mono font-semibold text-slate-800 text-right">{slip.tutor?.user?.phone || '—'}</span>
+                      </div>
+                      <div className="border-t border-slate-100 pt-2.5 flex justify-between gap-3">
+                        <span className="text-slate-500 shrink-0">Môn học / Khối</span>
+                        <span className="font-bold text-slate-800 text-right">
+                          {subject ? `${subject}${grade ? ` (${grade})` : ''}` : '—'}
+                        </span>
+                      </div>
+                      {student && (
+                        <div className="flex justify-between gap-3">
+                          <span className="text-slate-500 shrink-0">Học sinh</span>
+                          <span className="font-semibold text-slate-800 text-right">{student}</span>
+                        </div>
+                      )}
+                      {parentName && (
+                        <div className="flex justify-between gap-3">
+                          <span className="text-slate-500 shrink-0">Phụ huynh</span>
+                          <span className="font-semibold text-slate-800 text-right">
+                            {parentName}{parentPhone ? ` • ${parentPhone}` : ''}
+                          </span>
+                        </div>
+                      )}
+                      {(slip.classId || slip.tutorRequestId) && (
+                        <div className="border-t border-slate-100 pt-2.5 flex justify-between items-center gap-3">
+                          <span className="text-slate-500 shrink-0">Nguồn phát sinh</span>
+                          <span className="font-mono font-semibold text-indigo-600 text-right">
+                            {slip.classId
+                              ? `Lớp #${String(slip.classId).slice(0, 8).toUpperCase()}`
+                              : `Yêu cầu #${String(slip.tutorRequestId).slice(0, 8).toUpperCase()}`}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Cột phải: Tài khoản ngân hàng nhận */}
+                  <div className="rounded-xl border border-slate-200 overflow-hidden">
+                    <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                      Tài khoản nhận chuyển khoản
+                    </div>
+                    <div className="p-4 space-y-2.5">
+                      {bankName && accountNumber ? (
+                        <>
+                          <div className="flex justify-between gap-3">
+                            <span className="text-slate-500 shrink-0">Ngân hàng</span>
+                            <span className="font-bold text-slate-900 text-right">{bankName}</span>
+                          </div>
+                          <div className="flex justify-between items-center gap-3">
+                            <span className="text-slate-500 shrink-0">Số tài khoản</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(accountNumber);
+                                toast.success('Đã sao chép số tài khoản!');
+                              }}
+                              title="Bấm để sao chép STK"
+                              className="font-mono font-extrabold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200 cursor-pointer"
+                            >
+                              {accountNumber}
+                            </button>
+                          </div>
+                          <div className="flex justify-between gap-3">
+                            <span className="text-slate-500 shrink-0">Chủ tài khoản</span>
+                            <span className="font-bold text-slate-800 uppercase text-right">{accountHolder || '—'}</span>
+                          </div>
+                          <div className="border-t border-slate-100 pt-2.5 flex justify-between items-center gap-3">
+                            <span className="text-slate-500 shrink-0">Nội dung CK</span>
+                            <span className="font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">
+                              {transferMemo}
+                            </span>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="py-6 text-center text-amber-700 bg-amber-50/60 rounded-lg border border-amber-200/80 px-3">
+                          Gia sư chưa cập nhật tài khoản ngân hàng nhận tiền.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Diễn giải lý do hoàn cọc */}
+                <div className="rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    Diễn giải &amp; lịch sử ghi chú
+                  </div>
+                  <div className="p-4">
+                    {noteLines.length > 0 ? (
+                      <ul className="space-y-1.5 text-slate-700 leading-relaxed">
+                        {noteLines.map((line, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="w-1.5 h-1.5 rounded-full bg-slate-400 mt-1.5 shrink-0" />
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <span className="text-slate-400 italic">Không có ghi chú bổ sung.</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* 5. Tiến trình xử lý 3 mốc rõ ràng */}
+                <div className="rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    Tiến trình xử lý phiếu
+                  </div>
+                  <div className="p-4 divide-y divide-slate-100">
+                    <div className="pb-3 flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5">
+                        <CheckCircle2 size={16} className="text-emerald-600 shrink-0 mt-0.5" />
+                        <div>
+                          <div className="font-bold text-slate-800">Bước 1: Khởi tạo phiếu hoàn cọc</div>
+                          <div className="text-[11px] text-slate-500">Hệ thống ghi nhận số tiền cần hoàn trả cho gia sư</div>
+                        </div>
+                      </div>
+                      <span className="font-mono text-[11px] font-semibold text-slate-600 shrink-0">
+                        {slip.createdAt ? formatDateTime(slip.createdAt) : '—'}
+                      </span>
+                    </div>
+
+                    <div className="py-3 flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5">
+                        {slip.transferredAt ? (
+                          <CheckCircle2 size={16} className="text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <Clock size={16} className="text-amber-500 shrink-0 mt-0.5" />
+                        )}
+                        <div>
+                          <div className="font-bold text-slate-800">Bước 2: Admin chuyển khoản hoàn tiền</div>
+                          <div className="text-[11px] text-slate-500">
+                            {slip.transferredAt
+                              ? 'Admin đã xác nhận chuyển khoản hoàn cọc'
+                              : 'Đang chờ Admin chuyển tiền và xác nhận'}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="font-mono text-[11px] font-semibold text-slate-600 shrink-0">
+                        {slip.transferredAt ? formatDateTime(slip.transferredAt) : 'Chờ xử lý'}
+                      </span>
+                    </div>
+
+                    <div className="pt-3 flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5">
+                        {slip.status === 'COMPLETED' ? (
+                          <CheckCircle2 size={16} className="text-emerald-600 shrink-0 mt-0.5" />
+                        ) : slip.status === 'DISPUTED' ? (
+                          <AlertTriangle size={16} className="text-rose-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <Clock size={16} className="text-slate-400 shrink-0 mt-0.5" />
+                        )}
+                        <div>
+                          <div className="font-bold text-slate-800">Bước 3: Gia sư xác nhận đã nhận tiền</div>
+                          <div className="text-[11px] text-slate-500">
+                            {slip.status === 'COMPLETED'
+                              ? 'Phiếu hoàn cọc đã chốt hoàn tất'
+                              : slip.status === 'DISPUTED'
+                                ? 'Gia sư báo chưa nhận được tiền — chờ Admin tra soát'
+                                : slip.autoCompleteDeadline
+                                  ? `Chờ gia sư xác nhận (tự động hoàn tất sau ${formatDateTime(slip.autoCompleteDeadline)})`
+                                  : 'Chưa tới bước này'}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="font-mono text-[11px] font-semibold text-slate-600 shrink-0">
+                        {slip.confirmedAt
+                          ? formatDateTime(slip.confirmedAt)
+                          : slip.disputedAt
+                            ? formatDateTime(slip.disputedAt)
+                            : '—'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 6. Ảnh biên lai chuyển khoản */}
+                {(receiptSrc || slip.transferredAt) && (
+                  <div className="rounded-xl border border-indigo-200/80 overflow-hidden">
+                    <div className="px-4 py-2.5 bg-indigo-50/60 border-b border-indigo-200/70 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800">Biên lai chuyển khoản</span>
+                      {slip.transferredAt && (
+                        <span className="text-[11px] font-semibold text-indigo-700">
+                          Chuyển lúc {formatDateTime(slip.transferredAt)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="p-4 bg-white">
+                      {receiptSrc ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewImage({
+                              url: receiptSrc,
+                              title: `Biên lai hoàn cọc #${shortCode}`,
+                            })
+                          }
+                          className="block w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-50 hover:border-indigo-400 transition-colors cursor-pointer"
+                          title="Bấm để phóng to biên lai"
+                        >
+                          <SecureImage src={receiptSrc} alt="Biên lai chuyển khoản hoàn cọc" className="w-full max-h-64 object-contain" />
+                        </button>
+                      ) : (
+                        <div className="text-slate-400 italic text-center py-3">Chưa đính kèm ảnh biên lai chuyển khoản.</div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-6 py-3.5 border-t border-slate-200/80 bg-slate-50/80 flex flex-wrap items-center justify-end gap-2 shrink-0">
+                {slip.status === 'PENDING_TRANSFER' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSlipDetailModal({ isOpen: false, slip: null });
+                      setTransferModal({ isOpen: true, slip, transferRefCode: '', receiptUrl: '' });
+                    }}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <DollarSign size={14} /> Xác nhận chuyển khoản
+                  </button>
+                )}
+                {slip.status === 'DISPUTED' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSlipDetailModal({ isOpen: false, slip: null });
+                      setDisputeModal({ isOpen: true, slip, resolutionNote: '', action: 'RESOLVED_SUCCESS' });
+                    }}
+                    className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ShieldAlert size={14} /> Xử lý khiếu nại
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSlipDetailModal({ isOpen: false, slip: null })}
+                  className="px-4 py-2 bg-slate-200/80 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {/* MODAL 8: XÁC NHẬN CHUYỂN KHOẢN HOÀN CỌC (UC-ADM-13) */}
+      {transferModal.isOpen && transferModal.slip && (() => {
+        const slip = transferModal.slip;
+        const shortCode = String(slip.id || '').slice(0, 8).toUpperCase();
+        const defAcc = slip.tutor?.tutorBankAccounts?.[0];
+        const bankName = defAcc?.bankName || slip.bankName || '';
+        const accountNumber = defAcc?.accountNumber || slip.accountNumber || '';
+        const accountHolder = defAcc?.accountHolder || slip.accountHolder || '';
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden text-left shadow-2xl border border-slate-200">
+              <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between shrink-0">
+                <div>
+                  <h4 className="text-base font-bold text-slate-800">Xác Nhận Chuyển Khoản Hoàn Cọc</h4>
+                  <p className="text-[11px] text-slate-500">Phiếu #{shortCode}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTransferModal((prev) => ({ ...prev, isOpen: false }))}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleConfirmTransferSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
+                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-2">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Gia sư nhận hoàn:</span>
+                    <strong className="text-slate-900">{slip.tutor?.fullName || 'Gia sư'}</strong>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Số tiền hoàn:</span>
+                    <strong className="text-emerald-600 font-mono text-sm">
+                      {Number(slip.amount || 0).toLocaleString('vi-VN')} đ
+                    </strong>
+                  </div>
+                  {bankName && accountNumber ? (
+                    <div className="pt-2.5 border-t border-slate-200/80 space-y-1.5">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500">Ngân hàng:</span>
+                        <strong className="text-slate-800">{bankName}</strong>
+                      </div>
+                      <div className="flex justify-between items-center gap-2">
+                        <span className="text-slate-500">Số tài khoản:</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(accountNumber);
+                            toast.success('Đã sao chép số tài khoản!');
+                          }}
+                          title="Bấm để sao chép STK"
+                          className="font-mono font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200 cursor-pointer"
+                        >
+                          {accountNumber}
+                        </button>
+                      </div>
+                      {accountHolder && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-500">Chủ tài khoản:</span>
+                          <strong className="text-slate-800 uppercase">{accountHolder}</strong>
+                        </div>
+                      )}
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500">Nội dung CK:</span>
+                        <span className="font-mono font-bold text-slate-700">HOANCOC-{shortCode}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="pt-2 border-t border-slate-200/80 text-amber-700 font-semibold">
+                      Gia sư chưa cập nhật tài khoản ngân hàng nhận tiền.
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Ảnh Biên Lai Chuyển Khoản</label>
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold cursor-pointer">
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          onChange={(e) => e.target.files?.[0] && handleUploadReceiptFile(e.target.files[0])}
+                        />
+                        <Upload size={13} /> Tải ảnh biên lai (JPG/PNG/WEBP ≤ 5MB)
+                      </label>
+                      {transferModal.receiptUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setTransferModal((prev) => ({ ...prev, receiptUrl: '' }))}
+                          className="px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer"
+                        >
+                          Xóa ảnh
+                        </button>
+                      )}
+                    </div>
+                    {transferModal.receiptUrl && (
+                      <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 p-1.5">
+                        <SecureImage
+                          src={transferModal.receiptUrl}
+                          alt="Xem trước biên lai"
+                          className="w-full max-h-44 object-contain rounded-lg"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setTransferModal((prev) => ({ ...prev, isOpen: false }))}
+                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer"
+                  >
+                    Xác Nhận Đã Chuyển
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* MODAL 9: GIẢI QUYẾT KHIẾU NẠI HOÀN CỌC (UC-ADM-13) */}
-      {disputeModal.isOpen && (
+      {disputeModal.isOpen && disputeModal.slip && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 text-left shadow-2xl border border-slate-100 space-y-4">
-            <h4 className="text-base font-bold text-slate-800">Xử Lý Khiếu Nại Hoàn Cọc</h4>
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 text-left shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h4 className="text-base font-bold text-slate-800">Xử Lý Khiếu Nại Hoàn Cọc</h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Phiếu #{String(disputeModal.slip.id || '').slice(0, 8).toUpperCase()} • {disputeModal.slip.tutor?.fullName || 'Gia sư'} •{' '}
+                  <strong className="font-mono text-emerald-700">{Number(disputeModal.slip.amount || 0).toLocaleString('vi-VN')} đ</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDisputeModal((prev) => ({ ...prev, isOpen: false, slip: null }))}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800">
               <strong>Lý do khiếu nại từ Gia sư:</strong> {disputeModal.slip?.disputeNote || 'Chưa nhận được tiền chuyển khoản'}
             </div>
 
             <form onSubmit={handleResolveDisputeSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Kết Quả Phân Xử *</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Hướng Xử Lý *</label>
                 <select
                   value={disputeModal.action}
-                  onChange={(e) => setDisputeModal(prev => ({ ...prev, action: e.target.value as any }))}
-                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
+                  onChange={(e) => setDisputeModal((prev) => ({ ...prev, action: e.target.value as any }))}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-indigo-500"
                 >
-                  <option value="RESOLVED_SUCCESS">Hoàn tất hoàn cọc thành công</option>
-                  <option value="CANCELLED">Hủy phiếu hoàn cọc (Từ chối hoàn)</option>
+                  <option value="RESOLVED_SUCCESS">Đối soát đã chuyển thành công (Chốt Hoàn tất)</option>
+                  <option value="RETRY">Lỗi chuyển khoản / Chưa nhận được (Trả về Chờ chuyển lại)</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Biên Bản / Ghi Chú Xử Lý *</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Biên Bản / Ghi Chú Đối Soát *</label>
                 <textarea
                   required
                   rows={3}
                   value={disputeModal.resolutionNote}
-                  onChange={(e) => setDisputeModal(prev => ({ ...prev, resolutionNote: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800"
-                  placeholder="Ghi nhận đối soát sao kê ngân hàng thành công..."
+                  onChange={(e) => setDisputeModal((prev) => ({ ...prev, resolutionNote: e.target.value }))}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 outline-none focus:border-indigo-500"
+                  placeholder="Ghi nhận kết quả tra soát sao kê ngân hàng..."
                 />
               </div>
 
               <div className="flex justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setDisputeModal(prev => ({ ...prev, isOpen: false, slip: null }))}
+                  onClick={() => setDisputeModal((prev) => ({ ...prev, isOpen: false, slip: null }))}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
                 >
                   Hủy
@@ -4848,6 +7440,150 @@ export default function AdminCRM() {
           </div>
         </div>
       )}
+
+      {/* MODAL 9B: CẤU HÌNH TÀI KHOẢN NGÂN HÀNG NHẬN CỌC TRUNG TÂM */}
+      {bankConfigModal.isOpen && (() => {
+        const previewQr = buildVietQrUrl({
+          bankCode: bankConfigModal.bankCode,
+          bankName: bankConfigModal.bankName,
+          accountNumber: bankConfigModal.accountNumber,
+          accountHolder: bankConfigModal.accountHolder,
+          amount: 0,
+          addInfo: '',
+        });
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 text-left">
+              <div className="px-6 py-4 border-b border-slate-200/80 bg-slate-50/90 flex items-start justify-between gap-3 shrink-0">
+                <div>
+                  <h4 className="text-base font-extrabold text-slate-900">Cấu Hình Tài Khoản Nhận Cọc Trung Tâm</h4>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Mã VietQR và thông tin chuyển khoản này sẽ hiển thị trực tiếp khi gia sư nộp cọc nhận lớp
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={bankConfigModal.saving}
+                  onClick={() => setBankConfigModal((prev) => ({ ...prev, isOpen: false }))}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveBankConfig} className="flex-1 overflow-y-auto p-6">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                  {/* Cột trái: Form cấu hình */}
+                  <div className="md:col-span-7 space-y-4 text-xs">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1.5">Ngân hàng nhận cọc *</label>
+                      <select
+                        value={bankConfigModal.bankCode}
+                        onChange={(e) => {
+                          const code = e.target.value;
+                          const matched = VIETNAM_BANKS.find((b) => b.code === code);
+                          setBankConfigModal((prev) => ({
+                            ...prev,
+                            bankCode: code,
+                            bankName: matched?.name || code,
+                          }));
+                        }}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                      >
+                        {VIETNAM_BANKS.map((bank) => (
+                          <option key={bank.code} value={bank.code}>
+                            {bank.name} ({bank.code})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1.5">Số tài khoản *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Nhập số tài khoản ngân hàng của bạn..."
+                        value={bankConfigModal.accountNumber}
+                        onChange={(e) =>
+                          setBankConfigModal((prev) => ({ ...prev, accountNumber: e.target.value }))
+                        }
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 outline-none focus:border-indigo-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1.5">Tên chủ tài khoản (viết in hoa không dấu) *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="VD: TRAN VAN QUYET"
+                        value={bankConfigModal.accountHolder}
+                        onChange={(e) =>
+                          setBankConfigModal((prev) => ({
+                            ...prev,
+                            accountHolder: e.target.value.toUpperCase(),
+                          }))
+                        }
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold uppercase text-slate-900 outline-none focus:border-indigo-500"
+                      />
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-indigo-50/60 border border-indigo-200/80 text-[11px] text-indigo-900 leading-relaxed">
+                      Mẹo kiểm tra: Sau khi điền ngân hàng và STK của bạn, hãy mở app ngân hàng quét thử mã QR bên cạnh — nếu hiện đúng tên tài khoản của bạn là chính xác 100%.
+                    </div>
+                  </div>
+
+                  {/* Cột phải: Xem trước mã VietQR trực tiếp */}
+                  <div className="md:col-span-5 p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center text-center space-y-2.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Xem trước mã VietQR (0 đ)
+                    </span>
+                    {previewQr ? (
+                      <img
+                        src={previewQr}
+                        alt="Xem trước VietQR nhận cọc"
+                        className="w-44 h-44 object-contain rounded-xl border border-slate-200 bg-white p-1.5"
+                      />
+                    ) : (
+                      <div className="w-44 h-44 rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center text-xs text-slate-400 px-4">
+                        Nhập số tài khoản để xem mã QR
+                      </div>
+                    )}
+                    <div className="text-[11px] space-y-0.5 w-full">
+                      <div className="font-bold text-slate-800">{bankConfigModal.bankName}</div>
+                      <div className="font-mono font-bold text-indigo-600">
+                        {bankConfigModal.accountNumber.replace(/\s+/g, '') || '—'}
+                      </div>
+                      <div className="text-[10px] text-slate-500 uppercase truncate">
+                        {bankConfigModal.accountHolder || '—'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2.5 pt-5 mt-5 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={bankConfigModal.saving}
+                    onClick={() => setBankConfigModal((prev) => ({ ...prev, isOpen: false }))}
+                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={bankConfigModal.saving}
+                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {bankConfigModal.saving ? 'Đang lưu...' : 'Lưu Tài Khoản Nhận Cọc'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* MODAL 10: PHẢN HỒI ĐÁNH GIÁ TỪ ADMIN (UC-ADM-16) */}
       {reviewReplyModal.isOpen && (
@@ -4903,7 +7639,11 @@ export default function AdminCRM() {
               </button>
             </div>
             <div className="max-h-[70vh] overflow-auto flex items-center justify-center bg-slate-50 p-2 rounded-xl">
-              <SecureImage src={previewImage.url} alt={previewImage.title} className="max-w-full max-h-[60vh] object-contain rounded-lg" />
+              {previewImage.url.startsWith('data:') ? (
+                <img src={previewImage.url} alt={previewImage.title} className="max-w-full max-h-[60vh] object-contain rounded-lg" />
+              ) : (
+                <SecureImage src={previewImage.url} alt={previewImage.title} className="max-w-full max-h-[60vh] object-contain rounded-lg" />
+              )}
             </div>
           </div>
         </div>
@@ -5062,6 +7802,693 @@ export default function AdminCRM() {
           </div>
         </div>
       )}
+      {/* MODAL: XEM CHI TIẾT YÊU CẦU TÌM GIA SƯ */}
+      {requestDetailModal.isOpen && requestDetailModal.request && (() => {
+        const r = requestDetailModal.request;
+        const apps = (r.classApplications || []).filter((a: any) => a.status !== 'REJECTED');
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col overflow-hidden text-left">
+              <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/70 flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="text-base font-bold text-slate-800">
+                      Chi Tiết Yêu Cầu #{r.id.slice(0, 8)}
+                    </h4>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      {r.status === 'NEW' ? 'Chờ duyệt đăng' :
+                       r.status === 'PUBLISHED' ? 'Đã đăng bảng tin' :
+                       r.status === 'CONSULTING' ? 'Đang ghép / Dạy thử' :
+                       r.status === 'MATCHED' ? 'Đã thành lớp' :
+                       r.status === 'CANCELLED' ? 'Đã hủy / Từ chối' : r.status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Tạo lúc {r.createdAt ? formatDate(r.createdAt) : '—'} • {r.learningMode === 'ONLINE' ? 'Học Online' : 'Học tại nhà'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRequestDetailModal({ isOpen: false, request: null })}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Thông tin lớp</div>
+                    <div className="font-bold text-slate-800 text-sm">{r.subject} — {r.grade}</div>
+                    <div className="text-slate-600">Số buổi: <strong>{r.sessionsPerWeek} buổi/tuần</strong></div>
+                    <div className="text-slate-600">Học phí: <strong className="text-emerald-600 font-mono">{Number(r.budgetPerSession || 0).toLocaleString('vi-VN')} đ/buổi</strong></div>
+                    <div className="text-slate-600">Tiền cọc giữ lớp: <strong className="text-amber-600 font-mono">{Number(r.depositAmount || calculateDepositAmount(r.budgetPerSession, r.sessionsPerWeek)).toLocaleString('vi-VN')} đ</strong></div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Phụ huynh & Học sinh</div>
+                    <div className="text-slate-700">Học sinh: <strong>{r.student?.fullName || '—'}</strong> ({r.student?.grade || r.grade})</div>
+                    <div className="text-slate-700">Phụ huynh: <strong>{r.parent?.fullName || '—'}</strong></div>
+                    <div className="text-slate-700">SĐT: <strong className="font-mono">{r.parent?.user?.phone || r.parent?.phone || '—'}</strong></div>
+                    <div className="text-slate-600">Yêu cầu GS: {r.tutorGenderPref === 'MALE' ? 'Nam' : r.tutorGenderPref === 'FEMALE' ? 'Nữ' : 'Không yêu cầu'} • {r.tutorTypePref === 'TEACHER' ? 'Giáo viên' : r.tutorTypePref === 'STUDENT' ? 'Sinh viên' : 'Mọi đối tượng'}</div>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lịch dự kiến & Địa chỉ</div>
+                  <div className="text-slate-700"><strong>Lịch rảnh:</strong> {r.scheduleNotes || 'Thỏa thuận'}</div>
+                  {r.address && <div className="text-slate-700"><strong>Địa chỉ:</strong> {r.address}</div>}
+                  <div className="text-slate-700 whitespace-pre-line">
+                    <strong>Ghi chú / Lịch sử:</strong> {r.requirements || 'Không có ghi chú thêm'}
+                  </div>
+                </div>
+
+                {r.proposedTutor && (
+                  <div className="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200/80 space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">Gia sư đang ghép / dạy thử</div>
+                    <div className="font-bold text-slate-800">{r.proposedTutor.fullName} ({r.proposedTutor.qualification || 'Đã duyệt'})</div>
+                    <div className="text-slate-600">
+                      Trạng thái cọc: <strong>{r.depositPaid ? 'Đã nộp cọc' : 'Chưa nộp cọc'}</strong> •
+                      Dạy thử: <strong>{r.trialCompleted ? 'Đã hoàn thành' : 'Chưa hoàn thành'}</strong>
+                    </div>
+                    {r.trialDate && (
+                      <div className="text-slate-600">
+                        Lịch thử: <strong>{r.trialStartTime ? `${r.trialStartTime}${r.trialEndTime ? ` - ${r.trialEndTime}` : ''} • ` : ''}{formatDate(r.trialDate)}</strong>
+                      </div>
+                    )}
+                    {r.tutorTrialNotes && <div className="text-slate-600 italic">NX gia sư: “{r.tutorTrialNotes}”</div>}
+                    {r.clientTrialFeedback && <div className="text-slate-600 italic">NX phụ huynh: “{r.clientTrialFeedback}”</div>}
+                  </div>
+                )}
+
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Gia sư đã ứng tuyển ({apps.length})
+                    </span>
+                  </div>
+                  {apps.length === 0 ? (
+                    <div className="text-slate-400 italic">Chưa có gia sư nào ứng tuyển vào yêu cầu này.</div>
+                  ) : (
+                    <div className="space-y-2">
+                      {apps.map((a: any) => (
+                        <div key={a.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-slate-800">{a.tutor?.fullName || 'Gia sư'}</div>
+                            <div className="text-[11px] text-slate-500">{a.tutor?.qualification || 'Đã duyệt'} {a.coverLetter ? `• “${a.coverLetter}”` : ''}</div>
+                          </div>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                            {a.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRequestDetailModal({ isOpen: false, request: null })}
+                  className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  Đóng
+                </button>
+                {r.status === 'NEW' && !r.proposedTutorId && (
+                  <button
+                    type="button"
+                    onClick={() => setRejectRequestModal({ isOpen: true, request: r, reason: '', loading: false })}
+                    className="px-4 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <XCircle size={14} /> Từ chối
+                  </button>
+                )}
+                {r.status === 'NEW' && !r.proposedTutorId && (
+                  <button
+                    type="button"
+                    onClick={() => confirmPublishRequest(r)}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <CheckCircle2 size={14} /> Duyệt đăng bảng tin
+                  </button>
+                )}
+                {r.status !== 'MATCHED' && r.status !== 'CANCELLED' && apps.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRequestDetailModal({ isOpen: false, request: null });
+                      handleOpenSuggestModal(r);
+                    }}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Users size={14} /> Chọn ứng viên ({apps.length})
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* MODAL: TỪ CHỐI YÊU CẦU TÌM GIA SƯ */}
+      {rejectRequestModal.isOpen && rejectRequestModal.request && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4 text-left">
+            <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-100">
+              <div>
+                <h4 className="text-base font-bold text-slate-800">Từ Chối Yêu Cầu #{rejectRequestModal.request.id.slice(0, 8)}</h4>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {rejectRequestModal.request.subject} ({rejectRequestModal.request.grade}) • PH: {rejectRequestModal.request.parent?.fullName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRejectRequestModal({ isOpen: false, request: null, reason: '', loading: false })}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleRejectRequestSubmit} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1.5">Lý do từ chối (sẽ gửi thông báo cho phụ huynh) *</label>
+                <textarea
+                  rows={3}
+                  required
+                  value={rejectRequestModal.reason}
+                  onChange={(e) => setRejectRequestModal((prev) => ({ ...prev, reason: e.target.value }))}
+                  placeholder="Ví dụ: Khu vực chưa có gia sư hỗ trợ, mức học phí chưa phù hợp hoặc thông tin yêu cầu không hợp lệ..."
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-rose-500 resize-none"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setRejectRequestModal({ isOpen: false, request: null, reason: '', loading: false })}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={rejectRequestModal.loading}
+                  className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {rejectRequestModal.loading ? 'Đang xử lý...' : 'Xác nhận từ chối'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* POPUP PHÂN XỬ & ĐỐI SOÁT: ĐÓNG LỚP / ĐỔI GIA SƯ MỚI (KARMA + HOÀN CỌC THEO TỶ LỆ) */}
+      {verdictClassModal.isOpen && verdictClassModal.cls && (() => {
+        const {
+          cls,
+          action,
+          reconciliation: recon,
+          faultType,
+          karmaPenalty,
+          createRefundSlip,
+          refundAmount,
+          note,
+          overridePendingTutor,
+          loading,
+        } = verdictClassModal;
+        const isReplace = action === 'REPLACE_TUTOR';
+        const tutorDec = cls.tutorDecision;
+        const isPendingTutorOverride = !verdictClassModal.isDirectClose && (tutorDec === 'PENDING' || !tutorDec);
+        const submitBlocked = loading || (isPendingTutorOverride && (!overridePendingTutor || !note.trim()));
+        const canSuggestRefund = Boolean(recon?.isWithinFirstMonthQuota && recon?.suggestedRefundAmount > 0);
+        return (
+          <div className="fixed inset-0 z-[70] bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 text-left">
+              {/* Header */}
+              <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/80 flex items-start justify-between gap-3 shrink-0">
+                <div>
+                  <h4 className="text-base font-extrabold text-slate-900">
+                    {isReplace ? 'Phân Xử Đổi Gia Sư Mới' : 'Phân Xử Đóng Lớp Học'}
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    <strong>{cls.tutorRequest?.subject || 'Lớp học'}</strong> • HS: <strong>{cls.student?.fullName || '—'}</strong> • PH: <strong>{cls.parent?.fullName || '—'}</strong> • GS: <strong>{cls.tutor?.fullName || '—'}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => setVerdictClassModal((prev) => ({ ...prev, isOpen: false }))}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Scrollable body */}
+              <form id="admin-class-verdict-form" onSubmit={handleSubmitClassVerdict} className="flex-1 overflow-y-auto px-6 py-5 space-y-4 text-xs">
+                {/* Cảnh báo nếu GS chưa xác nhận hoặc đang phản đối */}
+                {!verdictClassModal.isDirectClose && tutorDec === 'DISPUTED' && (
+                  <div className="p-3.5 rounded-xl border bg-rose-50 border-rose-200 text-rose-900 leading-relaxed space-y-1">
+                    <div className="font-bold flex items-center gap-1.5">
+                      <AlertTriangle size={14} className="shrink-0" />
+                      Lưu ý: Gia sư đã phản đối yêu cầu này!
+                    </div>
+                    <p className="text-[11px]">
+                      {cls.tutorNote
+                        ? `Giải trình từ gia sư: “${cls.tutorNote}”`
+                        : 'Vui lòng đối soát kỹ với cả hai bên trước khi ra kết luận phân xử.'}
+                    </p>
+                  </div>
+                )}
+                {isPendingTutorOverride && (
+                  <div className="p-3.5 rounded-xl border bg-amber-50 border-amber-300 text-amber-950 leading-relaxed space-y-2.5">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-extrabold text-amber-900">
+                          Cảnh báo: Gia sư chưa xác nhận yêu cầu này!
+                        </div>
+                        <p className="text-[11px] text-amber-800 mt-0.5">
+                          Chỉ xử lý trước khi gia sư phản hồi nếu trung tâm đã liên hệ xác minh trực tiếp hoặc gia sư không phản hồi / bỏ dạy.
+                        </p>
+                      </div>
+                    </div>
+                    <label className="flex items-start gap-2 pt-2 border-t border-amber-200/80 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={overridePendingTutor}
+                        onChange={(e) =>
+                          setVerdictClassModal((prev) => ({ ...prev, overridePendingTutor: e.target.checked }))
+                        }
+                        className="mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500 cursor-pointer"
+                      />
+                      <span className="font-bold text-amber-950 text-[11px]">
+                        Tôi đã liên hệ xác minh / Gia sư không phản hồi, xác nhận xử lý ngay *
+                      </span>
+                    </label>
+                  </div>
+                )}
+
+                {/* Tóm tắt đối soát */}
+                {recon && (
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">1. Tóm tắt đối soát buổi học</div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-200">
+                        <div className="text-[10px] text-slate-500">Đã xác nhận</div>
+                        <div className="font-extrabold text-slate-800">{recon.confirmedCount} buổi</div>
+                      </div>
+                      <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-200">
+                        <div className="text-[10px] text-slate-500">Chờ PH duyệt</div>
+                        <div className="font-extrabold text-amber-700">{recon.attendedCount} buổi</div>
+                      </div>
+                      <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-200">
+                        <div className="text-[10px] text-slate-500">Sắp tới sẽ hủy</div>
+                        <div className="font-extrabold text-rose-700">{recon.scheduledFutureCount} buổi</div>
+                      </div>
+                      <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-200">
+                        <div className="text-[10px] text-slate-500">HP đã xác nhận</div>
+                        <div className="font-extrabold text-emerald-700">
+                          {Number(recon.estimatedConfirmedFee || 0).toLocaleString('vi-VN')} đ
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Kết luận nguyên nhân */}
+                <div className="space-y-2.5">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">2. Kết luận nguyên nhân &amp; Xử lý cọc / Karma</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setVerdictClassModal((prev) => ({ ...prev, faultType: 'NO_TUTOR_FAULT', karmaPenalty: 0 }))}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        faultType === 'NO_TUTOR_FAULT'
+                          ? 'bg-emerald-50 border-emerald-400 text-emerald-950 ring-2 ring-emerald-100'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="font-bold">Không do lỗi gia sư</div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">Giữ nguyên Karma (0 điểm). Có thể tạo phiếu hoàn cọc nếu nghỉ sớm trong tháng đầu.</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVerdictClassModal((prev) => ({
+                          ...prev,
+                          faultType: 'TUTOR_FAULT',
+                          createRefundSlip: false,
+                          karmaPenalty: prev.karmaPenalty || 10,
+                        }))
+                      }
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        faultType === 'TUTOR_FAULT'
+                          ? 'bg-rose-50 border-rose-400 text-rose-950 ring-2 ring-rose-100'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="font-bold">Do lỗi gia sư</div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">Không hoàn cọc (0 đ). Tùy chọn trừ điểm tín nhiệm và lưu vào lịch sử tín nhiệm.</p>
+                    </button>
+                  </div>
+
+                  {faultType === 'NO_TUTOR_FAULT' ? (
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                      <label className="flex items-start gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={createRefundSlip}
+                          onChange={(e) => setVerdictClassModal((prev) => ({ ...prev, createRefundSlip: e.target.checked }))}
+                          className="mt-0.5 rounded border-slate-300 text-indigo-600 cursor-pointer"
+                        />
+                        <div>
+                          <span className="font-bold text-slate-800">Tạo phiếu hoàn cọc cho gia sư</span>
+                          {recon && (
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              {canSuggestRefund
+                                ? `Đã dạy ${recon.taughtCount}/${recon.firstMonthTargetSessions} buổi định mức tháng đầu (cọc gốc ${Number(recon.baseDeposit || 0).toLocaleString('vi-VN')} đ) → Gợi ý hoàn theo tỷ lệ: ${Number(recon.suggestedRefundAmount).toLocaleString('vi-VN')} đ.`
+                                : `Lớp đã dạy ${recon.taughtCount}/${recon.firstMonthTargetSessions} buổi (đủ định mức tháng đầu) — mặc định không hoàn cọc.`}
+                            </p>
+                          )}
+                        </div>
+                      </label>
+                      {createRefundSlip && (
+                        <div className="pt-1">
+                          <label className="block font-semibold text-slate-700 mb-1">Số tiền hoàn cọc (VNĐ)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={refundAmount}
+                            onChange={(e) => setVerdictClassModal((prev) => ({ ...prev, refundAmount: Number(e.target.value) || 0 }))}
+                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono font-bold text-slate-800 outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 space-y-2">
+                      <label className="block font-bold text-rose-900">Mức trừ điểm tín nhiệm Karma của gia sư</label>
+                      <select
+                        value={karmaPenalty}
+                        onChange={(e) => setVerdictClassModal((prev) => ({ ...prev, karmaPenalty: Number(e.target.value) }))}
+                        className="w-full px-3 py-2 bg-white border border-rose-200 rounded-xl font-semibold text-slate-800 outline-none focus:border-rose-500 cursor-pointer"
+                      >
+                        <option value={0}>Không trừ điểm (0 điểm)</option>
+                        <option value={5}>Trừ nhẹ (-5 điểm)</option>
+                        <option value={10}>Trừ trung bình (-10 điểm)</option>
+                        <option value={15}>Trừ nặng (-15 điểm)</option>
+                      </select>
+                      <p className="text-[11px] text-rose-700">
+                        Điểm trừ sẽ tự động ghi vào lịch sử tín nhiệm kèm lý do kết luận và gửi thông báo tới gia sư.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Ghi chú kết luận */}
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    3. Ghi chú kết luận của Admin {isPendingTutorOverride && <span className="text-rose-600">* (Bắt buộc)</span>}
+                  </label>
+                  <textarea
+                    rows={2}
+                    required={isPendingTutorOverride}
+                    value={note}
+                    onChange={(e) => setVerdictClassModal((prev) => ({ ...prev, note: e.target.value }))}
+                    placeholder={
+                      isPendingTutorOverride
+                        ? 'VD: Đã gọi điện xác minh trực tiếp với gia sư / Gia sư không nghe máy quá 24h...'
+                        : isReplace
+                          ? 'VD: Đóng lớp cũ giữ đối soát, tạo yêu cầu tuyển gia sư mới lên bảng tin...'
+                          : 'VD: Phụ huynh và gia sư thống nhất kết thúc lớp...'
+                    }
+                    className={`w-full p-3 bg-slate-50 border rounded-xl outline-none focus:border-indigo-500 ${
+                      isPendingTutorOverride && !note.trim() ? 'border-amber-300' : 'border-slate-200'
+                    }`}
+                  />
+                </div>
+
+                <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-[11px] leading-relaxed">
+                  {isReplace
+                    ? 'Hành động này sẽ đóng lớp cũ (giữ nguyên gia sư cũ & lịch sử buổi đã dạy), hủy các buổi tương lai và tự động mở lại yêu cầu tìm gia sư mới lên bảng tin.'
+                    : 'Hành động này sẽ chuyển lớp sang Đã kết thúc, hủy các buổi chưa học và giữ nguyên toàn bộ lịch sử buổi đã dạy & đối soát học phí.'}
+                </div>
+              </form>
+
+              {/* Fixed Footer */}
+              <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => setVerdictClassModal((prev) => ({ ...prev, isOpen: false }))}
+                  className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-xl cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  form="admin-class-verdict-form"
+                  disabled={submitBlocked}
+                  title={
+                    isPendingTutorOverride && (!overridePendingTutor || !note.trim())
+                      ? 'Vui lòng tích xác minh và nhập ghi chú kết luận trước khi chốt'
+                      : undefined
+                  }
+                  className={`px-5 py-2 text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                    isReplace ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-rose-600 hover:bg-rose-700'
+                  }`}
+                >
+                  {loading
+                    ? 'Đang xử lý...'
+                    : isReplace
+                      ? 'Xác nhận Đổi Gia Sư Mới'
+                      : 'Xác nhận Đóng lớp'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* MODAL: CHI TIẾT YÊU CẦU HỦY LỚP / ĐỔI GIA SƯ */}
+      {selectedWarrantyDetail && (() => {
+        const cls = selectedWarrantyDetail;
+        const isCloseReq = cls.requestType === 'CLOSE_CLASS';
+        const tutorDec = cls.tutorDecision || 'PENDING';
+        const recon = cls.reconciliation;
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setSelectedWarrantyDetail(null)}
+          >
+            <div
+              className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0 bg-slate-50/70">
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      isCloseReq ? 'bg-rose-50 text-rose-600' : 'bg-indigo-50 text-indigo-600'
+                    }`}
+                  >
+                    {isCloseReq ? <AlertTriangle size={19} /> : <RefreshCw size={18} />}
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-base font-extrabold text-slate-800">
+                        {isCloseReq ? 'Chi Tiết Yêu Cầu Hủy Lớp' : 'Chi Tiết Yêu Cầu Đổi Gia Sư'}
+                      </h4>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          tutorDec === 'AGREED'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : tutorDec === 'DISPUTED'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                        }`}
+                      >
+                        {tutorDec === 'AGREED'
+                          ? 'GS đã đồng ý'
+                          : tutorDec === 'DISPUTED'
+                            ? 'GS phản đối'
+                            : 'Chờ GS xác nhận'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Mã lớp <span className="font-mono font-bold text-indigo-600">#{cls.id.slice(0, 8)}</span> •{' '}
+                      <strong>{cls.tutorRequest?.subject || 'Môn học'}</strong> ({cls.tutorRequest?.grade || cls.student?.grade || '—'})
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedWarrantyDetail(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="p-6 overflow-y-auto space-y-4 text-xs">
+                {/* Thông tin các bên */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Học sinh</div>
+                    <div className="font-bold text-slate-800 mt-0.5">{cls.student?.fullName || '—'}</div>
+                    <div className="text-[11px] text-slate-500">{cls.tutorRequest?.grade || cls.student?.grade || '—'}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Phụ huynh</div>
+                    <div className="font-bold text-slate-800 mt-0.5">{cls.parent?.fullName || '—'}</div>
+                    {cls.parent?.user?.phone && (
+                      <div className="text-[11px] font-mono text-slate-500">{cls.parent.user.phone}</div>
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Gia sư hiện tại</div>
+                    <div className="font-bold text-indigo-700 mt-0.5">{cls.tutor?.fullName || 'Chưa rõ'}</div>
+                    {cls.tutor?.user?.phone && (
+                      <div className="text-[11px] font-mono text-slate-500">{cls.tutor.user.phone}</div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Lý do phụ huynh */}
+                <div
+                  className={`p-4 rounded-xl border space-y-1.5 ${
+                    isCloseReq ? 'bg-rose-50/70 border-rose-200 text-rose-950' : 'bg-indigo-50/70 border-indigo-200 text-indigo-950'
+                  }`}
+                >
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider opacity-80">
+                    Lý do phụ huynh gửi ({isCloseReq ? 'Yêu cầu hủy lớp' : 'Yêu cầu đổi gia sư mới'})
+                  </div>
+                  <p className="text-xs leading-relaxed whitespace-pre-line">
+                    {cls.cancelReason || 'Không có mô tả chi tiết.'}
+                  </p>
+                </div>
+
+                {/* Phản hồi từ gia sư */}
+                <div
+                  className={`p-4 rounded-xl border space-y-1.5 ${
+                    tutorDec === 'AGREED'
+                      ? 'bg-emerald-50/60 border-emerald-200 text-emerald-950'
+                      : tutorDec === 'DISPUTED'
+                        ? 'bg-rose-50/60 border-rose-200 text-rose-950'
+                        : 'bg-amber-50/60 border-amber-200 text-amber-950'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider opacity-80">
+                      Xác nhận &amp; Phản hồi từ Gia sư
+                    </span>
+                    <span className="text-[11px] font-bold">
+                      {tutorDec === 'AGREED'
+                        ? 'Đã đồng ý kết thúc / bàn giao'
+                        : tutorDec === 'DISPUTED'
+                          ? 'Phản đối — yêu cầu Admin phân xử'
+                          : 'Đang chờ gia sư phản hồi'}
+                    </span>
+                  </div>
+                  {cls.tutorNote ? (
+                    <p className="text-xs leading-relaxed italic whitespace-pre-line">“{cls.tutorNote}”</p>
+                  ) : (
+                    <p className="text-[11px] opacity-75">
+                      {tutorDec === 'PENDING'
+                        ? 'Gia sư chưa bấm xác nhận trên hệ thống. Admin vẫn có thể xem xét và phân xử trực tiếp.'
+                        : 'Gia sư không để lại ghi chú bổ sung.'}
+                    </p>
+                  )}
+                </div>
+
+                {/* Đối soát buổi học & học phí */}
+                {recon && (
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                      Đối soát buổi học &amp; Học phí
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div className="text-[10px] text-slate-400">Buổi đã xác nhận</div>
+                        <div className="text-sm font-extrabold text-slate-800 mt-0.5">{recon.confirmedCount} buổi</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div className="text-[10px] text-slate-400">Chờ PH duyệt</div>
+                        <div className="text-sm font-extrabold text-amber-700 mt-0.5">{recon.attendedCount} buổi</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div className="text-[10px] text-slate-400">Buổi tương lai sẽ hủy</div>
+                        <div className="text-sm font-extrabold text-rose-700 mt-0.5">{recon.scheduledFutureCount} buổi</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <div className="text-[10px] text-slate-400">Học phí đã xác nhận</div>
+                        <div className="text-sm font-mono font-extrabold text-emerald-700 mt-0.5">
+                          {Number(recon.estimatedConfirmedFee || 0).toLocaleString('vi-VN')} đ
+                        </div>
+                      </div>
+                    </div>
+                    {recon.isWithinFirstMonthQuota && Number(recon.suggestedRefundAmount || 0) > 0 && (
+                      <div className="px-3.5 py-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-[11px]">
+                        Lớp kết thúc trong tháng đầu ({recon.taughtCount}/{recon.firstMonthTargetSessions} buổi): gợi ý hoàn cọc theo tỷ lệ nếu không do lỗi gia sư là{' '}
+                        <strong className="font-mono">{Number(recon.suggestedRefundAmount).toLocaleString('vi-VN')} đ</strong>.
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-end gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedWarrantyDetail(null);
+                      setConfirmModal({
+                        isOpen: true,
+                        title: isCloseReq ? 'Từ chối yêu cầu hủy lớp' : 'Từ chối yêu cầu đổi gia sư',
+                        message: `Bạn muốn từ chối yêu cầu cho lớp ${cls.tutorRequest?.subject || ''} (HS: ${cls.student?.fullName || ''}) và giữ nguyên lớp tiếp tục?`,
+                        isDestructive: false,
+                        onConfirm: () => handleResolveWarranty(cls.id, 'DISMISS'),
+                      });
+                    }}
+                    className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Từ chối (Giữ lớp)
+                  </button>
+                  {!isCloseReq ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedWarrantyDetail(null);
+                        openClassVerdictModal(cls, 'REPLACE_TUTOR', false);
+                      }}
+                      className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      Phân xử &amp; Đổi Gia Sư
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedWarrantyDetail(null);
+                        openClassVerdictModal(cls, 'CLOSE_CLASS', false);
+                      }}
+                      className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      Phân xử &amp; Đóng lớp
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

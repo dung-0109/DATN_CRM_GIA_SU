@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
 import AnimatedStudyBackground from '../components/AnimatedStudyBackground';
 import ThemeToggle from '../components/ThemeToggle';
 import {
@@ -209,6 +210,16 @@ export default function LandingPage() {
   const [showcaseTab, setShowcaseTab] = useState<'TUTORS' | 'CLASSES'>('TUTORS');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [featuredReviews, setFeaturedReviews] = useState<any[]>([]);
+
+  useEffect(() => {
+    api
+      .get('/api/v1/crm/public/reviews?limit=6')
+      .then((res) => {
+        if (Array.isArray(res.data)) setFeaturedReviews(res.data);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -303,7 +314,7 @@ export default function LandingPage() {
                   to="/register"
                   className="px-4 py-2 bg-gradient-to-r from-indigo-600 to-sky-500 hover:from-indigo-500 hover:to-sky-400 text-white text-xs font-bold rounded-xl shadow-md shadow-indigo-500/20 transition-all"
                 >
-                  Bắt đầu miễn phí
+                  Đăng ký
                 </Link>
               </div>
             )}
@@ -345,7 +356,7 @@ export default function LandingPage() {
                   onClick={() => setMobileMenuOpen(false)}
                   className="py-2.5 text-center rounded-xl text-xs font-bold text-white bg-indigo-600"
                 >
-                  Bắt đầu miễn phí
+                  Đăng ký
                 </Link>
               </div>
             )}
@@ -929,14 +940,57 @@ export default function LandingPage() {
         </Reveal>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {TESTIMONIALS.map((item, idx) => (
-            <Reveal key={item.author} delay={idx * 90}>
+          {(featuredReviews.length > 0
+            ? featuredReviews.map((rev, idx) => {
+                const palettes = [
+                  'from-indigo-500 to-violet-500',
+                  'from-emerald-500 to-teal-500',
+                  'from-amber-500 to-orange-500',
+                ];
+                const author = rev.parent?.fullName || 'Phụ huynh';
+                const parts = author.trim().split(/\s+/);
+                const initials =
+                  ((parts[0]?.[0] || '') + (parts[parts.length - 1]?.[0] || '')).toUpperCase() || 'PH';
+                const subject = rev.class?.tutorRequest?.subject;
+                const grade = rev.class?.tutorRequest?.grade;
+                const tutorName = rev.tutor?.fullName;
+                const role = [
+                  subject ? `Lớp ${subject}${grade ? ` (${grade})` : ''}` : 'Phụ huynh học sinh',
+                  tutorName ? `GS. ${tutorName}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' • ');
+                return {
+                  key: rev.id,
+                  rating: Math.max(1, Math.min(5, Math.round(Number(rev.rating || 5)))),
+                  quote: rev.comment || 'Gia sư giảng dạy tận tâm, nhiệt tình và đúng giờ.',
+                  author,
+                  role,
+                  initials,
+                  avatarCls: palettes[idx % palettes.length],
+                };
+              })
+            : TESTIMONIALS.map((t) => ({
+                key: t.author,
+                rating: 5,
+                quote: t.quote,
+                author: t.author,
+                role: t.role,
+                initials: t.initials,
+                avatarCls: t.avatarCls,
+              }))
+          ).map((item, idx) => (
+            <Reveal key={item.key} delay={idx * 90}>
               <div className="bg-white rounded-[1.75rem] border border-slate-200/80 p-6 shadow-sm hover:shadow-lg transition-all space-y-4 h-full flex flex-col justify-between">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-0.5 text-amber-400">
                       {[1, 2, 3, 4, 5].map((i) => (
-                        <Star key={i} size={14} className="fill-amber-400" />
+                        <Star
+                          key={i}
+                          size={14}
+                          className={i <= item.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-200'}
+                        />
                       ))}
                     </div>
                     <Quote size={20} className="text-indigo-100" />

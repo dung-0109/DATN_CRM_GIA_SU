@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams, useParams } from 'react-router-dom';
 import api from '../../services/api';
 import {
   BookOpen,
@@ -21,6 +21,9 @@ import {
   PhoneCall,
 } from 'lucide-react';
 import PageTemplate from '../../components/PageTemplate';
+import LocationSelector from '../../components/LocationSelector';
+import { calculateDepositAmount } from '../../utils/deposit';
+import { normalizeProvinceName, normalizeDistrictName } from '../../data/vietnamLocations';
 import toast from 'react-hot-toast';
 
 interface Student {
@@ -54,12 +57,13 @@ const SHIFTS = [
   { key: 'TOI', label: 'Tối', time: '19:00 - 22:00', icon: '🌙' },
 ];
 
-const SUBJECT_PRESETS = ['Toán', 'Tiếng Việt / Ngữ Văn', 'Tiếng Anh', 'Vật Lý', 'Hóa Học', 'Sinh Học', 'Tin Học'];
+const SUBJECT_PRESETS = ['Toán', 'Tiếng Việt / Ngữ Văn', 'Tiếng Anh', 'Vật Lý', 'Hóa Học', 'Sinh Học', 'Tin Học', 'Rèn chữ / Tiền tiểu học'];
 const BUDGET_PRESETS = [150000, 200000, 250000, 300000, 350000];
-const DEPOSIT_PER_WEEKLY_SESSION = 250000;
 
 export default function RequestTutor() {
   const [searchParams] = useSearchParams();
+  const { requestId: editRequestId } = useParams<{ requestId?: string }>();
+  const isEditMode = Boolean(editRequestId);
   const navigate = useNavigate();
 
   const [students, setStudents] = useState<Student[]>([]);
@@ -83,6 +87,8 @@ export default function RequestTutor() {
   const [tutorTypePref, setTutorTypePref] = useState('ANY');
   const [tutorGenderPref, setTutorGenderPref] = useState('ANY');
   const [learningMode, setLearningMode] = useState('OFFLINE');
+  const [province, setProvince] = useState('');
+  const [district, setDistrict] = useState('');
   const [address, setAddress] = useState('');
   const [requirements, setRequirements] = useState('');
 
@@ -94,9 +100,6 @@ export default function RequestTutor() {
   const applyStudentDefaults = (chosen: Student) => {
     setStudentId(chosen.id);
     if (chosen.grade) setGrade(chosen.grade);
-    if (chosen.subjectsNeeded) {
-      setSubject(chosen.subjectsNeeded.split(',')[0].trim());
-    }
     const parts: string[] = [];
     if (chosen.targetGoal) parts.push(`Mục tiêu: ${chosen.targetGoal}`);
     if (chosen.learningStyle) parts.push(`Bộ sách đang học: ${chosen.learningStyle}`);
@@ -109,9 +112,10 @@ export default function RequestTutor() {
     const initData = async () => {
       setFetchLoading(true);
       try {
-        const [studentsRes, parentRes] = await Promise.allSettled([
+        const [studentsRes, parentRes, myReqsRes] = await Promise.allSettled([
           api.get('/api/v1/students'),
           api.get('/api/v1/crm/parent/profile'),
+          editRequestId ? api.get('/api/v1/tutor-requests/my') : Promise.resolve({ data: [] }),
         ]);
 
         let studentList: Student[] = [];
@@ -122,8 +126,65 @@ export default function RequestTutor() {
 
         if (parentRes.status === 'fulfilled' && parentRes.value.data) {
           const p = parentRes.value.data;
-          const fullAddr = [p.address, p.district, p.province].filter(Boolean).join(', ');
-          if (fullAddr) setAddress(fullAddr);
+          const cleanProv = p.province && p.province !== 'Chưa cập nhật' ? normalizeProvinceName(p.province) : '';
+          const cleanDist = p.district && p.district !== 'Chưa cập nhật' ? normalizeDistrictName(p.district, cleanProv) : '';
+          if (cleanProv) setProvince(cleanProv);
+          if (cleanDist) setDistrict(cleanDist);
+          if (p.address && p.address !== 'Chưa cập nhật') {
+            setAddress(p.address);
+          }
+        }
+
+        if (editRequestId) {
+          const list =
+            myReqsRes.status === 'fulfilled' && Array.isArray(myReqsRes.value.data)
+              ? myReqsRes.value.data
+              : [];
+          const existing = list.find((r: any) => r.id === editRequestId);
+          if (!existing) {
+            toast.error('Không tìm thấy bản nháp cần chỉnh sửa');
+            navigate('/client/requests', { replace: true });
+            return;
+          }
+          if (existing.status !== 'DRAFT') {
+            toast.error('Chỉ có thể chỉnh sửa yêu cầu đang ở trạng thái Lưu nháp');
+            navigate(`/client/requests/${existing.id}`, { replace: true });
+            return;
+          }
+          setStudentId(existing.studentId || existing.student?.id || '');
+          setSubject(existing.subject || '');
+          setGrade(existing.grade || '');
+          setSessionsPerWeek(Number(existing.sessionsPerWeek || 2));
+          setBudgetPerSession(Number(existing.budgetPerSession || 200000));
+          setTutorGenderPref(existing.tutorGenderPref || 'ANY');
+          setTutorTypePref(existing.tutorTypePref || 'ANY');
+          setLearningMode(existing.learningMode || 'OFFLINE');
+          if (existing.province) setProvince(normalizeProvinceName(existing.province));
+          if (existing.district) setDistrict(normalizeDistrictName(existing.district, existing.province));
+          if (existing.address && existing.address !== 'Online') setAddress(existing.address);
+          setRequirements(existing.requirements || '');
+
+          const notes = String(existing.scheduleNotes || '');
+          const durMatch = notes.match(/Thời lượng:\s*(\d+)\s*phút/i);
+          if (durMatch) setSessionDurationMinutes(Number(durMatch[1]));
+          if (/Thỏa thuận linh hoạt/i.test(notes)) {
+            setFlexibleSchedule(true);
+            setSelectedSlots([]);
+          } else {
+            const slotsMatch = notes.match(/Ca rảnh:\s*([^|]+)/i);
+            if (slotsMatch) {
+              setFlexibleSchedule(false);
+              setSelectedSlots(
+                slotsMatch[1]
+                  .split(';')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              );
+            }
+          }
+          const customNoteMatch = notes.match(/Giờ cụ thể:\s*(.+)$/i);
+          if (customNoteMatch) setCustomScheduleNote(customNoteMatch[1].trim());
+          return;
         }
 
         const paramStudentId = searchParams.get('studentId');
@@ -141,7 +202,7 @@ export default function RequestTutor() {
     };
 
     initData();
-  }, [searchParams]);
+  }, [searchParams, editRequestId, navigate]);
 
   const handleStudentChange = (id: string) => {
     const chosen = students.find((s) => s.id === id);
@@ -200,8 +261,7 @@ export default function RequestTutor() {
 
   const formatVND = (amount: number) => new Intl.NumberFormat('vi-VN').format(amount) + ' đ';
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitRequest = async (isDraft: boolean) => {
     setError(null);
     setSuccess(null);
 
@@ -210,12 +270,18 @@ export default function RequestTutor() {
       return;
     }
 
-    if (learningMode === 'OFFLINE' && !address.trim()) {
-      setError('Vui lòng nhập địa chỉ học tại nhà để trung tâm điều phối gia sư gần khu vực');
-      return;
+    if (!isDraft && learningMode === 'OFFLINE') {
+      if (!province.trim() || !district.trim()) {
+        setError('Vui lòng chọn Tỉnh / Thành phố và Quận / Huyện để trung tâm lọc gia sư đúng khu vực');
+        return;
+      }
+      if (!address.trim()) {
+        setError('Vui lòng nhập địa chỉ cụ thể (số nhà, ngõ/đường, phường/xã) để điều phối gia sư');
+        return;
+      }
     }
 
-    if (!flexibleSchedule) {
+    if (!isDraft && !flexibleSchedule) {
       if (selectedSlots.length === 0) {
         setError('Vui lòng chọn các ca rảnh của bé trong tuần hoặc chọn chế độ "Hai bên tự thỏa thuận lịch sau"');
         return;
@@ -229,7 +295,7 @@ export default function RequestTutor() {
     }
 
     let finalScheduleNotes = `Thời lượng: ${sessionDurationMinutes} phút/buổi`;
-    if (flexibleSchedule) {
+    if (flexibleSchedule || (isDraft && selectedSlots.length === 0)) {
       finalScheduleNotes += ' | Thỏa thuận linh hoạt với gia sư sau';
     } else {
       finalScheduleNotes += ` | Ca rảnh: ${selectedSlots.join('; ')}`;
@@ -241,8 +307,7 @@ export default function RequestTutor() {
 
     setLoading(true);
     try {
-      await api.post('/api/v1/tutor-requests', {
-        studentId,
+      const payload = {
         subject: subject.trim(),
         grade: grade.trim(),
         scheduleNotes: finalScheduleNotes,
@@ -250,17 +315,42 @@ export default function RequestTutor() {
         budgetPerSession: Number(budgetPerSession),
         tutorGenderPref,
         learningMode,
-        address: learningMode === 'OFFLINE' ? address.trim() : 'Online',
+        province: learningMode === 'OFFLINE' ? (province.trim() || undefined) : undefined,
+        district: learningMode === 'OFFLINE' ? (district.trim() || undefined) : undefined,
+        address: learningMode === 'OFFLINE' ? (address.trim() || undefined) : 'Online',
         tutorTypePref,
         requirements: requirements.trim() || undefined,
-      });
+      };
 
-      const msg = 'Gửi yêu cầu tìm gia sư thành công! Trung tâm sẽ sàng lọc và đề xuất gia sư phù hợp cho bạn.';
+      if (editRequestId) {
+        await api.put(`/api/v1/tutor-requests/${editRequestId}`, payload);
+        if (!isDraft) {
+          await api.post(`/api/v1/tutor-requests/${editRequestId}/submit`);
+        }
+      } else {
+        await api.post('/api/v1/tutor-requests', {
+          studentId,
+          ...payload,
+          isDraft,
+        });
+      }
+
+      const msg = isDraft
+        ? editRequestId
+          ? 'Đã cập nhật bản nháp thành công!'
+          : 'Đã lưu bản nháp! Bạn có thể chỉnh sửa và gửi duyệt sau tại mục Yêu cầu tìm gia sư của tôi.'
+        : 'Đã gửi yêu cầu! Yêu cầu đang chờ Admin duyệt đăng lên bảng tin tuyển gia sư.';
       setSuccess(msg);
-      toast.success('Đã gửi yêu cầu tìm gia sư!');
+      toast.success(
+        isDraft
+          ? editRequestId
+            ? 'Đã cập nhật bản nháp!'
+            : 'Đã lưu bản nháp!'
+          : 'Đã gửi yêu cầu chờ Admin duyệt!',
+      );
       setTimeout(() => {
-        navigate('/client/requests');
-      }, 1200);
+        navigate(isDraft ? '/client/requests?status=DRAFT' : '/client/requests');
+      }, 900);
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Có lỗi xảy ra khi tạo yêu cầu';
       setError(Array.isArray(msg) ? msg.join(', ') : msg);
@@ -270,14 +360,23 @@ export default function RequestTutor() {
     }
   };
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitRequest(false);
+  };
+
   const selectedStudentObj = students.find((s) => s.id === studentId);
   const estimatedMonthlyCost = (Number(budgetPerSession) || 0) * (Number(sessionsPerWeek) || 0) * 4;
-  const expectedTutorDeposit = (Number(sessionsPerWeek) || 0) * DEPOSIT_PER_WEEKLY_SESSION;
+  const expectedTutorDeposit = calculateDepositAmount(budgetPerSession, sessionsPerWeek);
 
   return (
     <PageTemplate
-      title="Đăng Ký Tìm Gia Sư"
-      subtitle="Tạo yêu cầu tìm gia sư dạy kèm theo nhu cầu học tập và lịch rảnh của con"
+      title={isEditMode ? 'Chỉnh Sửa Bản Nháp Tìm Gia Sư' : 'Đăng Ký Tìm Gia Sư'}
+      subtitle={
+        isEditMode
+          ? 'Cập nhật lại thông tin bản nháp trước khi gửi chờ Admin duyệt đăng'
+          : 'Tạo yêu cầu tìm gia sư dạy kèm theo nhu cầu học tập và lịch rảnh của con'
+      }
       badge="Phụ Huynh"
     >
       <div className="w-full space-y-5 text-left font-sans text-slate-700">
@@ -381,7 +480,9 @@ export default function RequestTutor() {
                   </label>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Môn học cần kèm *</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Môn học cần kèm * <span className="text-[11px] font-normal text-slate-400">(1 yêu cầu / 1 môn / 1 lớp)</span>
+                      </label>
                       <input
                         type="text"
                         required
@@ -529,7 +630,7 @@ export default function RequestTutor() {
                         ))}
                       </div>
                       <p className="text-[11px] text-slate-400 mt-1.5">
-                        Cọc cam kết cho gia sư: {formatVND(DEPOSIT_PER_WEEKLY_SESSION)}/buổi/tuần
+                        Cọc cam kết cho gia sư: 40% học phí dự tính tháng
                       </p>
                     </div>
 
@@ -648,7 +749,7 @@ export default function RequestTutor() {
                         <div className={`text-xs font-bold ${!flexibleSchedule ? 'text-indigo-700' : 'text-slate-700'}`}>
                           Chọn ca rảnh theo tuần
                         </div>
-                        <div className="text-[11px] text-slate-400">Chọn Sáng/Chiều/Tối bé có thể học</div>
+                        <div className="text-[11px] text-slate-400">Chọn thứ và khung giờ cụ thể</div>
                       </div>
                     </button>
 
@@ -866,25 +967,36 @@ export default function RequestTutor() {
                   </div>
 
                   {learningMode === 'OFFLINE' && (
-                    <div className="space-y-1">
-                      <label className="block text-xs font-semibold text-slate-700">Địa chỉ nhà dạy kèm *</label>
-                      <div className="relative">
-                        <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
-                          <MapPin size={15} />
-                        </span>
-                        <input
-                          type="text"
-                          required
-                          maxLength={255}
-                          placeholder="Số nhà, ngõ/đường, Phường/Xã, Quận/Huyện..."
-                          value={address}
-                          onChange={(e) => setAddress(e.target.value)}
-                          className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                        />
+                    <div className="space-y-3 p-4 bg-slate-50/70 border border-slate-200/80 rounded-xl">
+                      <LocationSelector
+                        province={province}
+                        district={district}
+                        onProvinceChange={setProvince}
+                        onDistrictChange={setDistrict}
+                        required
+                      />
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-bold text-slate-600">
+                          Địa chỉ cụ thể (số nhà, đường, phường/xã) <span className="text-rose-500">*</span>
+                        </label>
+                        <div className="relative">
+                          <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                            <MapPin size={15} />
+                          </span>
+                          <input
+                            type="text"
+                            required
+                            maxLength={255}
+                            placeholder="VD: Số 12, ngõ 45 đường Xuân Thủy, phường Dịch Vọng Hậu"
+                            value={address}
+                            onChange={(e) => setAddress(e.target.value)}
+                            className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                        <p className="text-[11px] text-slate-400">
+                          Số nhà & SĐT được bảo mật — bảng tin gia sư chỉ hiển thị Quận/Huyện và Tỉnh/Thành phố cho tới khi bạn duyệt hồ sơ và gia sư nộp cọc.
+                        </p>
                       </div>
-                      <p className="text-[11px] text-slate-400">
-                        Địa chỉ chi tiết được bảo mật, chỉ mở khóa cho gia sư sau khi bạn duyệt hồ sơ và gia sư nộp cọc.
-                      </p>
                     </div>
                   )}
                 </div>
@@ -904,24 +1016,34 @@ export default function RequestTutor() {
                   />
                 </div>
 
-                {/* SUBMIT */}
-                <div className="pt-3 border-t border-slate-100">
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 text-sm cursor-pointer"
-                  >
-                    {loading ? (
-                      <Loader size={18} className="animate-spin" />
-                    ) : (
-                      <>
-                        <span>Gửi Yêu Cầu Tìm Gia Sư</span>
-                        <Send size={15} />
-                      </>
-                    )}
-                  </button>
-                  <p className="text-center text-[11px] text-slate-400 mt-2">
-                    Sau khi gửi, trung tâm sẽ kiểm duyệt và đề xuất hồ sơ gia sư phù hợp để bạn xem xét duyệt.
+                {/* SUBMIT & SAVE DRAFT */}
+                <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => submitRequest(true)}
+                      className="sm:col-span-1 py-3 bg-white hover:bg-slate-50 border border-slate-300 disabled:opacity-50 text-slate-700 font-semibold rounded-xl transition-all flex items-center justify-center gap-2 text-sm cursor-pointer"
+                    >
+                      <span>Lưu nháp</span>
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="sm:col-span-2 py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 text-sm cursor-pointer"
+                    >
+                      {loading ? (
+                        <Loader size={18} className="animate-spin" />
+                      ) : (
+                        <>
+                          <span>Gửi Chờ Admin Duyệt</span>
+                          <Send size={15} />
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <p className="text-center text-[11px] text-slate-400">
+                    Lưu nháp chỉ hiển thị riêng cho bạn để chỉnh sửa thêm. Sau khi gửi, yêu cầu sẽ ở trạng thái <strong className="text-slate-600">Chờ Admin duyệt đăng</strong> trước khi hiển thị cho gia sư ứng tuyển.
                   </p>
                 </div>
               </form>
