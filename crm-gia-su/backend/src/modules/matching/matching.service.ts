@@ -1,9 +1,10 @@
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException, ConflictException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
-import { Prisma, RequestStatus, ApplicationStatus, ClassStatus, TransactionType, TransactionStatus, RefundStatus, NotificationType } from '@prisma/client';
+import { Prisma, RequestStatus, ApplicationStatus, ClassStatus, TransactionType, TransactionStatus, RefundStatus, NotificationType, UserRole } from '@prisma/client';
 import {
   findScheduleOverlap,
   findSlotListOverlap,
+  isValidVnDayOfWeek,
   normalizeDayOfWeek,
   parseScheduleNotesSlots,
   parseScheduleNotesSlotsWithShifts,
@@ -18,6 +19,7 @@ import {
   resolvePagination,
 } from '../../common/dto/pagination.dto';
 import { calculateDepositAmount } from '../../common/utils/deposit.util';
+import { decryptText } from '../../common/utils/crypto.util';
 
 @Injectable()
 export class MatchingService {
@@ -201,6 +203,7 @@ export class MatchingService {
         status: 'ACTIVE',
         approvalStatus: 'APPROVED',
         deletedAt: null,
+        user: { isActive: true, deletedAt: null },
       },
       include: {
         tutorSubjects: { where: { deletedAt: null } },
@@ -543,7 +546,29 @@ export class MatchingService {
       throw new BadRequestException('Yêu cầu này đã được hủy hoặc từ chối trước đó');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const txResult = await this.prisma.$transaction(async (tx) => {
+      const mergedRequirements = request.requirements
+        ? `${request.requirements}\n[Admin từ chối: ${cleanReason}]`
+        : `[Admin từ chối: ${cleanReason}]`;
+
+      // Atomic conditional update chống bấm đúp tạo 2 phiếu hoàn cọc
+      const lockRes = await tx.tutorRequest.updateMany({
+        where: {
+          id: requestId,
+          status: { notIn: [RequestStatus.MATCHED, RequestStatus.CANCELLED] },
+        },
+        data: {
+          status: RequestStatus.CANCELLED,
+          depositPaid: false,
+          depositReceiptUrl: null,
+          depositSubmittedAt: null,
+          requirements: mergedRequirements,
+        },
+      });
+      if (lockRes.count === 0) {
+        throw new ConflictException('Yêu cầu đã thay đổi trạng thái hoặc đã bị từ chối trước đó');
+      }
+
       let refundCreated = false;
       if (request.depositPaid && request.proposedTutorId) {
         const depositAmount = Number(request.depositAmount || calculateDepositAmount(request.budgetPerSession, request.sessionsPerWeek));
@@ -577,18 +602,7 @@ export class MatchingService {
         refundCreated = true;
       }
 
-      const mergedRequirements = request.requirements
-        ? `${request.requirements}\n[Admin từ chối: ${cleanReason}]`
-        : `[Admin từ chối: ${cleanReason}]`;
-
-      const updated = await tx.tutorRequest.update({
-        where: { id: requestId },
-        data: {
-          status: RequestStatus.CANCELLED,
-          depositPaid: false,
-          requirements: mergedRequirements,
-        },
-      });
+      const updated = await tx.tutorRequest.findUnique({ where: { id: requestId } });
 
       await tx.notification.create({
         data: {
@@ -600,15 +614,6 @@ export class MatchingService {
         },
       });
 
-      await this.auditLog?.log({
-        userId: adminUserId,
-        action: 'TUTOR_REQUEST_REJECTED',
-        entityType: 'TutorRequest',
-        entityId: requestId,
-        oldValue: { status: request.status },
-        newValue: { status: RequestStatus.CANCELLED, reason: cleanReason, refundCreated },
-      });
-
       return {
         message: refundCreated
           ? 'Đã từ chối yêu cầu và tự động tạo phiếu hoàn cọc 100% cho gia sư.'
@@ -617,6 +622,17 @@ export class MatchingService {
         request: updated,
       };
     });
+
+    await this.auditLog?.log({
+      userId: adminUserId,
+      action: 'TUTOR_REQUEST_REJECTED',
+      entityType: 'TutorRequest',
+      entityId: requestId,
+      oldValue: { status: request.status },
+      newValue: { status: RequestStatus.CANCELLED, reason: cleanReason, refundCreated: txResult.refundCreated },
+    });
+
+    return txResult;
   }
 
   // 3. Admin gán / đề xuất Gia sư cho yêu cầu
@@ -625,13 +641,22 @@ export class MatchingService {
       where: { id: requestId },
       include: { classApplications: { where: { deletedAt: null } } },
     });
-    if (!request) throw new NotFoundException('Yêu cầu không tồn tại');
-    if (request.status === RequestStatus.MATCHED || request.status === RequestStatus.CANCELLED) {
-      throw new BadRequestException('Lớp học đã đóng hoặc đã được ghép gia sư');
+    if (!request || request.deletedAt) throw new NotFoundException('Yêu cầu không tồn tại');
+    if (
+      request.status === RequestStatus.MATCHED ||
+      request.status === RequestStatus.CANCELLED ||
+      request.status === RequestStatus.DRAFT
+    ) {
+      throw new BadRequestException('Yêu cầu đã đóng, đã chốt lớp hoặc đang ở trạng thái bản nháp');
     }
     if (request.depositPaid && request.proposedTutorId) {
       throw new BadRequestException(
-        'Gia sư hiện tại đã nộp cọc cho yêu cầu này. Vui lòng dùng chức năng Ghép lại (Rematch) để hoàn cọc trước khi đề xuất gia sư khác.',
+        'Gia sư hiện tại đã nộp cọc cho yêu cầu này. Vui lòng dùng chức năng Ghép lại (Rematch) hoặc Phân xử trước khi đề xuất gia sư khác.',
+      );
+    }
+    if (!request.depositPaid && request.depositReceiptUrl && request.proposedTutorId) {
+      throw new BadRequestException(
+        'Gia sư hiện tại đã tải biên lai nộp cọc đang chờ đối soát. Vui lòng duyệt hoặc từ chối bill trước khi đổi gia sư.',
       );
     }
 
@@ -644,10 +669,18 @@ export class MatchingService {
       );
     }
 
-    const tutor = await this.prisma.tutor.findUnique({ where: { id: tutorId } });
-    if (!tutor) throw new NotFoundException('Không tìm thấy thông tin gia sư');
-    if (tutor.status === 'BANNED' || tutor.approvalStatus !== 'APPROVED') {
+    const tutor = await this.prisma.tutor.findFirst({
+      where: { id: tutorId, deletedAt: null },
+      include: { user: { select: { isActive: true, deletedAt: true } } },
+    });
+    if (!tutor || tutor.user?.deletedAt) throw new NotFoundException('Không tìm thấy thông tin gia sư');
+    if (tutor.status === 'BANNED' || tutor.approvalStatus !== 'APPROVED' || tutor.user?.isActive === false) {
       throw new BadRequestException('Gia sư này chưa được duyệt hồ sơ hoặc đang bị khóa, không thể đề xuất nhận lớp');
+    }
+    if ((tutor.karmaScore ?? 100) < 40) {
+      throw new BadRequestException(
+        `Gia sư ${tutor.fullName} có điểm tín nhiệm Karma ${tutor.karmaScore}/150 (< 40), tạm khóa nhận lớp mới.`,
+      );
     }
 
     // Kiểm tra trùng lịch dạy nếu yêu cầu đã có khung giờ cụ thể
@@ -1049,6 +1082,8 @@ export class MatchingService {
         data: {
           status: RequestStatus.CANCELLED,
           depositPaid: false,
+          depositReceiptUrl: null,
+          depositSubmittedAt: null,
         },
       });
       if (updatedRes.count === 0) {
@@ -1153,8 +1188,20 @@ export class MatchingService {
           trialScheduleClient: null,
           trialScheduleTutor: null,
           trialDate: null,
+          trialStartTime: null,
+          trialEndTime: null,
+          trialCompleted: false,
+          trialCompletedAt: null,
+          tutorTrialNotes: null,
+          clientTrialPassed: null,
+          clientTrialFeedback: null,
+          proposedOfficialSchedules: Prisma.DbNull,
+          proposedStartDate: null,
+          tutorOfficialAccepted: null,
+          tutorOfficialNote: null,
           adminTrialVerdict: null,
           adminTrialNote: null,
+          finalSessionsPerWeek: null,
           status: RequestStatus.PUBLISHED,
           requirements: request.requirements ? `${request.requirements}\n[Từ chối GS trước: ${reason || 'Không phù hợp'}]` : `[Từ chối GS trước: ${reason || 'Không phù hợp'}]`,
         },
@@ -1232,6 +1279,70 @@ export class MatchingService {
     });
   }
 
+  // 10.1. Phụ huynh đồng ý lịch dạy thử do gia sư đề xuất đổi -> chốt lịch 2 chiều ngay (trialScheduleTutor = 'Đồng ý')
+  async acceptTutorTrialSchedule(parentId: string, requestId: string) {
+    const request = await this.prisma.tutorRequest.findFirst({
+      where: { id: requestId, parentId, deletedAt: null },
+    });
+    if (!request) throw new NotFoundException('Yêu cầu không tồn tại');
+    if (!request.depositPaid) {
+      throw new BadRequestException('Gia sư chưa hoàn thành nộp cọc, chưa thể chốt lịch dạy thử');
+    }
+    const counterText = request.trialScheduleTutor?.trim();
+    if (!counterText || counterText === 'Đồng ý') {
+      throw new BadRequestException('Gia sư chưa gửi lịch đề xuất đổi để bạn xác nhận');
+    }
+
+    // Cố gắng trích xuất giờ HH:mm và ngày dd/mm/yyyy (nếu gia sư có ghi trong đề xuất đổi lịch)
+    const timeMatches = counterText.match(/\b([01]?\d|2[0-3]):[0-5]\d\b/g) || [];
+    const parsedStart = timeMatches[0]
+      ? timeMatches[0].padStart(5, '0')
+      : request.trialStartTime;
+    const parsedEnd = timeMatches[1]
+      ? timeMatches[1].padStart(5, '0')
+      : request.trialEndTime;
+
+    let nextTrialDate = request.trialDate;
+    const dmyMatch = counterText.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/);
+    if (dmyMatch) {
+      const dd = dmyMatch[1].padStart(2, '0');
+      const mm = dmyMatch[2].padStart(2, '0');
+      const yyyy = dmyMatch[3] || String(new Date().getFullYear());
+      const candidate = this.parseVnDateTime(`${yyyy}-${mm}-${dd}`, parsedStart || '00:00');
+      if (!isNaN(candidate.getTime())) {
+        nextTrialDate = candidate;
+      }
+    }
+
+    const updated = await this.prisma.tutorRequest.update({
+      where: { id: requestId },
+      data: {
+        trialScheduleClient: counterText,
+        trialScheduleTutor: 'Đồng ý',
+        ...(nextTrialDate ? { trialDate: nextTrialDate } : {}),
+        ...(parsedStart ? { trialStartTime: parsedStart } : {}),
+        ...(parsedEnd ? { trialEndTime: parsedEnd } : {}),
+      },
+    });
+
+    if (request.proposedTutorId && this.prisma.notification?.create) {
+      await this.prisma.notification.create({
+        data: {
+          userId: request.proposedTutorId,
+          type: NotificationType.CLASS_UPDATE,
+          title: `Phụ huynh đã đồng ý lịch dạy thử (${request.subject})`,
+          content: `Lịch dạy thử đã chốt theo đề xuất của bạn: ${counterText}.`,
+          deepLink: `/tutor/trials?detailId=${requestId}`,
+        },
+      });
+    }
+
+    return {
+      message: 'Đã chốt lịch dạy thử theo đề xuất của gia sư!',
+      request: updated,
+    };
+  }
+
   // 11. Client đánh giá buổi dạy thử (Đạt -> gửi đề xuất chốt lớp 2 chiều chờ Gia sư xác nhận; Không đạt -> Admin xét)
   async evaluateTrialClient(
     parentId: string,
@@ -1306,25 +1417,44 @@ export class MatchingService {
         startDateObj = this.parseVnDateTime(startKey, '00:00');
       }
 
-      // Kiểm tra trùng lịch cố định ngay khi phụ huynh đề xuất chốt lớp
-      const validSchedules = (dto.schedules || []).filter(
-        (s) => Number.isInteger(s.dayOfWeek) && ((s.dayOfWeek >= 2 && s.dayOfWeek <= 8) || (s.dayOfWeek >= 0 && s.dayOfWeek <= 6)),
-      );
+      // Kiểm tra lịch cố định chuẩn VN (2-7, 8=CN; slotEnd > slotStart; không tự trùng; không trùng lớp khác)
+      const hasSchedulesInput = dto.schedules !== undefined;
+      const rawSchedules = Array.isArray(dto.schedules) ? dto.schedules : [];
+      if (hasSchedulesInput && rawSchedules.length === 0) {
+        throw new BadRequestException('Vui lòng chọn ít nhất 1 khung giờ học cố định trong tuần để chốt lớp');
+      }
+      const validSchedules: Array<{ dayOfWeek: number; slotStart: string; slotEnd: string }> = [];
+      for (const s of rawSchedules) {
+        if (!isValidVnDayOfWeek(s.dayOfWeek)) {
+          throw new BadRequestException(
+            `Thứ trong tuần không hợp lệ (${s.dayOfWeek}). Vui lòng dùng chuẩn VN: 2–7 (Thứ 2–7), 8 (Chủ Nhật).`,
+          );
+        }
+        const slotStart = (s.slotStart || '19:30').trim();
+        const slotEnd = (s.slotEnd || '21:00').trim();
+        const startMin = parseTimeToMinutes(slotStart);
+        const endMin = parseTimeToMinutes(slotEnd);
+        if (startMin === null || endMin === null || endMin <= startMin) {
+          throw new BadRequestException(`Khung giờ học không hợp lệ (${slotStart} - ${slotEnd})`);
+        }
+        validSchedules.push({ dayOfWeek: s.dayOfWeek, slotStart, slotEnd });
+      }
       if (validSchedules.length > 0) {
-        const formattedSlots = validSchedules.map((s) => ({
-          dayOfWeek: s.dayOfWeek,
-          slotStart: s.slotStart || '19:30',
-          slotEnd: s.slotEnd || '21:00',
-        }));
+        for (let i = 1; i < validSchedules.length; i++) {
+          const selfOverlap = findSlotListOverlap(validSchedules.slice(0, i), [validSchedules[i]]);
+          if (selfOverlap) {
+            throw new BadRequestException(`Các buổi học cố định trong tuần tự bị trùng giờ nhau (${selfOverlap})`);
+          }
+        }
         const [studentSchedules, tutorSchedules] = await Promise.all([
           this.getActiveStudentSchedules(request.studentId),
           this.getActiveTutorSchedules(assignedTutorId),
         ]);
-        const studentConflict = findScheduleOverlap(studentSchedules, formattedSlots);
+        const studentConflict = findScheduleOverlap(studentSchedules, validSchedules);
         if (studentConflict) {
           throw new BadRequestException(`Lịch học cố định vừa chọn bị trùng với lớp khác của học sinh (${studentConflict})`);
         }
-        const tutorConflict = findScheduleOverlap(tutorSchedules, formattedSlots);
+        const tutorConflict = findScheduleOverlap(tutorSchedules, validSchedules);
         if (tutorConflict) {
           throw new BadRequestException(`Lịch học cố định vừa chọn bị trùng với lớp dạy khác của gia sư (${tutorConflict})`);
         }
@@ -1343,7 +1473,7 @@ export class MatchingService {
             clientTrialPassed: true,
             clientTrialFeedback: dto.comment || 'Đạt yêu cầu',
             finalSessionsPerWeek: requestedFinal,
-            proposedOfficialSchedules: validSchedules.length > 0 ? validSchedules : Prisma.DbNull,
+            proposedOfficialSchedules: validSchedules,
             proposedStartDate: startDateObj,
             tutorOfficialAccepted: null,
             tutorOfficialNote: null,
@@ -1356,7 +1486,7 @@ export class MatchingService {
             type: NotificationType.CLASS_UPDATE,
             title: `Phụ huynh đã chốt lớp ${request.subject} — Chờ bạn xác nhận`,
             content: `Phụ huynh đã đánh giá dạy thử ĐẠT và gửi lịch học chính thức (${requestedFinal} buổi/tuần). Vui lòng xác nhận đồng ý dạy tiếp để kích hoạt lớp học.`,
-            deepLink: `/tutor/jobs?tab=assigned&detailId=${requestId}`,
+            deepLink: `/tutor/trials?detailId=${requestId}`,
           },
         });
 
@@ -1407,6 +1537,11 @@ export class MatchingService {
     if (request.clientTrialPassed !== true) {
       throw new BadRequestException('Phụ huynh chưa xác nhận dạy thử ĐẠT và gửi đề xuất chốt lớp');
     }
+    if (request.tutorOfficialAccepted === false) {
+      throw new BadRequestException(
+        'Bạn đã từ chối nhận lớp chính thức trước đó. Yêu cầu đang chờ Quản trị viên phân xử cọc và ghép gia sư khác.',
+      );
+    }
 
     if (!dto.accept) {
       const updated = await this.prisma.$transaction(async (tx) => {
@@ -1426,26 +1561,44 @@ export class MatchingService {
             userId: request.parentId,
             type: NotificationType.CLASS_UPDATE,
             title: `Gia sư chưa thể nhận lớp chính thức (${request.subject})`,
-            content: `Lý do: ${dto.note?.trim() || 'Chưa thể sắp xếp lịch phù hợp'}. Trung tâm sẽ hỗ trợ xử lý và ghép gia sư mới cho gia đình.`,
+            content: `Lý do: ${dto.note?.trim() || 'Chưa thể sắp xếp lịch phù hợp'}. Trung tâm sẽ phân xử và hỗ trợ ghép gia sư mới cho gia đình.`,
             deepLink: `/client/requests?detailId=${requestId}`,
           },
         });
+        if (tx.user?.findMany) {
+          const admins = await tx.user.findMany({
+            where: { role: UserRole.ADMIN, isActive: true },
+            select: { id: true },
+          });
+          for (const admin of admins) {
+            await tx.notification.create({
+              data: {
+                userId: admin.id,
+                type: NotificationType.DISPUTE_ALERT,
+                title: `[CHỜ PHÂN XỬ CỌC] Gia sư từ chối nhận lớp chính thức (${request.subject})`,
+                content: `Sau khi phụ huynh đánh giá dạy thử ĐẠT, gia sư đã từ chối nhận lớp chính thức (Lý do: ${dto.note?.trim() || 'Không nêu rõ'}). Vui lòng vào chi tiết yêu cầu để phân xử hoàn cọc hoặc giữ cọc/trừ Karma.`,
+                deepLink: `/admin/requests/${requestId}`,
+              },
+            });
+          }
+        }
         return res;
       });
       return {
-        message: 'Đã ghi nhận bạn chưa thể nhận lớp chính thức. Trung tâm sẽ liên hệ hỗ trợ xử lý cọc và ghép gia sư khác.',
+        message: 'Đã ghi nhận bạn chưa thể nhận lớp chính thức. Quản trị viên sẽ xem xét lý do để phân xử tiền cọc và ghép gia sư khác.',
         accepted: false,
         request: updated,
       };
     }
 
     return this.prisma.$transaction(async (tx) => {
-      // Atomic guard chống bấm đúp mở 2 lớp chính thức
+      // Atomic guard chống bấm đúp mở 2 lớp chính thức (chặn cả trường hợp đã từ chối trước đó)
       const lockReq = await tx.tutorRequest.updateMany({
         where: {
           id: requestId,
           status: { not: RequestStatus.MATCHED },
           clientTrialPassed: true,
+          tutorOfficialAccepted: null,
           proposedTutorId: tutorId,
         },
         data: {
@@ -1461,23 +1614,6 @@ export class MatchingService {
       const originalSessions = request.sessionsPerWeek;
       const finalSessions = request.finalSessionsPerWeek || originalSessions;
 
-      // Nếu giảm số buổi -> Tự động hoàn cọc chênh lệch
-      if (finalSessions < originalSessions) {
-        const baseDeposit = Number(request.depositAmount || calculateDepositAmount(request.budgetPerSession, originalSessions));
-        const refundAmount = (baseDeposit * (originalSessions - finalSessions)) / originalSessions;
-
-        await tx.refundSlip.create({
-          data: {
-            tutorId,
-            tutorRequestId: requestId,
-            amount: refundAmount,
-            reasonType: 'REDUCE_SESSIONS',
-            reasonNote: `Phụ huynh chốt giảm từ ${originalSessions} buổi xuống ${finalSessions} buổi/tuần sau dạy thử đạt`,
-            status: RefundStatus.PENDING_TRANSFER,
-          },
-        });
-      }
-
       const officialClass = await tx.class.create({
         data: {
           tutorRequestId: requestId,
@@ -1490,6 +1626,58 @@ export class MatchingService {
           status: ClassStatus.TEACHING,
         },
       });
+
+      // Nếu giảm số buổi -> Tự động lập phiếu hoàn cọc chênh lệch + ghi nhận Transaction PENDING + thông báo
+      if (finalSessions < originalSessions) {
+        const baseDeposit = Number(
+          request.depositAmount || calculateDepositAmount(request.budgetPerSession, originalSessions),
+        );
+        const refundAmount = Math.round(
+          (baseDeposit * (originalSessions - finalSessions)) / originalSessions,
+        );
+        if (refundAmount > 0) {
+          const defaultBank = await tx.tutorBankAccount.findFirst({
+            where: { tutorId, deletedAt: null },
+            orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+          });
+          const plainAccountNumber = defaultBank?.accountNumberEncrypted
+            ? decryptText(defaultBank.accountNumberEncrypted)
+            : null;
+          const slip = await tx.refundSlip.create({
+            data: {
+              tutorId,
+              tutorRequestId: requestId,
+              classId: officialClass.id,
+              amount: refundAmount,
+              reasonType: 'REDUCE_SESSIONS',
+              reasonNote: `Phụ huynh chốt giảm từ ${originalSessions} buổi xuống ${finalSessions} buổi/tuần sau dạy thử đạt`,
+              status: RefundStatus.PENDING_TRANSFER,
+              bankName: defaultBank?.bankName || null,
+              accountHolder: defaultBank?.accountHolder || null,
+              accountNumber: plainAccountNumber,
+            },
+          });
+          await tx.transaction.create({
+            data: {
+              tutorId,
+              classId: officialClass.id,
+              type: TransactionType.DEPOSIT_REFUNDED,
+              amount: refundAmount,
+              status: TransactionStatus.PENDING,
+              reference: `Hoàn cọc chênh lệch giảm buổi — Phiếu #${slip.id.slice(0, 8)} (YC ${requestId})`.slice(0, 255),
+            },
+          });
+          await tx.notification.create({
+            data: {
+              userId: tutorId,
+              type: NotificationType.WALLET_UPDATE,
+              title: `Tạo phiếu hoàn cọc chênh lệch ${refundAmount.toLocaleString('vi-VN')} đ`,
+              content: `Do phụ huynh chốt giảm từ ${originalSessions} xuống ${finalSessions} buổi/tuần, hệ thống đã tự động tạo phiếu hoàn cọc #${slip.id.slice(0, 8).toUpperCase()} chờ Admin chuyển khoản.`,
+              deepLink: '/tutor/refund-slips',
+            },
+          });
+        }
+      }
 
       const savedSchedules = Array.isArray(request.proposedOfficialSchedules)
         ? (request.proposedOfficialSchedules as Array<{ dayOfWeek: number; slotStart: string; slotEnd: string }>)
@@ -1542,20 +1730,22 @@ export class MatchingService {
         let createdCount = 0;
         while (dayCursor.getUTCFullYear() === sy && dayCursor.getUTCMonth() === sm - 1) {
           const jsDay = dayCursor.getUTCDay();
-          const matchedSched = validSchedules.find((s) => normalizeDayOfWeek(s.dayOfWeek) === jsDay);
-          if (matchedSched) {
+          const matchedScheds = validSchedules.filter((s) => normalizeDayOfWeek(s.dayOfWeek) === jsDay);
+          if (matchedScheds.length > 0) {
             const yy = dayCursor.getUTCFullYear();
             const mm = String(dayCursor.getUTCMonth() + 1).padStart(2, '0');
             const dd = String(dayCursor.getUTCDate()).padStart(2, '0');
-            const schedTime = this.parseVnDateTime(`${yy}-${mm}-${dd}`, matchedSched.slotStart || '19:30');
-            await tx.session.create({
-              data: {
-                classId: officialClass.id,
-                scheduledTime: schedTime,
-                status: 'SCHEDULED',
-              },
-            });
-            createdCount++;
+            for (const matchedSched of matchedScheds) {
+              const schedTime = this.parseVnDateTime(`${yy}-${mm}-${dd}`, matchedSched.slotStart || '19:30');
+              await tx.session.create({
+                data: {
+                  classId: officialClass.id,
+                  scheduledTime: schedTime,
+                  status: 'SCHEDULED',
+                },
+              });
+              createdCount++;
+            }
           }
           dayCursor = new Date(dayCursor.getTime() + 24 * 60 * 60 * 1000);
         }
@@ -1623,7 +1813,7 @@ export class MatchingService {
     });
   }
 
-  // 12. Admin xét kết quả dạy thử (Khi thử không đạt - khóa state machine & chống bấm đúp)
+  // 12. Admin phân xử cọc & kết quả dạy thử (khi PH đánh giá KHÔNG ĐẠT HOẶC gia sư từ chối chốt lớp chính thức)
   async adminVerdictTrial(
     requestId: string,
     dto: { verdict: 'FAILED_NO_FAULT' | 'FAILED_TUTOR_FAULT'; note?: string },
@@ -1639,16 +1829,23 @@ export class MatchingService {
     if (!request.depositPaid) {
       throw new BadRequestException('Gia sư chưa nộp cọc cho yêu cầu này, không thể phân xử cọc dạy thử');
     }
-    if (request.clientTrialPassed !== false) {
+    const isTrialFailed = request.clientTrialPassed === false;
+    const isOfficialRejectedByTutor = request.tutorOfficialAccepted === false;
+    if (!isTrialFailed && !isOfficialRejectedByTutor) {
       throw new BadRequestException(
-        'Chỉ có thể phân xử cọc khi Phụ huynh đã đánh giá buổi dạy thử KHÔNG ĐẠT',
+        'Chỉ có thể phân xử cọc khi Phụ huynh đã đánh giá dạy thử KHÔNG ĐẠT hoặc Gia sư từ chối nhận lớp chính thức',
       );
     }
 
     const assignedTutorId = request.proposedTutorId;
-    const depositAmount = Number(request.depositAmount || calculateDepositAmount(request.budgetPerSession, request.sessionsPerWeek));
+    const depositAmount = Number(
+      request.depositAmount || calculateDepositAmount(request.budgetPerSession, request.sessionsPerWeek),
+    );
+    const contextLabel = isOfficialRejectedByTutor
+      ? 'Gia sư từ chối nhận lớp chính thức sau dạy thử'
+      : 'Dạy thử không đạt';
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       // Atomic conditional update: khóa & mở lại yêu cầu trước để tránh gọi đúp tạo 2 phiếu hoàn cọc/tịch thu cọc
       const lockRes = await tx.tutorRequest.updateMany({
         where: {
@@ -1656,7 +1853,7 @@ export class MatchingService {
           status: RequestStatus.CONSULTING,
           proposedTutorId: assignedTutorId,
           depositPaid: true,
-          clientTrialPassed: false,
+          OR: [{ clientTrialPassed: false }, { tutorOfficialAccepted: false }],
         },
         data: {
           adminTrialVerdict: null,
@@ -1671,11 +1868,17 @@ export class MatchingService {
           trialScheduleClient: null,
           trialScheduleTutor: null,
           trialDate: null,
+          trialStartTime: null,
+          trialEndTime: null,
           trialCompleted: false,
           trialCompletedAt: null,
           tutorTrialNotes: null,
           clientTrialPassed: null,
           clientTrialFeedback: null,
+          proposedOfficialSchedules: Prisma.DbNull,
+          proposedStartDate: null,
+          tutorOfficialAccepted: null,
+          tutorOfficialNote: null,
           finalSessionsPerWeek: null,
           status: RequestStatus.PUBLISHED, // Tự mở lại bảng tin & giữ các ứng viên dự phòng còn lại
         },
@@ -1690,15 +1893,27 @@ export class MatchingService {
       });
 
       if (dto.verdict === 'FAILED_NO_FAULT') {
-        // Hoàn cọc 100% -> Tạo phiếu hoàn cọc
-        await tx.refundSlip.create({
+        // Hoàn cọc 100% -> Tạo phiếu hoàn cọc kèm thông tin ngân hàng mặc định của GS
+        const defaultBank = tx.tutorBankAccount?.findFirst
+          ? await tx.tutorBankAccount.findFirst({
+              where: { tutorId: assignedTutorId, deletedAt: null },
+              orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+            })
+          : null;
+        const plainAccountNumber = defaultBank?.accountNumberEncrypted
+          ? decryptText(defaultBank.accountNumberEncrypted)
+          : null;
+        const slip = await tx.refundSlip.create({
           data: {
             tutorId: assignedTutorId,
             tutorRequestId: requestId,
             amount: depositAmount,
-            reasonType: 'TRIAL_FAIL_NO_FAULT',
-            reasonNote: dto.note || 'Dạy thử không đạt, không do lỗi của gia sư (Hoàn 100% cọc)',
+            reasonType: isOfficialRejectedByTutor ? 'OFFICIAL_REJECT_NO_FAULT' : 'TRIAL_FAIL_NO_FAULT',
+            reasonNote: dto.note || `${contextLabel}, không do lỗi của gia sư (Hoàn 100% cọc)`,
             status: RefundStatus.PENDING_TRANSFER,
+            bankName: defaultBank?.bankName || null,
+            accountHolder: defaultBank?.accountHolder || null,
+            accountNumber: plainAccountNumber,
           },
         });
 
@@ -1708,9 +1923,21 @@ export class MatchingService {
             type: TransactionType.DEPOSIT_REFUNDED,
             amount: depositAmount,
             status: TransactionStatus.PENDING,
-            reference: `Phiếu hoàn cọc 100% yêu cầu ${requestId}: Không do lỗi gia sư`.slice(0, 255),
+            reference: `Phiếu hoàn cọc #${slip.id.slice(0, 8)} (100% YC ${requestId}): Không do lỗi gia sư`.slice(0, 255),
           },
         });
+
+        if (tx.notification?.create) {
+          await tx.notification.create({
+            data: {
+              userId: assignedTutorId,
+              type: NotificationType.WALLET_UPDATE,
+              title: `Kết quả phân xử: Hoàn 100% cọc (${request.subject})`,
+              content: `Admin đã phân xử không do lỗi gia sư và lập phiếu hoàn cọc #${slip.id.slice(0, 8).toUpperCase()} (${depositAmount.toLocaleString('vi-VN')} đ).${dto.note ? ` Ghi chú: ${dto.note}` : ''}`,
+              deepLink: '/tutor/refund-slips',
+            },
+          });
+        }
       } else if (dto.verdict === 'FAILED_TUTOR_FAULT') {
         // Giữ cọc do lỗi gia sư + trừ 15 Karma (USP 2)
         await tx.transaction.create({
@@ -1719,19 +1946,43 @@ export class MatchingService {
             type: TransactionType.FORFEITED,
             amount: depositAmount,
             status: TransactionStatus.SUCCESSFUL,
-            reference: `Tịch thu cọc do lỗi gia sư: ${dto.note || 'Vi phạm tác phong / chuyên môn kém'}`.slice(0, 255),
+            reference: `Tịch thu cọc YC ${requestId} (${contextLabel} do lỗi gia sư): ${dto.note || 'Vi phạm cam kết'}`.slice(0, 255),
           },
         });
         await this.karma?.adjustKarma(
           {
             tutorId: assignedTutorId,
             delta: -15,
-            reason: `Dạy thử không đạt do lỗi gia sư (${request.subject})`,
+            reason: `${contextLabel} do lỗi gia sư (${request.subject})`.slice(0, 255),
             refType: 'TRIAL',
             refId: requestId,
           },
           tx,
         );
+
+        if (tx.notification?.create) {
+          await tx.notification.create({
+            data: {
+              userId: assignedTutorId,
+              type: NotificationType.DISPUTE_ALERT,
+              title: `Kết quả phân xử: Giữ cọc & trừ -15 Karma (${request.subject})`,
+              content: `Admin xác định lỗi từ phía gia sư (${contextLabel}).${dto.note ? ` Lý do: ${dto.note}` : ''}`,
+              deepLink: '/tutor/transactions',
+            },
+          });
+        }
+      }
+
+      if (tx.notification?.create) {
+        await tx.notification.create({
+          data: {
+            userId: request.parentId,
+            type: NotificationType.CLASS_UPDATE,
+            title: `Đã xử lý đối soát và mở lại tuyển gia sư (${request.subject})`,
+            content: 'Trung tâm đã hoàn tất phân xử với gia sư trước và mở lại yêu cầu trên bảng tin để ghép gia sư mới cho gia đình.',
+            deepLink: `/client/requests?detailId=${requestId}`,
+          },
+        });
       }
 
       await tx.trialAssignment?.create({
@@ -1743,40 +1994,97 @@ export class MatchingService {
           depositPaidAt: request.depositPaidAt,
           trialDate: request.trialDate,
           trialCompleted: request.trialCompleted,
-          clientPassed: false,
+          clientPassed: isOfficialRejectedByTutor ? true : false,
           clientFeedback: request.clientTrialFeedback,
-          tutorNotes: request.tutorTrialNotes,
+          tutorNotes: isOfficialRejectedByTutor
+            ? [request.tutorTrialNotes, request.tutorOfficialNote ? `[Từ chối chốt lớp: ${request.tutorOfficialNote}]` : null].filter(Boolean).join('\n')
+            : request.tutorTrialNotes,
           adminVerdict: dto.verdict,
           adminNote: dto.note || null,
         },
       });
 
-      await this.auditLog?.log({
-        userId: adminUserId,
-        action: 'TRIAL_VERDICT',
-        entityType: 'TutorRequest',
-        entityId: requestId,
-        oldValue: { tutorId: assignedTutorId, depositPaid: request.depositPaid },
-        newValue: { verdict: dto.verdict, note: dto.note || null },
-      });
-
       return {
-        message: 'Đã hoàn tất xét kết quả dạy thử và xử lý cọc. Yêu cầu đã sẵn sàng để ghép gia sư mới!',
+        message: 'Đã hoàn tất phân xử và xử lý cọc. Yêu cầu đã mở lại bảng tin để ghép gia sư mới!',
       };
     });
+
+    await this.auditLog?.log({
+      userId: adminUserId,
+      action: 'TRIAL_VERDICT',
+      entityType: 'TutorRequest',
+      entityId: requestId,
+      oldValue: {
+        tutorId: assignedTutorId,
+        depositPaid: request.depositPaid,
+        trigger: isOfficialRejectedByTutor ? 'TUTOR_REJECTED_OFFICIAL' : 'CLIENT_TRIAL_FAILED',
+      },
+      newValue: { verdict: dto.verdict, note: dto.note || null },
+    });
+
+    return result;
   }
 
-  // 13. Admin ghép lại gia sư khác cho yêu cầu (tự động hoàn cọc nếu GS cũ đã nộp cọc)
+  // 13. Admin ghép lại gia sư khác cho yêu cầu (tự động hoàn cọc nếu GS cũ đã nộp cọc; chặn bỏ qua bước Phân xử)
   async rematchRequest(requestId: string) {
     const request = await this.prisma.tutorRequest.findUnique({
       where: { id: requestId },
     });
-    if (!request) throw new NotFoundException('Yêu cầu không tồn tại');
+    if (!request || request.deletedAt) throw new NotFoundException('Yêu cầu không tồn tại');
     if (request.status === RequestStatus.MATCHED) {
       throw new BadRequestException('Lớp học đã chốt chính thức, không thể ghép lại tại bước yêu cầu');
     }
+    if (request.status === RequestStatus.CANCELLED || request.status === RequestStatus.DRAFT) {
+      throw new BadRequestException('Không thể ghép lại yêu cầu đã hủy hoặc đang ở trạng thái bản nháp');
+    }
+    if (request.depositPaid && (request.clientTrialPassed === false || request.tutorOfficialAccepted === false)) {
+      throw new BadRequestException(
+        'Yêu cầu này đang chờ Admin phân xử cọc (hoàn cọc hay giữ cọc/trừ Karma). Vui lòng dùng chức năng Phân xử thay vì Rematch trực tiếp.',
+      );
+    }
 
     return this.prisma.$transaction(async (tx) => {
+      // Atomic conditional update chống bấm đúp rematch tạo 2 phiếu hoàn cọc
+      const lockRes = await tx.tutorRequest.updateMany({
+        where: {
+          id: requestId,
+          status: { notIn: [RequestStatus.MATCHED, RequestStatus.CANCELLED, RequestStatus.DRAFT] },
+          ...(request.depositPaid
+            ? { depositPaid: true, proposedTutorId: request.proposedTutorId }
+            : {}),
+        },
+        data: {
+          proposedTutorId: null,
+          clientApprovedAt: null,
+          depositPaid: false,
+          depositPaidAt: null,
+          depositReceiptUrl: null,
+          depositSubmittedAt: null,
+          depositRejectReason: null,
+          trialScheduleClient: null,
+          trialScheduleTutor: null,
+          trialDate: null,
+          trialStartTime: null,
+          trialEndTime: null,
+          trialCompleted: false,
+          trialCompletedAt: null,
+          tutorTrialNotes: null,
+          clientTrialPassed: null,
+          clientTrialFeedback: null,
+          proposedOfficialSchedules: Prisma.DbNull,
+          proposedStartDate: null,
+          tutorOfficialAccepted: null,
+          tutorOfficialNote: null,
+          adminTrialVerdict: null,
+          adminTrialNote: null,
+          finalSessionsPerWeek: null,
+          status: RequestStatus.PUBLISHED,
+        },
+      });
+      if (lockRes.count === 0) {
+        throw new ConflictException('Yêu cầu này đã được ghép lại hoặc thay đổi trạng thái trước đó');
+      }
+
       let refundCreated = false;
       if (request.depositPaid && request.proposedTutorId) {
         const depositAmount = Number(request.depositAmount || calculateDepositAmount(request.budgetPerSession, request.sessionsPerWeek));
@@ -1817,31 +2125,7 @@ export class MatchingService {
         });
       }
 
-      const updated = await tx.tutorRequest.update({
-        where: { id: requestId },
-        data: {
-          proposedTutorId: null,
-          clientApprovedAt: null,
-          depositPaid: false,
-          depositPaidAt: null,
-          depositReceiptUrl: null,
-          depositSubmittedAt: null,
-          depositRejectReason: null,
-          trialScheduleClient: null,
-          trialScheduleTutor: null,
-          trialDate: null,
-          trialCompleted: false,
-          trialCompletedAt: null,
-          tutorTrialNotes: null,
-          clientTrialPassed: null,
-          clientTrialFeedback: null,
-          adminTrialVerdict: null,
-          adminTrialNote: null,
-          finalSessionsPerWeek: null,
-          status: RequestStatus.PUBLISHED,
-        },
-      });
-
+      const updated = await tx.tutorRequest.findUnique({ where: { id: requestId } });
       return { ...updated, refundCreated };
     });
   }
@@ -1869,11 +2153,12 @@ export class MatchingService {
       orderBy: { updatedAt: 'desc' },
     });
 
-    // BẢO MẬT: Nếu chưa nộp cọc (depositPaid == false), ẩn SĐT và địa chỉ nhà chi tiết!
+    // BẢO MẬT: Nếu chưa nộp cọc (depositPaid == false), ẩn SĐT và địa chỉ nhà chi tiết (kể cả req.address)!
     return requests.map((req) => {
       const isPaid = req.depositPaid;
       return {
         ...req,
+        address: isPaid ? req.address : null,
         parent: {
           fullName: req.parent.fullName,
           district: req.parent.district,
@@ -1991,6 +2276,9 @@ export class MatchingService {
       include: { parent: { include: { user: true } } },
     });
     if (!request) throw new NotFoundException('Không tìm thấy yêu cầu tìm gia sư');
+    if (request.status === RequestStatus.CANCELLED || request.status === RequestStatus.MATCHED) {
+      throw new BadRequestException('Yêu cầu này đã hủy hoặc đã chốt lớp chính thức, không thể xác nhận cọc');
+    }
     if (!request.proposedTutorId) {
       throw new BadRequestException('Yêu cầu chưa có gia sư được ghép');
     }
@@ -2057,7 +2345,7 @@ export class MatchingService {
           type: NotificationType.WALLET_UPDATE,
           title: `Đã xác nhận tiền cọc (${request.subject})`,
           content: `Admin đã đối soát và xác nhận khoản cọc ${depositAmount.toLocaleString('vi-VN')} đ. Thông tin liên hệ phụ huynh đã được mở khóa!`,
-          deepLink: `/tutor/applications`,
+          deepLink: `/tutor/trials`,
         },
       });
 
@@ -2138,7 +2426,7 @@ export class MatchingService {
             type: NotificationType.WALLET_UPDATE,
             title: `Chưa xác nhận được biên lai nộp cọc (${request.subject})`,
             content: `Lý do: ${trimmedReason}. Vui lòng kiểm tra lại và gửi lại ảnh bill chuyển khoản.`,
-            deepLink: `/tutor/applications`,
+            deepLink: `/tutor/trials`,
           },
         });
       }
@@ -2176,12 +2464,29 @@ export class MatchingService {
       );
     }
 
+    const hadParentApproval = Boolean(request.clientApprovedAt);
+
     return this.prisma.$transaction(async (tx) => {
       await tx.classApplication.updateMany({
         where: { tutorRequestId: requestId, tutorId },
         data: { status: ApplicationStatus.REJECTED },
       });
-      return tx.tutorRequest.update({
+
+      // Quy tắc 4.1: Gia sư từ chối nhận lớp sau khi phụ huynh đã duyệt chọn (chưa nộp cọc) -> trừ -10 Karma
+      if (hadParentApproval) {
+        await this.karma?.adjustKarma(
+          {
+            tutorId,
+            delta: -10,
+            reason: `Từ chối nhận lớp ${request.subject} sau khi phụ huynh đã duyệt chọn`,
+            refType: 'TRIAL',
+            refId: requestId,
+          },
+          tx,
+        );
+      }
+
+      const updated = await tx.tutorRequest.update({
         where: { id: requestId },
         data: {
           proposedTutorId: null,
@@ -2192,12 +2497,38 @@ export class MatchingService {
           trialScheduleClient: null,
           trialScheduleTutor: null,
           trialDate: null,
+          trialStartTime: null,
+          trialEndTime: null,
+          trialCompleted: false,
+          trialCompletedAt: null,
+          tutorTrialNotes: null,
+          clientTrialPassed: null,
+          clientTrialFeedback: null,
+          proposedOfficialSchedules: Prisma.DbNull,
+          proposedStartDate: null,
+          tutorOfficialAccepted: null,
+          tutorOfficialNote: null,
           adminTrialVerdict: null,
           adminTrialNote: null,
+          finalSessionsPerWeek: null,
           status: RequestStatus.PUBLISHED,
           requirements: request.requirements ? `${request.requirements}\n[Gia sư từ chối: ${reason || 'Bận việc riêng'}]` : `[Gia sư từ chối: ${reason || 'Bận việc riêng'}]`,
         },
       });
+
+      if (tx.notification?.create) {
+        await tx.notification.create({
+          data: {
+            userId: request.parentId,
+            type: NotificationType.CLASS_UPDATE,
+            title: `Gia sư đã từ chối nhận lớp (${request.subject})`,
+            content: `Lý do: ${reason || 'Bận việc riêng'}. Yêu cầu của gia đình đã tự động mở lại bảng tin để ghép gia sư mới phù hợp hơn.`,
+            deepLink: `/client/requests?detailId=${requestId}`,
+          },
+        });
+      }
+
+      return updated;
     });
   }
 

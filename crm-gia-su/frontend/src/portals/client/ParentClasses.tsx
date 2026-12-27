@@ -66,10 +66,9 @@ export default function ParentClasses() {
   const [page, setPage] = useState(1);
 
   // Modal Đánh giá / Khiếu nại
-  const [reviewModal, setReviewModal] = useState<{ open: boolean; cls: any | null; isComplaint: boolean }>({
+  const [reviewModal, setReviewModal] = useState<{ open: boolean; cls: any | null }>({
     open: false,
     cls: null,
-    isComplaint: false,
   });
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
@@ -181,25 +180,20 @@ export default function ParentClasses() {
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewModal.cls) return;
-    if (reviewModal.isComplaint && !reviewComment.trim()) {
-      toast.error('Vui lòng nhập nội dung khiếu nại');
-      return;
-    }
     setReviewSubmitting(true);
     try {
       const res = await api.post('/api/v1/crm/parent/reviews', {
         classId: reviewModal.cls.id,
-        rating: reviewModal.isComplaint ? 1 : reviewRating,
+        rating: reviewRating,
         comment: reviewComment.trim() || undefined,
-        isComplaint: reviewModal.isComplaint,
       });
-      toast.success(res.data?.message || (reviewModal.isComplaint ? 'Đã gửi khiếu nại tới trung tâm!' : 'Đã gửi đánh giá gia sư!'));
-      setReviewModal({ open: false, cls: null, isComplaint: false });
+      toast.success(res.data?.message || 'Đã gửi đánh giá gia sư!');
+      setReviewModal({ open: false, cls: null });
       setReviewRating(5);
       setReviewComment('');
       await fetchClasses();
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Gửi phản hồi thất bại');
+      toast.error(err.response?.data?.message || 'Gửi đánh giá thất bại');
     } finally {
       setReviewSubmitting(false);
     }
@@ -552,7 +546,7 @@ export default function ParentClasses() {
                                     onClick={() => {
                                       setReviewRating(existingRev?.rating || 5);
                                       setReviewComment(existingRev?.comment || '');
-                                      setReviewModal({ open: true, cls, isComplaint: false });
+                                      setReviewModal({ open: true, cls });
                                     }}
                                     title={existingRev ? 'Cập nhật đánh giá gia sư' : 'Đánh giá gia sư'}
                                     className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-amber-600 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition-colors cursor-pointer"
@@ -633,13 +627,13 @@ export default function ParentClasses() {
         </div>
       </div>
 
-      {/* MODAL ĐÁNH GIÁ / KHIẾU NẠI */}
+      {/* MODAL ĐÁNH GIÁ GIA SƯ */}
       {reviewModal.open &&
         reviewModal.cls &&
         createPortal(
           <div
             className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
-            onClick={() => !reviewSubmitting && setReviewModal({ open: false, cls: null, isComplaint: false })}
+            onClick={() => !reviewSubmitting && setReviewModal({ open: false, cls: null })}
           >
             <div
               className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-100 text-left"
@@ -648,7 +642,7 @@ export default function ParentClasses() {
               <div className="flex items-start justify-between gap-3 pb-2 border-b border-slate-100">
                 <div>
                   <h4 className="text-base font-extrabold text-slate-800">
-                    {reviewModal.isComplaint ? 'Gửi Khiếu Nại Lớp Học' : 'Đánh Giá Chất Lượng Gia Sư'}
+                    Đánh Giá Chất Lượng Gia Sư
                   </h4>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {reviewModal.cls.tutorRequest?.subject} • GS. {reviewModal.cls.tutor?.fullName}
@@ -657,7 +651,7 @@ export default function ParentClasses() {
                 <button
                   type="button"
                   disabled={reviewSubmitting}
-                  onClick={() => setReviewModal({ open: false, cls: null, isComplaint: false })}
+                  onClick={() => setReviewModal({ open: false, cls: null })}
                   className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
                   <X size={18} />
@@ -665,42 +659,35 @@ export default function ParentClasses() {
               </div>
 
               <form onSubmit={handleReviewSubmit} className="space-y-4 text-xs">
-                {!reviewModal.isComplaint && (
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-2">Mức độ hài lòng *</label>
-                    <div className="flex items-center gap-2">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          type="button"
-                          onClick={() => setReviewRating(star)}
-                          className="p-1 cursor-pointer transition-transform hover:scale-110"
-                        >
-                          <Star
-                            size={26}
-                            className={star <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-slate-200'}
-                          />
-                        </button>
-                      ))}
-                      <span className="ml-1 font-bold text-amber-600">{reviewRating}/5 sao</span>
-                    </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-2">Mức độ hài lòng *</label>
+                  <div className="flex items-center gap-2">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setReviewRating(star)}
+                        className="p-1 cursor-pointer transition-transform hover:scale-110"
+                      >
+                        <Star
+                          size={26}
+                          className={star <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-slate-200'}
+                        />
+                      </button>
+                    ))}
+                    <span className="ml-1 font-bold text-amber-600">{reviewRating}/5 sao</span>
                   </div>
-                )}
+                </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1.5">
-                    {reviewModal.isComplaint ? 'Nội dung khiếu nại *' : 'Nhận xét chi tiết (tùy chọn)'}
+                    Nhận xét chi tiết (tùy chọn)
                   </label>
                   <textarea
                     rows={4}
-                    required={reviewModal.isComplaint}
                     value={reviewComment}
                     onChange={(e) => setReviewComment(e.target.value)}
-                    placeholder={
-                      reviewModal.isComplaint
-                        ? 'Mô tả rõ sự việc cần trung tâm hỗ trợ xử lý...'
-                        : 'Chia sẻ nhận xét về thái độ, phương pháp giảng dạy và sự tiến bộ của con...'
-                    }
+                    placeholder="Chia sẻ nhận xét về thái độ, phương pháp giảng dạy và sự tiến bộ của con..."
                     className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500"
                   />
                 </div>
@@ -709,7 +696,7 @@ export default function ParentClasses() {
                   <button
                     type="button"
                     disabled={reviewSubmitting}
-                    onClick={() => setReviewModal({ open: false, cls: null, isComplaint: false })}
+                    onClick={() => setReviewModal({ open: false, cls: null })}
                     className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer"
                   >
                     Hủy
@@ -717,11 +704,9 @@ export default function ParentClasses() {
                   <button
                     type="submit"
                     disabled={reviewSubmitting}
-                    className={`px-5 py-2 text-white rounded-xl font-bold cursor-pointer disabled:opacity-50 ${
-                      reviewModal.isComplaint ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'
-                    }`}
+                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold cursor-pointer disabled:opacity-50"
                   >
-                    {reviewSubmitting ? 'Đang gửi...' : reviewModal.isComplaint ? 'Gửi khiếu nại' : 'Gửi đánh giá'}
+                    {reviewSubmitting ? 'Đang gửi...' : 'Gửi đánh giá'}
                   </button>
                 </div>
               </form>

@@ -20,56 +20,21 @@ import {
   MapPin,
   FileText,
   Star,
+  Upload,
 } from 'lucide-react';
 import api from '../../services/api';
 import PageTemplate from '../../components/PageTemplate';
+import SecureImage from '../../components/SecureImage';
 import { calculateDepositAmount } from '../../utils/deposit';
 import {
-  DEFAULT_DEPOSIT_BANK_CONFIG,
   buildVietQrUrl,
   type DepositBankConfig,
 } from '../../utils/vietqr';
 import toast from 'react-hot-toast';
 import { formatDate, formatDateWithWeekday } from '../../utils/date';
-
-const DAY_FULL: Record<number, string> = {
-  0: 'Chủ Nhật',
-  1: 'Chủ Nhật',
-  2: 'Thứ 2',
-  3: 'Thứ 3',
-  4: 'Thứ 4',
-  5: 'Thứ 5',
-  6: 'Thứ 6',
-  7: 'Thứ 7',
-  8: 'Chủ Nhật',
-};
-
-const CLASS_STATUS_META: Record<string, { label: string; cls: string }> = {
-  TEACHING: { label: 'Đang giảng dạy', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  OPEN: { label: 'Đang giảng dạy', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  TRIAL: { label: 'Đang dạy thử', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
-  DEPOSIT: { label: 'Chờ nộp cọc', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-  PAUSED: { label: 'Tạm ngưng', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-  CLOSED: { label: 'Đã kết thúc', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
-  CANCELLED: { label: 'Đã hủy', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
-};
-
-const SESSION_STATUS_META: Record<string, { label: string; cls: string }> = {
-  CONFIRMED: { label: 'PH đã xác nhận', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  ATTENDED: { label: 'Chờ PH duyệt', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-  SCHEDULED: { label: 'Sắp diễn ra', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
-  DISPUTED: { label: 'Đang khiếu nại', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
-  CANCELLED: { label: 'Đã hủy', cls: 'bg-slate-100 text-slate-500 border-slate-200' },
-  CANCELLED_BY_TUTOR: { label: 'GS báo nghỉ', cls: 'bg-slate-100 text-slate-500 border-slate-200' },
-  CANCELLED_BY_STUDENT: { label: 'HS báo nghỉ', cls: 'bg-slate-100 text-slate-500 border-slate-200' },
-};
-
-const formatGradeLabel = (raw?: string | number | null) => {
-  if (raw === null || raw === undefined) return '';
-  const text = String(raw).trim();
-  if (!text) return '';
-  return /^lớp\b/i.test(text) ? text : `Lớp ${text}`;
-};
+import { VN_DAY_LABELS as DAY_FULL } from '../../constants/weekdays';
+import { formatGradeLabel } from '../../constants/grades';
+import { CLASS_STATUS_META, SESSION_STATUS_META } from '../../constants/statusMeta';
 
 const getInitials = (name?: string) => {
   if (!name) return 'PH';
@@ -83,9 +48,12 @@ export default function TutorClassDetails() {
   const [loading, setLoading] = useState(true);
   const [sessionFilter, setSessionFilter] = useState<'ALL' | 'CONFIRMED' | 'ATTENDED' | 'SCHEDULED'>('ALL');
   const [showDepositModal, setShowDepositModal] = useState(false);
+  const [depositReceiptUrl, setDepositReceiptUrl] = useState('');
+  const [uploadingDepositBill, setUploadingDepositBill] = useState(false);
   const [submittingDeposit, setSubmittingDeposit] = useState(false);
   const [closeStatus, setCloseStatus] = useState<any>(null);
-  const [depositBankConfig, setDepositBankConfig] = useState<DepositBankConfig>(DEFAULT_DEPOSIT_BANK_CONFIG);
+  const [depositBankConfig, setDepositBankConfig] = useState<DepositBankConfig | null>(null);
+  const [bankConfigError, setBankConfigError] = useState(false);
   const [tutorCloseModal, setTutorCloseModal] = useState<{ open: boolean; agree: boolean; note: string }>({
     open: false,
     agree: true,
@@ -95,15 +63,22 @@ export default function TutorClassDetails() {
 
   const fetchClassDetails = async () => {
     setLoading(true);
+    setBankConfigError(false);
     try {
       const [res, closeRes, bankCfgRes] = await Promise.all([
         api.get(`/api/v1/classes/${id}`),
         api.get(`/api/v1/finance/class/${id}/close-request-status`).catch(() => ({ data: null })),
-        api.get('/api/v1/crm/deposit-bank-config').catch(() => ({ data: null })),
+        api.get('/api/v1/crm/deposit-bank-config').catch(() => null),
       ]);
       setClassData(res.data);
       setCloseStatus(closeRes.data || null);
-      if (bankCfgRes.data) setDepositBankConfig(bankCfgRes.data);
+      if (bankCfgRes?.data?.accountNumber) {
+        setDepositBankConfig(bankCfgRes.data);
+        setBankConfigError(false);
+      } else {
+        setDepositBankConfig(null);
+        setBankConfigError(true);
+      }
     } catch (err) {
       console.error('Lỗi khi tải thông tin chi tiết lớp', err);
     } finally {
@@ -149,8 +124,37 @@ export default function TutorClassDetails() {
     return sessionsList.filter((s: any) => s.status === sessionFilter);
   }, [sessionsList, sessionFilter]);
 
+  const handleUploadDepositBill = async (file: File) => {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      toast.error('Chỉ chấp nhận ảnh biên lai JPG, PNG hoặc WEBP');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Dung lượng ảnh biên lai tối đa 5MB');
+      return;
+    }
+    setUploadingDepositBill(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await api.post('/api/v1/uploads/deposit-receipt', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setDepositReceiptUrl(res.data.url);
+      toast.success('Đã tải ảnh biên lai nộp cọc!');
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Tải ảnh biên lai thất bại');
+    } finally {
+      setUploadingDepositBill(false);
+    }
+  };
+
   const handleDepositSubmit = async () => {
-    if (!classData) return;
+    if (!classData || submittingDeposit || uploadingDepositBill) return;
+    if (!depositReceiptUrl) {
+      toast.error('Vui lòng tải lên ảnh biên lai chuyển khoản trước khi gửi xác nhận.');
+      return;
+    }
     setSubmittingDeposit(true);
     try {
       const reqObj = classData.tutorRequest;
@@ -158,9 +162,12 @@ export default function TutorClassDetails() {
         toast.error('Không tìm thấy yêu cầu ghép lớp tương ứng để nộp cọc.');
         return;
       }
-      const res = await api.post(`/api/v1/tutor-requests/${reqObj.id}/accept-deposit`);
-      toast.success(res.data?.message || 'Nộp cọc thành công! Đã mở khóa thông tin liên hệ phụ huynh.');
+      const res = await api.post(`/api/v1/tutor-requests/${reqObj.id}/accept-deposit`, {
+        receiptUrl: depositReceiptUrl,
+      });
+      toast.success(res.data?.message || 'Đã gửi biên lai nộp cọc! Chờ trung tâm đối soát.');
       setShowDepositModal(false);
+      setDepositReceiptUrl('');
       await fetchClassDetails();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Lỗi khi xử lý nộp cọc');
@@ -213,15 +220,16 @@ export default function TutorClassDetails() {
     req?.depositAmount || calculateDepositAmount(req?.budgetPerSession, req?.sessionsPerWeek || 2),
   );
   const qrTransferContent = `COC ${(req?.id || classData.id).slice(0, 8).toUpperCase()}`;
-  const vietQrUrl =
-    buildVietQrUrl({
-      bankCode: depositBankConfig.bankCode,
-      bankName: depositBankConfig.bankName,
-      accountNumber: depositBankConfig.accountNumber,
-      accountHolder: depositBankConfig.accountHolder,
-      amount: depositAmount,
-      addInfo: qrTransferContent,
-    }) || '';
+  const vietQrUrl = depositBankConfig
+    ? buildVietQrUrl({
+        bankCode: depositBankConfig.bankCode,
+        bankName: depositBankConfig.bankName,
+        accountNumber: depositBankConfig.accountNumber,
+        accountHolder: depositBankConfig.accountHolder,
+        amount: depositAmount,
+        addInfo: qrTransferContent,
+      })
+    : null;
 
   return (
     <PageTemplate title="Chi Tiết Lớp Giảng Dạy" badge="Gia Sư">
@@ -778,15 +786,19 @@ export default function TutorClassDetails() {
             >
               <button
                 type="button"
-                onClick={() => setShowDepositModal(false)}
-                className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer"
+                disabled={submittingDeposit || uploadingDepositBill}
+                onClick={() => {
+                  setShowDepositModal(false);
+                  setDepositReceiptUrl('');
+                }}
+                className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer disabled:opacity-50"
               >
                 <X size={18} />
               </button>
 
               <div className="text-center pb-2 border-b border-slate-100">
                 <span className="text-[11px] font-extrabold uppercase text-amber-600 tracking-wider block mb-1">
-                  Thanh Toán Tiền Cọc Nhận Lớp
+                  Thanh Toán Tiền Cọc Nhận Lớp (40% học phí tháng đầu)
                 </span>
                 <h3 className="text-xl font-extrabold text-slate-900">
                   {depositAmount.toLocaleString('vi-VN')} VNĐ
@@ -796,60 +808,145 @@ export default function TutorClassDetails() {
                 </p>
               </div>
 
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col items-center text-center space-y-3">
-                <img
-                  src={vietQrUrl}
-                  alt="Mã VietQR nộp cọc"
-                  className="w-48 h-48 object-contain rounded-xl shadow-sm border border-slate-100 bg-white p-2"
-                />
-                <div className="space-y-1 text-xs w-full">
-                  <div className="flex justify-between py-1 border-b border-slate-200">
-                    <span className="text-slate-400">Ngân hàng:</span>
-                    <strong className="text-slate-800">{depositBankConfig.bankName}</strong>
-                  </div>
-                  <div className="flex justify-between py-1 border-b border-slate-200">
-                    <span className="text-slate-400">Số tài khoản:</span>
-                    <strong className="text-indigo-600 font-mono font-bold">{depositBankConfig.accountNumber}</strong>
-                  </div>
-                  <div className="flex justify-between py-1 border-b border-slate-200">
-                    <span className="text-slate-400">Chủ tài khoản:</span>
-                    <strong className="text-slate-800 uppercase">{depositBankConfig.accountHolder}</strong>
-                  </div>
-                  <div className="flex justify-between py-1">
-                    <span className="text-slate-400">Nội dung CK:</span>
-                    <strong className="text-amber-600 font-mono font-bold">{qrTransferContent}</strong>
+              {!depositBankConfig || bankConfigError ? (
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 space-y-2 text-center">
+                  <p className="font-bold">Không tải được thông tin tài khoản nhận cọc của trung tâm.</p>
+                  <p className="text-[11px]">Vui lòng tải lại trước khi chuyển khoản để tránh chuyển nhầm tài khoản.</p>
+                  <button
+                    type="button"
+                    onClick={fetchClassDetails}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] cursor-pointer"
+                  >
+                    Tải lại thông tin ngân hàng
+                  </button>
+                </div>
+              ) : (
+                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col items-center text-center space-y-3">
+                  {vietQrUrl ? (
+                    <img
+                      src={vietQrUrl}
+                      alt="Mã VietQR nộp cọc"
+                      className="w-48 h-48 object-contain rounded-xl shadow-sm border border-slate-100 bg-white p-2"
+                    />
+                  ) : (
+                    <div className="w-full p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                      Không tạo được mã QR tự động cho ngân hàng này. Vui lòng chuyển khoản thủ công theo đúng STK bên dưới.
+                    </div>
+                  )}
+                  <div className="space-y-1 text-xs w-full">
+                    <div className="flex justify-between py-1 border-b border-slate-200">
+                      <span className="text-slate-400">Ngân hàng:</span>
+                      <strong className="text-slate-800">{depositBankConfig.bankName}</strong>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-slate-200">
+                      <span className="text-slate-400">Số tài khoản:</span>
+                      <strong className="text-indigo-600 font-mono font-bold">{depositBankConfig.accountNumber}</strong>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-slate-200">
+                      <span className="text-slate-400">Chủ tài khoản:</span>
+                      <strong className="text-slate-800 uppercase">{depositBankConfig.accountHolder}</strong>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <span className="text-slate-400">Nội dung CK:</span>
+                      <strong className="text-amber-600 font-mono font-bold">{qrTransferContent}</strong>
+                    </div>
                   </div>
                 </div>
+              )}
+
+              <div className="space-y-2 text-xs">
+                <div className="font-bold text-slate-700 flex items-center justify-between">
+                  <span>Ảnh bill chuyển khoản <span className="text-rose-500">*</span></span>
+                  <span className="text-[10px] font-normal text-slate-400">JPG / PNG / WEBP ≤ 5MB</span>
+                </div>
+                {depositReceiptUrl ? (
+                  <div className="relative rounded-xl border border-emerald-200 bg-emerald-50/40 p-2 flex items-center gap-3">
+                    <div className="w-16 h-16 rounded-lg overflow-hidden bg-white border border-slate-200 shrink-0">
+                      <SecureImage src={depositReceiptUrl} alt="Bill nộp cọc" className="w-full h-full object-cover" />
+                    </div>
+                    <div className="flex-1 min-w-0 text-[11px]">
+                      <div className="font-bold text-emerald-700">Đã tải ảnh bill lên</div>
+                      <label className="text-indigo-600 hover:underline font-semibold cursor-pointer inline-block mt-1">
+                        Đổi ảnh khác
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          onChange={(e) => {
+                            if (e.target.files?.[0]) handleUploadDepositBill(e.target.files[0]);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDepositReceiptUrl('')}
+                      className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500 cursor-pointer"
+                      title="Xóa ảnh bill"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <label className="w-full py-3.5 px-3 rounded-xl border-2 border-dashed border-slate-200 hover:border-indigo-400 bg-slate-50 hover:bg-indigo-50/30 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                    {uploadingDepositBill ? (
+                      <>
+                        <Loader size={18} className="animate-spin text-indigo-600" />
+                        <span className="text-[11px] font-semibold text-indigo-600">Đang tải ảnh bill...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload size={18} className="text-indigo-500" />
+                        <span className="text-[11px] font-bold text-slate-700">Bấm để tải ảnh biên lai chuyển khoản</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      disabled={uploadingDepositBill}
+                      onChange={(e) => {
+                        if (e.target.files?.[0]) handleUploadDepositBill(e.target.files[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                )}
               </div>
 
               <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-800 space-y-1">
                 <div className="font-bold flex items-center gap-1.5">
-                  <ShieldCheck size={15} /> Cam Kết Hoàn Cọc Minh Bạch:
+                  <ShieldCheck size={15} /> Chính Sách Cọc &amp; Bảo Chứng Minh Bạch:
                 </div>
                 <p className="text-[11px] text-emerald-900/80 leading-relaxed">
-                  Tiền cọc được giữ an toàn tại tài khoản bảo chứng của trung tâm và hoàn lại 100% cho gia sư theo quy định sau khi kết thúc hợp đồng hoặc quyết toán dạy thử.
+                  Tiền cọc bằng 40% học phí tháng đầu (4 tuần) được giữ bảo chứng tại trung tâm trong giai đoạn dạy thử. Khi mở lớp chính thức, khoản này chuyển thành phí môi giới 1 lần; nếu dạy thử không đạt không do lỗi gia sư, trung tâm hoàn cọc 100%.
                 </p>
               </div>
 
               <div className="flex gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowDepositModal(false)}
-                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer transition-all"
+                  disabled={submittingDeposit || uploadingDepositBill}
+                  onClick={() => {
+                    setShowDepositModal(false);
+                    setDepositReceiptUrl('');
+                  }}
+                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 font-bold text-xs rounded-xl cursor-pointer transition-all"
                 >
                   Đóng
                 </button>
                 <button
                   type="button"
                   onClick={handleDepositSubmit}
-                  disabled={submittingDeposit}
-                  className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl cursor-pointer transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                  disabled={submittingDeposit || uploadingDepositBill || !depositReceiptUrl || !depositBankConfig}
+                  className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl cursor-pointer transition-all flex items-center justify-center gap-1.5 shadow-sm"
                 >
                   {submittingDeposit ? (
                     <Loader size={14} className="animate-spin" />
                   ) : (
                     <>
-                      <CheckCircle2 size={15} /> Xác nhận đã chuyển khoản
+                      <CheckCircle2 size={15} /> Gửi bill xác nhận cọc
                     </>
                   )}
                 </button>

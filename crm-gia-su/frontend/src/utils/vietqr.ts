@@ -55,6 +55,7 @@ const BANK_BIN_MAP: Record<string, string> = {
   agribank: 'VBA',
   vba: 'VBA',
   mbbank: 'MB',
+  quandoi: 'MB',
   mb: 'MB',
   acb: 'ACB',
   vpbank: 'VPB',
@@ -80,19 +81,35 @@ const BANK_BIN_MAP: Record<string, string> = {
   cake: 'CAKE',
 };
 
-export function resolveVietQrBankCode(bankName?: string | null, explicitCode?: string | null): string {
+const SORTED_BANK_ENTRIES = Object.entries(BANK_BIN_MAP).sort((a, b) => b[0].length - a[0].length);
+
+export function resolveVietQrBankCode(bankName?: string | null, explicitCode?: string | null): string | null {
   if (explicitCode && explicitCode.trim()) {
     return explicitCode.trim().toUpperCase();
   }
-  const raw = (bankName || '').toLowerCase().replace(/\s+/g, '');
-  for (const [key, code] of Object.entries(BANK_BIN_MAP)) {
-    if (raw.includes(key)) return code;
+  const normalized = (bankName || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase();
+  const compact = normalized.replace(/[^a-z0-9]/g, '');
+  if (!compact) return null;
+
+  const tokens = normalized.split(/[^a-z0-9]+/).filter(Boolean);
+  for (const [key, code] of SORTED_BANK_ENTRIES) {
+    if (key.length <= 3) {
+      // Mã ngắn (mb, vcb, stb, eib...) chỉ khớp nguyên từ để tránh 'sacombank'/'eximbank' dính 'mb'
+      if (tokens.includes(key) || compact === key) return code;
+    } else if (compact.includes(key)) {
+      return code;
+    }
   }
-  return 'MB';
+  return null;
 }
 
 /**
  * Sinh đường dẫn ảnh VietQR động chuẩn img.vietqr.io (không cần thư viện ngoài).
+ * Trả về null nếu thiếu STK hoặc không xác định được mã ngân hàng hợp lệ (tránh chuyển nhầm ngân hàng).
  */
 export function buildVietQrUrl(params: {
   bankName?: string | null;
@@ -105,6 +122,7 @@ export function buildVietQrUrl(params: {
   const acc = (params.accountNumber || '').replace(/\s+/g, '');
   if (!acc) return null;
   const bankCode = resolveVietQrBankCode(params.bankName, params.bankCode);
+  if (!bankCode) return null;
   const amount = Math.max(0, Math.round(Number(params.amount) || 0));
   const query = new URLSearchParams();
   if (amount > 0) {

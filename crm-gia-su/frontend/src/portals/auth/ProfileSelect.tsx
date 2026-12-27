@@ -10,21 +10,30 @@ export default function ProfileSelect() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  // Tự động chuyển thẳng tới /client nếu là tài khoản Phụ huynh
+  // Tự động chuyển thẳng tới /client nếu là tài khoản Phụ huynh (tránh lặp vô hạn khi selectProfile lỗi)
   useEffect(() => {
     if (user?.role === 'PARENT') {
       const parentProfile =
         profiles.find((p: any) => p.type === 'PARENT' && !p.subType) ||
         profiles.find((p: any) => p.type === 'PARENT');
       if (parentProfile) {
+        let active = true;
+        setLoading(true);
         selectProfile(parentProfile.id, parentProfile.type)
-          .catch(() => {})
+          .then(() => {
+            if (active) navigate('/client', { replace: true });
+          })
+          .catch((err: any) => {
+            if (active) setError(typeof err === 'string' ? err : 'Không thể chọn hồ sơ Phụ huynh, vui lòng thử lại.');
+          })
           .finally(() => {
-            navigate('/client', { replace: true });
+            if (active) setLoading(false);
           });
-      } else {
-        navigate('/client', { replace: true });
+        return () => {
+          active = false;
+        };
       }
+      setError('Tài khoản chưa có hồ sơ Phụ huynh khả dụng. Vui lòng đăng xuất và đăng nhập lại.');
     }
   }, [user, profiles]);
 

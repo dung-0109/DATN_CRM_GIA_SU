@@ -1,7 +1,7 @@
 # 🎓 Hệ Thống CRM Trung Tâm Gia Sư & Client / Tutor Portal
 
 > **Hệ thống Quản lý Quan hệ Khách hàng (CRM) kết hợp Đa Cổng thông tin (Client Portal - Tutor Portal - Admin CRM)** kết nối **Phụ huynh (`PARENT`)** – **Gia sư (`TUTOR`)** do **Quản trị viên (`ADMIN`)** điều phối.  
-> **Mô hình dòng tiền chốt:** Trung tâm **chỉ thu phí môi giới 1 lần từ tiền cọc nhận lớp** (`sessionsPerWeek × 250.000đ`). Học phí tháng do Phụ huynh thanh toán **trực tiếp cho Gia sư**; hệ thống cung cấp **Bảng đối soát số buổi & học phí tháng** minh bạch cho cả 2 bên.
+> **Mô hình dòng tiền chốt:** Trung tâm **chỉ thu phí môi giới 1 lần từ tiền cọc nhận lớp** (`40% × học phí/buổi × số buổi/tuần × 4 tuần`). Học phí tháng do Phụ huynh thanh toán **trực tiếp cho Gia sư**; hệ thống cung cấp **Bảng đối soát số buổi & học phí tháng** minh bạch cho cả 2 bên.
 
 ---
 
@@ -16,7 +16,7 @@
 
 ## 🌟 4 Điểm Đột Phá (USP) Nổi Bật
 
-1. **Explainable Smart Matching (Thang 100 có giải thích):** Chấm điểm đa tiêu chí minh bạch theo 5 nhóm (Môn & Khối lớp 30đ • Lịch rảnh & Xung đột lịch 25đ • Khu vực/Online 15đ • Giới tính/Loại GS/Bằng cấp 15đ • Rating/Karma/Tỉ lệ đậu dạy thử 15đ) kèm thanh tiến độ và cảnh báo xung đột trực quan.
+1. **Explainable Smart Matching (Thang 100 có giải thích):** Chấm điểm đa tiêu chí minh bạch theo 5 nhóm (Môn & Khối lớp 30đ • Lịch rảnh & Xung đột lịch 20đ • Khu vực/Online 20đ • Giới tính/Loại GS/Bằng cấp 15đ • Rating/Karma/Tỉ lệ đậu dạy thử 15đ) kèm thanh tiến độ và cảnh báo xung đột trực quan.
 2. **Dynamic Karma & Reliability Engine (`KarmaLog`):** Tự động cộng/trừ điểm uy tín (`+5` đậu thử, `+2` đánh giá 5★, `-5` báo nghỉ muộn <24h, `-10` từ chối sau khi PH duyệt / thua tranh chấp, `-15` trượt thử lỗi GS); ≥110 gắn huy hiệu **Gia sư Uy tín**, <40 **tạm khóa quyền nhận lớp mới**.
 3. **Escrow VietQR + Cron SLA 48h/72h + Bảng đối soát học phí tháng:** Mã VietQR động cho hoàn cọc (`HOANCOC-<shortId>`), Cron `@nestjs/schedule` chạy mỗi giờ (tự xác nhận buổi `ATTENDED` quá 48h & tự hoàn tất phiếu hoàn cọc quá 72h), và bảng đối soát `CONFIRMED × đơn giá` đồng bộ 2 chiều cho Phụ huynh & Gia sư.
 4. **Class Health Early-Warning Dashboard (Xanh / Vàng / Đỏ):** Cảnh báo sớm lớp nguy cơ cao (`DISPUTED`, rating TB 3 buổi ≤ 3★, có yêu cầu bảo hành 30 ngày) và lớp cần chăm sóc (≥2 đơn nghỉ/14 ngày, >10 ngày chưa điểm danh) ngay trên trang Tổng quan Admin.
@@ -32,7 +32,7 @@
 * Mã hóa **AES-256-GCM** cho số tài khoản ngân hàng và che (mask) CCCD/STK trên mọi API danh sách.
 * Upload ảnh KYC & biên lai qua **Multer local storage** (`backend/uploads/`), kiểm tra MIME + dung lượng ≤ 5MB + **magic bytes thực tế** + chống path traversal + tải ảnh KYC có JWT (`SecureImage`).
 * Khóa **Concurrency / Race Condition** bằng atomic conditional `updateMany` trong `prisma.$transaction`.
-* `class-validator` DTO cho 100% endpoint `POST`/`PUT`, `AllExceptionsFilter` chuẩn hóa lỗi, phân trang Server-side (`?page=&limit=`), **12/12 test suites (54/54 unit tests PASS)**.
+* `class-validator` DTO cho 100% endpoint `POST`/`PUT`, `AllExceptionsFilter` chuẩn hóa lỗi, phân trang Server-side (`?page=&limit=`), bộ kiểm thử tự động Jest đầy đủ cho bảo mật, concurrency và nghiệp vụ lõi.
 
 ---
 

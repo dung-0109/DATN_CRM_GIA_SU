@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import {
@@ -24,27 +25,10 @@ import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
 import { formatDate, formatDateWithWeekday, formatDateTime, toLocalDateKey } from '../../utils/date';
 import DateInput from '../../components/DateInput';
+import { VN_DAY_LABELS as DAY_LABELS } from '../../constants/weekdays';
 
-const DAY_LABELS: Record<number, string> = {
-  0: 'Chủ Nhật',
-  2: 'Thứ 2',
-  3: 'Thứ 3',
-  4: 'Thứ 4',
-  5: 'Thứ 5',
-  6: 'Thứ 6',
-  7: 'Thứ 7',
-  8: 'Chủ Nhật',
-};
-
-export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' | 'LEAVES' }) {
+export default function TutorAttendance() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const queryTab = searchParams.get('tab');
-  const resolveView = (qt: string | null): 'WEEKLY' | 'LEAVES' | 'MONTHLY' => {
-    if (forcedView === 'LEAVES') return 'LEAVES';
-    if (qt === 'LEAVES' || qt === 'MONTHLY') return qt;
-    return forcedView || 'WEEKLY';
-  };
-  const initialTab = resolveView(queryTab);
   const [classes, setClasses] = useState<any[]>([]);
   const [allSessions, setAllSessions] = useState<any[]>([]);
   const [selectedClassFilter, setSelectedClassFilterState] = useState<string>(
@@ -90,16 +74,6 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
     });
   }, [classes, classSearchQuery]);
 
-  const [viewMode, setViewModeState] = useState<'WEEKLY' | 'LEAVES' | 'MONTHLY'>(initialTab);
-
-  const setViewMode = (mode: 'WEEKLY' | 'LEAVES' | 'MONTHLY') => {
-    setViewModeState(mode);
-    const next = new URLSearchParams(searchParams);
-    if (mode !== 'WEEKLY') next.set('tab', mode);
-    else next.delete('tab');
-    setSearchParams(next, { replace: true });
-  };
-
   const setSelectedClassFilter = (classId: string) => {
     setSelectedClassFilterState(classId);
     const next = new URLSearchParams(searchParams);
@@ -110,14 +84,6 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
 
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (queryTab === 'LEAVES' && !forcedView) {
-      navigate('/tutor/leaves', { replace: true });
-      return;
-    }
-    setViewModeState(resolveView(queryTab));
-  }, [queryTab, forcedView, navigate]);
-  const [leaveFilter, setLeaveFilter] = useState<'ALL' | 'PENDING' | 'TUTOR' | 'STUDENT' | 'APPROVED'>('ALL');
   const [approvingLeaveId, setApprovingLeaveId] = useState<string | null>(null);
   const [detailSessionId, setDetailSessionId] = useState<string | null>(null);
   const detailSession = useMemo(
@@ -125,11 +91,6 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
     [detailSessionId, allSessions],
   );
   const [weekAnchorDate, setWeekAnchorDate] = useState<Date>(() => new Date());
-  const [selectedMonthYear, setSelectedMonthYear] = useState<{ month: number; year: number }>(() => {
-    const now = new Date();
-    return { month: now.getMonth() + 1, year: now.getFullYear() };
-  });
-  const [sessionTab, setSessionTab] = useState<'ALL' | 'SCHEDULED' | 'ATTENDED' | 'CONFIRMED'>('ALL');
 
   // Đơn nghỉ phép để hiển thị trạng thái chờ duyệt
   const [tutorLeaves, setTutorLeaves] = useState<any[]>([]);
@@ -274,12 +235,26 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
       return `${sStr} – ${eStr} (${dur > 0 ? dur : 90} phút)`;
     }
 
-    if (d && !isNaN(d.getTime()) && cls?.classSchedules?.length > 0) {
+    const isMakeupSession = Boolean(
+      session?.isMakeup ||
+        session?.status === 'MAKEUP' ||
+        session?.tutorNotes?.includes('Dạy bù') ||
+        session?.lessonSummary?.includes('Dạy bù'),
+    );
+
+    // Chỉ ghép theo lịch cố định nếu KHÔNG phải buổi dạy bù (tránh ghi đè sai khung giờ học bù!)
+    if (!isMakeupSession && d && !isNaN(d.getTime()) && cls?.classSchedules?.length > 0) {
       const dayOfWeek = d.getDay();
-      const matchedSch = cls.classSchedules.find((cs: any) => {
-        if (cs.dayOfWeek === 8 || cs.dayOfWeek === 0) return dayOfWeek === 0;
-        return cs.dayOfWeek === dayOfWeek + 1;
-      });
+      const dHM = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const matchedSch =
+        cls.classSchedules.find((cs: any) => {
+          const dayMatch = cs.dayOfWeek === 8 || cs.dayOfWeek === 0 ? dayOfWeek === 0 : cs.dayOfWeek === dayOfWeek + 1;
+          return dayMatch && cs.slotStart === dHM;
+        }) ||
+        cls.classSchedules.find((cs: any) => {
+          if (cs.dayOfWeek === 8 || cs.dayOfWeek === 0) return dayOfWeek === 0;
+          return cs.dayOfWeek === dayOfWeek + 1;
+        });
       if (matchedSch?.slotStart && matchedSch?.slotEnd) {
         const [sh, sm] = matchedSch.slotStart.split(':').map(Number);
         const [eh, em] = matchedSch.slotEnd.split(':').map(Number);
@@ -412,34 +387,6 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
       );
   }, [filteredSourceSessions, tutorLeaves, studentLeaves]);
 
-  const mergedLeaves = useMemo(() => {
-    const classById = new Map(classes.map((c) => [c.id, c]));
-    return [
-      ...tutorLeaves.map((l) => ({
-        ...l,
-        senderType: 'TUTOR' as const,
-        rescheduleTime: l.rescheduleSuggested,
-        classInfo: l.session?.classId ? classById.get(l.session.classId) : null,
-      })),
-      ...studentLeaves.map((l) => ({
-        ...l,
-        senderType: 'STUDENT' as const,
-        rescheduleTime: l.rescheduledTo,
-        classInfo: l.session?.classId ? classById.get(l.session.classId) : null,
-      })),
-    ]
-      .filter((l) => {
-        if (selectedClassFilter === 'ALL') return true;
-        return l.session?.classId === selectedClassFilter;
-      })
-      .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
-  }, [tutorLeaves, studentLeaves, classes, selectedClassFilter]);
-
-  const pendingLeavesCount = useMemo(
-    () => mergedLeaves.filter((l) => l.status === 'PENDING').length,
-    [mergedLeaves],
-  );
-
   const handleOpenLeaveModal = (ses: any | null = null) => {
     const chosen = ses || availableSessionsForLeave[0] || null;
     const raw = chosen?.scheduledTime || chosen?.sessionDate;
@@ -539,12 +486,8 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
 
   return (
     <PageTemplate
-      title={viewMode === 'LEAVES' ? 'Quản Lý Dời Lịch' : 'Lịch Dạy & Điểm Danh'}
-      subtitle={
-        viewMode === 'LEAVES'
-          ? 'Gửi đơn báo dời lịch dạy và phê duyệt yêu cầu xin nghỉ / học bù từ phụ huynh'
-          : 'Xem thời khóa biểu tuần, điểm danh buổi học và báo dời lịch'
-      }
+      title="Lịch Dạy & Điểm Danh"
+      subtitle="Xem thời khóa biểu tuần, điểm danh buổi học và báo dời lịch"
       badge="Quản lý giảng dạy"
     >
       <div className="w-full space-y-5 text-left font-sans text-slate-700">
@@ -871,12 +814,10 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-4">
               <div className="pb-3 border-b border-slate-100">
                 <h3 className="text-sm font-bold text-slate-800">
-                  {viewMode === 'LEAVES' ? 'Quản Lý Đơn Báo Dời Lịch' : 'Lịch Dạy & Điểm Danh Theo Tuần'}
+                  Lịch Dạy & Điểm Danh Theo Tuần
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  {viewMode === 'LEAVES'
-                    ? 'Gửi đơn báo dời lịch dạy và phê duyệt yêu cầu xin nghỉ / học bù từ phụ huynh'
-                    : 'Xem thời khóa biểu tuần, điểm danh buổi học và báo dời lịch'}
+                  Xem thời khóa biểu tuần, điểm danh buổi học và báo dời lịch
                 </p>
               </div>
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -1029,7 +970,7 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
 
             {/* NỘI DUNG CHÍNH */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6 space-y-4">
-              {viewMode === 'WEEKLY' && (() => {
+              {(() => {
                 const weekDays = getWeekDays(weekAnchorDate);
                 const dayNames = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
                 const shifts: Array<{ key: 'MORNING' | 'AFTERNOON' | 'EVENING'; label: string }> = [
@@ -1128,6 +1069,7 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
                                         const isConfirmed = s.status === 'CONFIRMED';
                                         const isAttended = s.status === 'ATTENDED';
                                         const isScheduled = s.status === 'SCHEDULED';
+                                        const isDisputed = s.status === 'DISPUTED';
                                         const isMakeup =
                                           s.status === 'MAKEUP' ||
                                           s.isMakeup ||
@@ -1141,14 +1083,14 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
                                           ? 'bg-amber-50 border-amber-300 text-amber-900 ring-1 ring-amber-400'
                                           : pendingLeave?.type === 'STUDENT_PENDING'
                                           ? 'bg-purple-50 border-purple-300 text-purple-900 ring-1 ring-purple-400'
-                                          : isMakeup
-                                          ? 'bg-purple-50 border-purple-300 text-purple-900'
+                                          : isDisputed
+                                          ? 'bg-rose-50 border-rose-300 text-rose-900 ring-1 ring-rose-300'
                                           : isConfirmed
                                           ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
                                           : isAttended
                                           ? 'bg-amber-50 border-amber-300 text-amber-900'
                                           : isCancelled
-                                          ? 'bg-rose-50 border-rose-300 text-rose-900'
+                                          ? 'bg-slate-100 border-slate-300 text-slate-600'
                                           : 'bg-sky-50 border-sky-300 text-sky-900';
 
                                         return (
@@ -1164,20 +1106,27 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
                                             <div className="text-[10px] opacity-90 font-medium">
                                               {formatSessionTimeSlot(s, clsObj)}
                                             </div>
-                                            <div className="text-[10px] font-bold">
-                                              {pendingLeave?.type === 'TUTOR_PENDING'
-                                                ? '⏳ Chờ PH duyệt dời'
-                                                : pendingLeave?.type === 'STUDENT_PENDING'
-                                                ? '🔔 HS xin nghỉ'
-                                                : isMakeup
-                                                ? 'Buổi dạy bù'
-                                                : isConfirmed
-                                                ? '✓ PH đã xác nhận'
-                                                : isAttended
-                                                ? 'Đã điểm danh (Chờ PH)'
-                                                : isCancelled
-                                                ? 'Đã hoãn / nghỉ'
-                                                : 'Lịch sắp tới'}
+                                            <div className="text-[10px] font-bold flex items-center gap-1 flex-wrap">
+                                              <span>
+                                                {pendingLeave?.type === 'TUTOR_PENDING'
+                                                  ? '⏳ Chờ PH duyệt dời'
+                                                  : pendingLeave?.type === 'STUDENT_PENDING'
+                                                  ? '🔔 HS xin nghỉ'
+                                                  : isDisputed
+                                                  ? '⚠️ Đang khiếu nại'
+                                                  : isConfirmed
+                                                  ? '✓ PH đã xác nhận'
+                                                  : isAttended
+                                                  ? 'Đã điểm danh (Chờ PH)'
+                                                  : isCancelled
+                                                  ? 'Đã hoãn / nghỉ'
+                                                  : 'Lịch sắp tới'}
+                                              </span>
+                                              {isMakeup && (
+                                                <span className="px-1 py-0.2 bg-purple-200/80 text-purple-900 rounded text-[9px]">
+                                                  Dạy bù
+                                                </span>
+                                              )}
                                             </div>
 
                                             {isScheduled && !pendingLeave && (() => {
@@ -1259,535 +1208,14 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
                   </div>
                 );
               })()}
-
-              {/* TAB QUẢN LÝ DỜI LỊCH & HỌC BÙ */}
-              {viewMode === 'LEAVES' && (() => {
-                const tutorPendingCount = mergedLeaves.filter((l) => l.senderType === 'TUTOR' && l.status === 'PENDING').length;
-                const studentPendingCount = mergedLeaves.filter((l) => l.senderType === 'STUDENT' && l.status === 'PENDING').length;
-                const approvedLeavesCount = mergedLeaves.filter((l) => l.status === 'APPROVED').length;
-                const visibleLeaves = mergedLeaves.filter((l) => {
-                  if (leaveFilter === 'ALL') return true;
-                  if (leaveFilter === 'PENDING') return l.status === 'PENDING';
-                  if (leaveFilter === 'APPROVED') return l.status === 'APPROVED';
-                  if (leaveFilter === 'TUTOR') return l.senderType === 'TUTOR';
-                  if (leaveFilter === 'STUDENT') return l.senderType === 'STUDENT';
-                  return true;
-                });
-
-                return (
-                  <div className="space-y-4">
-                    {/* 4 thẻ tóm tắt */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase block">Tổng đơn dời lịch</span>
-                        <div className="text-2xl font-black text-slate-800">{mergedLeaves.length}</div>
-                      </div>
-                      <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200/80 space-y-1">
-                        <span className="text-[11px] font-bold text-amber-800 uppercase block">Đơn bạn gửi (Chờ PH)</span>
-                        <div className="text-2xl font-black text-amber-700">{tutorPendingCount}</div>
-                      </div>
-                      <div className="p-4 rounded-xl bg-purple-50/80 border border-purple-200/80 space-y-1">
-                        <span className="text-[11px] font-bold text-purple-800 uppercase block">HS xin nghỉ (Chờ bạn duyệt)</span>
-                        <div className="text-2xl font-black text-purple-700">{studentPendingCount}</div>
-                      </div>
-                      <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-200/80 space-y-1">
-                        <span className="text-[11px] font-bold text-emerald-800 uppercase block">Đã duyệt & Xếp lịch bù</span>
-                        <div className="text-2xl font-black text-emerald-700">{approvedLeavesCount}</div>
-                      </div>
-                    </div>
-
-                    {/* Thanh lọc & nút tạo mới */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {[
-                          { key: 'ALL' as const, label: `Tất cả (${mergedLeaves.length})` },
-                          { key: 'PENDING' as const, label: `Chờ xử lý (${pendingLeavesCount})` },
-                          { key: 'TUTOR' as const, label: `Tôi báo dời (${mergedLeaves.filter((l) => l.senderType === 'TUTOR').length})` },
-                          { key: 'STUDENT' as const, label: `Học sinh xin nghỉ (${mergedLeaves.filter((l) => l.senderType === 'STUDENT').length})` },
-                          { key: 'APPROVED' as const, label: `Đã duyệt (${approvedLeavesCount})` },
-                        ].map((tab) => (
-                          <button
-                            key={tab.key}
-                            type="button"
-                            onClick={() => setLeaveFilter(tab.key)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                              leaveFilter === tab.key
-                                ? 'bg-indigo-600 text-white'
-                                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
-                            }`}
-                          >
-                            {tab.label}
-                          </button>
-                        ))}
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={fetchAllData}
-                          className="p-2 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 cursor-pointer"
-                          title="Làm mới"
-                        >
-                          <RefreshCw size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenLeaveModal(null)}
-                          className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer inline-flex items-center gap-1.5"
-                        >
-                          <Plus size={14} /> Tạo đơn báo dời lịch
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Danh sách đơn dời lịch dạng bảng quản lý */}
-                    {visibleLeaves.length === 0 ? (
-                      <div className="p-10 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400 space-y-2">
-                        <Clock size={32} className="mx-auto text-slate-300" />
-                        <p className="font-semibold text-slate-600">Chưa có yêu cầu dời lịch nào phù hợp bộ lọc</p>
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-                        <table className="w-full text-left text-xs min-w-[860px] border-collapse">
-                          <thead>
-                            <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                              <th className="px-4 py-3 whitespace-nowrap">Người gửi</th>
-                              <th className="px-3.5 py-3 whitespace-nowrap">Lớp / Buổi gốc</th>
-                              <th className="px-3.5 py-3 min-w-[190px]">Lý do</th>
-                              <th className="px-3.5 py-3 whitespace-nowrap">Lịch dạy bù đề xuất</th>
-                              <th className="px-3.5 py-3 text-center whitespace-nowrap">Trạng thái</th>
-                              <th className="px-4 py-3 text-right whitespace-nowrap">Thao tác</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {visibleLeaves.map((leave) => {
-                              const isTutorSender = leave.senderType === 'TUTOR';
-                              const isPending = leave.status === 'PENDING';
-                              const isApproved = leave.status === 'APPROVED';
-                              const clsInfo = leave.classInfo;
-                              const originalTime = leave.session?.scheduledTime;
-                              const isBusy = approvingLeaveId === leave.id;
-
-                              return (
-                                <tr key={`${leave.senderType}-${leave.id}`} className="hover:bg-slate-50/80 transition-colors">
-                                  <td className="px-4 py-3 whitespace-nowrap">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <span
-                                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                                          isTutorSender
-                                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                                            : 'bg-purple-50 text-purple-700 border-purple-200'
-                                        }`}
-                                      >
-                                        {isTutorSender ? 'Bạn báo dời' : 'Học sinh xin nghỉ'}
-                                      </span>
-                                      {leave.isLateLeave && (
-                                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                          Báo gấp
-                                        </span>
-                                      )}
-                                    </div>
-                                  </td>
-
-                                  <td className="px-3.5 py-3 whitespace-nowrap">
-                                    <div className="font-bold text-slate-800">
-                                      {clsInfo?.tutorRequest?.subject || 'Lớp học'} • Bé{' '}
-                                      {leave.student?.fullName || clsInfo?.student?.fullName || 'Học sinh'}
-                                    </div>
-                                    <div className="text-[11px] text-slate-500 mt-0.5">
-                                      {originalTime ? formatDateTime(originalTime) : '—'}
-                                    </div>
-                                  </td>
-
-                                  <td className="px-3.5 py-3 max-w-[260px]">
-                                    <p className="text-slate-600 line-clamp-2" title={leave.reason}>
-                                      {leave.reason}
-                                    </p>
-                                  </td>
-
-                                  <td className="px-3.5 py-3 whitespace-nowrap">
-                                    {leave.rescheduleTime ? (
-                                      <span className="font-semibold text-emerald-700">
-                                        {formatDateTime(leave.rescheduleTime)}
-                                      </span>
-                                    ) : (
-                                      <span className="text-slate-400">Không dạy bù / Thỏa thuận lại</span>
-                                    )}
-                                  </td>
-
-                                  <td className="px-3.5 py-3 text-center whitespace-nowrap">
-                                    <span
-                                      className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                                        isApproved
-                                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                          : isPending
-                                            ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                            : 'bg-rose-50 text-rose-700 border-rose-200'
-                                      }`}
-                                    >
-                                      {isApproved
-                                        ? 'Đã duyệt'
-                                        : isPending
-                                          ? isTutorSender
-                                            ? 'Chờ PH duyệt'
-                                            : 'Chờ bạn duyệt'
-                                          : 'Đã từ chối'}
-                                    </span>
-                                  </td>
-
-                                  <td className="px-4 py-3 text-right whitespace-nowrap">
-                                    {isPending && !isTutorSender ? (
-                                      <div className="inline-flex items-center gap-1">
-                                        <button
-                                          type="button"
-                                          disabled={isBusy}
-                                          title="Phê duyệt & Tạo lịch dạy bù"
-                                          onClick={() => handleApproveStudentLeave(leave.id)}
-                                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 transition-colors cursor-pointer disabled:opacity-50"
-                                        >
-                                          <Check size={15} />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          disabled={isBusy}
-                                          title="Từ chối đơn xin nghỉ"
-                                          onClick={() => handleRejectStudentLeave(leave.id)}
-                                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 transition-colors cursor-pointer disabled:opacity-50"
-                                        >
-                                          <X size={15} />
-                                        </button>
-                                      </div>
-                                    ) : (
-                                      <span className="text-slate-300 font-semibold">—</span>
-                                    )}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* TAB 2: TỔNG HỢP CÔNG DẠY & THU NHẬP THÁNG */}
-              {viewMode === 'MONTHLY' && (() => {
-                const { month, year } = selectedMonthYear;
-                const monthlySessions = filteredSourceSessions
-                  .filter((s) => {
-                    const raw = s.scheduledTime || s.actualStart || s.sessionDate;
-                    if (!raw) return false;
-                    const d = new Date(raw);
-                    return d.getMonth() + 1 === month && d.getFullYear() === year;
-                  })
-                  .sort(
-                    (a, b) =>
-                      new Date(a.scheduledTime || a.actualStart || a.sessionDate).getTime() -
-                      new Date(b.scheduledTime || b.actualStart || b.sessionDate).getTime()
-                  );
-
-                const confirmedList = monthlySessions.filter((s) => s.status === 'CONFIRMED');
-                const attendedList = monthlySessions.filter((s) => s.status === 'ATTENDED');
-                const scheduledList = monthlySessions.filter((s) => s.status === 'SCHEDULED');
-                const cancelledList = monthlySessions.filter(
-                  (s) =>
-                    s.status === 'CANCELLED' ||
-                    s.status === 'CANCELLED_BY_TUTOR' ||
-                    s.status === 'CANCELLED_BY_STUDENT'
-                );
-
-                const completedList = [...confirmedList, ...attendedList];
-                const totalIncomeMonth = completedList.reduce((sum, s) => {
-                  const cls = s.classInfo || classes.find((c) => c.id === s.classId);
-                  const rate = Number(cls?.tutorWageRate || cls?.hourlyRate || 200000);
-                  return sum + rate;
-                }, 0);
-
-                // Đối soát từng học sinh/lớp
-                const classBreakdownMap = new Map<string, { cls: any; completed: number; income: number }>();
-                completedList.forEach((s) => {
-                  const cls = s.classInfo || classes.find((c) => c.id === s.classId);
-                  const cid = cls?.id || s.classId;
-                  if (!classBreakdownMap.has(cid)) {
-                    classBreakdownMap.set(cid, { cls, completed: 0, income: 0 });
-                  }
-                  const entry = classBreakdownMap.get(cid)!;
-                  entry.completed += 1;
-                  entry.income += Number(cls?.tutorWageRate || cls?.hourlyRate || 200000);
-                });
-                const classBreakdowns = Array.from(classBreakdownMap.values());
-
-                const filteredRows = monthlySessions.filter((s) => {
-                  if (sessionTab === 'ALL') return true;
-                  return s.status === sessionTab;
-                });
-
-                return (
-                  <div className="space-y-4">
-                    {/* Điều hướng tháng */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
-                      <div className="flex items-center gap-2">
-                        <Calendar size={18} className="text-indigo-600" />
-                        <h4 className="text-sm font-bold text-slate-800">
-                          Tổng hợp công dạy & Thu nhập: <span className="text-indigo-700">Tháng {month}/{year}</span>
-                        </h4>
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSelectedMonthYear((prev) =>
-                              prev.month === 1 ? { month: 12, year: prev.year - 1 } : { month: prev.month - 1, year: prev.year }
-                            )
-                          }
-                          className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold rounded-lg cursor-pointer"
-                        >
-                          &lt; Tháng trước
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const now = new Date();
-                            setSelectedMonthYear({ month: now.getMonth() + 1, year: now.getFullYear() });
-                          }}
-                          className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg cursor-pointer"
-                        >
-                          Tháng hiện tại
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSelectedMonthYear((prev) =>
-                              prev.month === 12 ? { month: 1, year: prev.year + 1 } : { month: prev.month + 1, year: prev.year }
-                            )
-                          }
-                          className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold rounded-lg cursor-pointer"
-                        >
-                          Tháng sau &gt;
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* 4 Thẻ thống kê tháng */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-left">
-                      <div className="bg-emerald-50/80 p-4 rounded-xl border border-emerald-200/80 space-y-1">
-                        <span className="text-[11px] font-bold text-emerald-800 uppercase block">Buổi Đã Dạy Tháng {month}</span>
-                        <div className="text-2xl font-black text-emerald-700">
-                          {completedList.length} <span className="text-xs font-semibold text-emerald-600">buổi</span>
-                        </div>
-                        <span className="text-[10px] text-emerald-600 block">
-                          ({confirmedList.length} PH đã duyệt, {attendedList.length} chờ PH duyệt)
-                        </span>
-                      </div>
-
-                      <div className="bg-sky-50/80 p-4 rounded-xl border border-sky-200/80 space-y-1">
-                        <span className="text-[11px] font-bold text-sky-800 uppercase block">Tổng Lịch Tháng {month}</span>
-                        <div className="text-2xl font-black text-sky-700">
-                          {monthlySessions.length} <span className="text-xs font-semibold text-sky-600">buổi</span>
-                        </div>
-                        <span className="text-[10px] text-sky-600 block">({scheduledList.length} buổi sắp tới)</span>
-                      </div>
-
-                      <div className="bg-amber-50/80 p-4 rounded-xl border border-amber-200/80 space-y-1">
-                        <span className="text-[11px] font-bold text-amber-800 uppercase block">Nghỉ / Dời Lịch</span>
-                        <div className="text-2xl font-black text-amber-700">
-                          {cancelledList.length} <span className="text-xs font-semibold text-amber-600">buổi</span>
-                        </div>
-                        <span className="text-[10px] text-amber-600 block">Ca đã hủy/hoãn có phép</span>
-                      </div>
-
-                      <div className="bg-indigo-50/80 p-4 rounded-xl border border-indigo-200/80 space-y-1">
-                        <span className="text-[11px] font-bold text-indigo-800 uppercase block">Thu Nhập Tháng {month}/{year}</span>
-                        <div className="text-xl font-black text-indigo-700">{totalIncomeMonth.toLocaleString('vi-VN')} đ</div>
-                        <span className="text-[10px] text-indigo-600 block">Nhận trực tiếp từ Phụ huynh cuối tháng</span>
-                      </div>
-                    </div>
-
-                    {/* Đối soát theo từng lớp/học sinh */}
-                    {classBreakdowns.length > 0 && (
-                      <div className="bg-slate-50/90 rounded-xl border border-slate-200/80 p-4 space-y-2.5">
-                        <h5 className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                          Đối soát thu nhập theo từng Học sinh (Tháng {month}/{year})
-                        </h5>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                          {classBreakdowns.map(({ cls, completed, income }) => (
-                            <div
-                              key={cls?.id}
-                              className="bg-white p-3 rounded-xl border border-slate-200/80 flex items-center justify-between gap-2"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-bold text-slate-800 truncate">
-                                  {cls?.tutorRequest?.subject || 'Lớp'} • Bé {cls?.student?.fullName}
-                                </div>
-                                <div className="text-[11px] text-slate-500 mt-0.5">
-                                  Đã dạy: <strong className="text-emerald-700">{completed} buổi</strong>
-                                </div>
-                              </div>
-                              <div className="text-sm font-black text-indigo-700 shrink-0">
-                                {income.toLocaleString('vi-VN')} đ
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Filter tabs */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                      {(['ALL', 'SCHEDULED', 'ATTENDED', 'CONFIRMED'] as const).map((t) => {
-                        const labels = {
-                          ALL: `Tất cả (${monthlySessions.length})`,
-                          SCHEDULED: `Sắp tới (${scheduledList.length})`,
-                          ATTENDED: `Chờ PH duyệt (${attendedList.length})`,
-                          CONFIRMED: `Đã xác nhận (${confirmedList.length})`,
-                        };
-                        return (
-                          <button
-                            key={t}
-                            type="button"
-                            onClick={() => setSessionTab(t)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${
-                              sessionTab === t ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                            }`}
-                          >
-                            {labels[t]}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Bảng kê chi tiết */}
-                    {filteredRows.length === 0 ? (
-                      <div className="p-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
-                        Không có buổi dạy nào trong Tháng {month}/{year} theo bộ lọc hiện tại.
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto rounded-xl border border-slate-200">
-                        <table className="w-full text-left text-xs border-collapse">
-                          <thead>
-                            <tr className="bg-slate-100/80 text-slate-700 border-b border-slate-200 font-bold">
-                              <th className="p-3 w-12 text-center">#</th>
-                              <th className="p-3">Ngày dạy</th>
-                              <th className="p-3">Khung giờ</th>
-                              <th className="p-3">Lớp & Học sinh</th>
-                              <th className="p-3">Nhật ký bài giảng</th>
-                              <th className="p-3">Trạng thái</th>
-                              <th className="p-3 text-center">Thao tác</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {filteredRows.map((ses, idx) => {
-                              const raw = ses.scheduledTime || ses.actualStart || ses.sessionDate;
-                              const dObj = new Date(raw);
-                              const clsObj = ses.classInfo;
-                              const isScheduled = ses.status === 'SCHEDULED';
-                              const isAttended = ses.status === 'ATTENDED';
-                              const isConfirmed = ses.status === 'CONFIRMED';
-                              const isMakeup =
-                                ses.status === 'MAKEUP' ||
-                                ses.isMakeup ||
-                                Boolean(ses.tutorNotes?.includes('Dạy bù') || ses.lessonSummary?.includes('Dạy bù'));
-                              const isCancelled =
-                                ses.status === 'CANCELLED' ||
-                                ses.status === 'CANCELLED_BY_TUTOR' ||
-                                ses.status === 'CANCELLED_BY_STUDENT';
-
-                              return (
-                                <tr key={ses.id} className="hover:bg-slate-50/70">
-                                  <td className="p-3 text-center font-bold text-slate-400">#{idx + 1}</td>
-                                  <td className="p-3 whitespace-nowrap">
-                                    <div className="font-bold text-slate-800">{formatDate(dObj)}</div>
-                                    <div className="text-[11px] text-slate-400">
-                                      {DAY_LABELS[dObj.getDay() === 0 ? 0 : dObj.getDay() + 1] || ''}
-                                    </div>
-                                  </td>
-                                  <td className="p-3 whitespace-nowrap font-semibold text-indigo-700">
-                                    {formatSessionTimeSlot(ses, clsObj)}
-                                  </td>
-                                  <td className="p-3 whitespace-nowrap">
-                                    <div className="font-bold text-slate-800">{clsObj?.tutorRequest?.subject || 'Lớp học'}</div>
-                                    <div className="text-[11px] text-slate-500">Bé {clsObj?.student?.fullName}</div>
-                                  </td>
-                                  <td className="p-3 max-w-xs">
-                                    <p className="line-clamp-2 text-[11px] text-slate-600">
-                                      {ses.tutorNotes || ses.lessonSummary || (
-                                        <span className="italic text-slate-400">Chưa ghi nhật ký</span>
-                                      )}
-                                    </p>
-                                  </td>
-                                  <td className="p-3 whitespace-nowrap">
-                                    {isMakeup ? (
-                                      <span className="px-2.5 py-1 bg-purple-100 text-purple-800 rounded-full text-[11px] font-bold">
-                                        Buổi dạy bù
-                                      </span>
-                                    ) : isConfirmed ? (
-                                      <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
-                                        <CheckCircle2 size={12} /> PH đã xác nhận
-                                      </span>
-                                    ) : isAttended ? (
-                                      <span className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
-                                        <Clock size={12} /> Chờ PH duyệt
-                                      </span>
-                                    ) : isCancelled ? (
-                                      <span className="px-2.5 py-1 bg-rose-50 text-rose-700 rounded-full text-[11px] font-semibold">
-                                        Hoãn / Nghỉ
-                                      </span>
-                                    ) : (
-                                      <span className="px-2.5 py-1 bg-sky-100 text-sky-800 rounded-full text-[11px] font-semibold">
-                                        Lịch sắp tới
-                                      </span>
-                                    )}
-                                  </td>
-                                  <td className="p-3 text-center whitespace-nowrap">
-                                    {isScheduled ? (() => {
-                                      const win = getAttendanceWindow(ses);
-                                      return (
-                                        <div className="inline-flex items-center gap-1.5">
-                                          <button
-                                            type="button"
-                                            disabled={!win.canAttend}
-                                            title={win.reason || 'Điểm danh buổi học'}
-                                            onClick={() => openQuickAttendModal(ses, clsObj)}
-                                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
-                                              win.canAttend
-                                                ? 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer'
-                                                : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                                            }`}
-                                          >
-                                            {win.canAttend ? 'Điểm danh' : 'Chưa tới giờ'}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleOpenLeaveModal(ses)}
-                                            className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-semibold cursor-pointer"
-                                          >
-                                            Dời lịch
-                                          </button>
-                                        </div>
-                                      );
-                                    })() : (
-                                      <span className="text-[11px] text-slate-400">—</span>
-                                    )}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
             </div>
           </>
         )}
 
         {/* MODAL ĐIỂM DANH & GHI NHẬT KÝ BUỔI DẠY */}
-        {attendModal.isOpen && (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        {attendModal.isOpen &&
+          createPortal(
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-100">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <div>
@@ -1888,12 +1316,14 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
                 </div>
               </form>
             </div>
-          </div>
+          </div>,
+          document.body,
         )}
 
         {/* MODAL BÁO DỜI LỊCH DẠY */}
-        {leaveModal.isOpen && (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        {leaveModal.isOpen &&
+          createPortal(
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-100">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <div>
@@ -2065,7 +1495,8 @@ export default function TutorAttendance({ forcedView }: { forcedView?: 'WEEKLY' 
                 </form>
               )}
             </div>
-          </div>
+          </div>,
+          document.body,
         )}
       </div>
     </PageTemplate>

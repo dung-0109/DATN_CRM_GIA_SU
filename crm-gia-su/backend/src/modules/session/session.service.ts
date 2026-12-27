@@ -2,7 +2,9 @@ import { Injectable, BadRequestException, NotFoundException, ForbiddenException,
 import { PrismaService } from '../../prisma.service';
 import { 
   ClassStatus, 
-  SessionStatus, 
+  NotificationType,
+  SessionStatus,
+  UserRole,
 } from '@prisma/client';
 import { AuditLogService } from '../audit/audit.service';
 import { KarmaService } from '../karma/karma.service';
@@ -79,19 +81,27 @@ export class SessionService {
   }
 
   async resolveDispute(sessionId: string, outcome: string, note: string, adminUserId?: string) {
+    if (outcome !== 'RESOLVED_CONFIRM' && outcome !== 'RESOLVED_CANCEL') {
+      throw new BadRequestException(
+        'Kết quả giải quyết khiếu nại chỉ chấp nhận RESOLVED_CONFIRM hoặc RESOLVED_CANCEL',
+      );
+    }
+
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
-      include: { class: { include: { tutor: true } } }
+      include: { class: { include: { tutor: true, tutorRequest: { select: { subject: true } } } } },
     });
 
-    if (!session) throw new NotFoundException('Không tìm thấy khiếu nại');
-    if (session.status !== 'DISPUTED') throw new BadRequestException('Buổi học không trong trạng thái khiếu nại');
+    if (!session || session.deletedAt) throw new NotFoundException('Không tìm thấy khiếu nại');
+    if (session.status !== SessionStatus.DISPUTED) {
+      throw new BadRequestException('Buổi học không trong trạng thái khiếu nại');
+    }
 
-    return this.prisma.$transaction(async (tx) => {
+    const updatedSession = await this.prisma.$transaction(async (tx) => {
       const nextStatus =
         outcome === 'RESOLVED_CONFIRM'
           ? SessionStatus.CONFIRMED
-          : SessionStatus.CANCELLED_BY_STUDENT;
+          : SessionStatus.CANCELLED_BY_TUTOR;
 
       const mergedNotes = note?.trim()
         ? [session.tutorNotes, `[Admin phân xử: ${note.trim()}]`].filter(Boolean).join('\n')
@@ -99,7 +109,7 @@ export class SessionService {
 
       // Atomic conditional update tránh xử lý đúp khiếu nại
       const updateResult = await tx.session.updateMany({
-        where: { id: sessionId, status: SessionStatus.DISPUTED },
+        where: { id: sessionId, status: SessionStatus.DISPUTED, deletedAt: null },
         data: {
           status: nextStatus,
           disputeResolution: outcome as any,
@@ -129,17 +139,46 @@ export class SessionService {
         );
       }
 
-      const updatedSession = await tx.session.findUnique({ where: { id: sessionId } });
-      await this.auditLog?.log({
-        userId: adminUserId,
-        action: 'SESSION_DISPUTE_RESOLVED',
-        entityType: 'Session',
-        entityId: sessionId,
-        oldValue: { status: SessionStatus.DISPUTED },
-        newValue: { status: nextStatus, outcome, note },
-      });
-      return { message: 'Đã giải quyết khiếu nại', session: updatedSession };
+      const subjectLabel = session.class.tutorRequest?.subject || 'Lớp học';
+      const verdictText =
+        outcome === 'RESOLVED_CONFIRM'
+          ? 'Công nhận buổi học hợp lệ (tính vào đối soát tháng)'
+          : 'Hủy buổi học do lỗi gia sư (không tính vào đối soát tháng)';
+      if (tx.notification?.create) {
+        await tx.notification.create({
+          data: {
+            userId: session.class.parentId,
+            type: NotificationType.DISPUTE_ALERT,
+            title: `Admin đã phân xử khiếu nại buổi học (${subjectLabel})`,
+            content: `Kết quả: ${verdictText}.${note?.trim() ? ` Ghi chú: ${note.trim()}` : ''}`,
+            deepLink: '/client/attendance',
+          },
+        });
+        if (session.class.tutorId) {
+          await tx.notification.create({
+            data: {
+              userId: session.class.tutorId,
+              type: NotificationType.DISPUTE_ALERT,
+              title: `Admin đã phân xử khiếu nại buổi học (${subjectLabel})`,
+              content: `Kết quả: ${verdictText}.${outcome === 'RESOLVED_CANCEL' ? ' Hệ thống đã trừ -10 điểm Karma.' : ''}${note?.trim() ? ` Ghi chú: ${note.trim()}` : ''}`,
+              deepLink: '/tutor/attendance',
+            },
+          });
+        }
+      }
+
+      return tx.session.findUnique({ where: { id: sessionId } });
     });
+
+    await this.auditLog?.log({
+      userId: adminUserId,
+      action: 'SESSION_DISPUTE_RESOLVED',
+      entityType: 'Session',
+      entityId: sessionId,
+      oldValue: { status: SessionStatus.DISPUTED },
+      newValue: { status: updatedSession?.status, outcome, note: note?.trim() || null },
+    });
+    return { message: 'Đã giải quyết khiếu nại', session: updatedSession };
   }
 
   async triggerAutoConfirm() {
@@ -148,7 +187,9 @@ export class SessionService {
       where: {
         status: SessionStatus.ATTENDED,
         deletedAt: null,
+        class: { deletedAt: null },
         actualEnd: { lte: fortyEightHoursAgo },
+        updatedAt: { lte: fortyEightHoursAgo },
       },
       include: { class: true },
     });
@@ -182,6 +223,7 @@ export class SessionService {
   ) {
     const targetClass = await this.prisma.class.findUnique({
       where: { id: dto.classId },
+      include: { tutorRequest: { select: { subject: true } } },
     });
 
     if (!targetClass || targetClass.deletedAt) {
@@ -207,12 +249,27 @@ export class SessionService {
       if (durationMinutes < 30 || durationMinutes > 360) {
         throw new BadRequestException('Thời lượng buổi học điểm danh phải từ 30 phút đến 6 giờ');
       }
-      if (actualStart.getTime() > Date.now() + 30 * 60 * 1000) {
+      const nowMs = Date.now();
+      if (actualStart.getTime() > nowMs + 30 * 60 * 1000) {
         throw new BadRequestException('Không thể điểm danh trước thời gian học diễn ra hơn 30 phút');
+      }
+      if (actualEnd.getTime() > nowMs + 30 * 60 * 1000) {
+        throw new BadRequestException('Chưa tới thời gian kết thúc buổi học để xác nhận hoàn thành');
+      }
+      const maxBackdateMs = 48 * 60 * 60 * 1000; // Tối đa 2 ngày (48 giờ) sau giờ học kết thúc
+      if (nowMs - actualEnd.getTime() > maxBackdateMs) {
+        throw new BadRequestException(
+          'Chỉ được phép điểm danh bổ sung trong vòng tối đa 2 ngày (48 giờ) kể từ khi buổi học kết thúc',
+        );
+      }
+      if (targetClass.createdAt && actualStart.getTime() < targetClass.createdAt.getTime() - 60 * 60 * 1000) {
+        throw new BadRequestException('Thời gian điểm danh không thể trước ngày lớp học được mở');
       }
     };
 
-    // Nếu điểm danh từ 1 ca SCHEDULED có sẵn -> cập nhật trực tiếp ca đó (tránh trùng lặp)
+    const subjectLabel = targetClass.tutorRequest?.subject || 'Lớp học';
+
+    // Nếu điểm danh từ 1 ca SCHEDULED có sẵn -> atomic update tránh race với đơn nghỉ/điểm danh đúp
     if (dto.sessionId) {
       const existing = await this.prisma.session.findUnique({ where: { id: dto.sessionId } });
       if (!existing || existing.deletedAt || existing.classId !== dto.classId) {
@@ -231,15 +288,51 @@ export class SessionService {
         : new Date(actualStart.getTime() + 90 * 60 * 1000);
       validateWindow(actualStart, actualEnd);
 
-      const updated = await this.prisma.session.update({
-        where: { id: dto.sessionId },
-        data: {
-          actualStart,
-          actualEnd,
-          status: SessionStatus.ATTENDED,
-          tutorNotes: dto.description || existing.tutorNotes || null,
-        },
-      });
+      const runScheduled = async (tx: any) => {
+        if (tx.session.updateMany) {
+          const lock = await tx.session.updateMany({
+            where: { id: dto.sessionId, classId: dto.classId, status: SessionStatus.SCHEDULED, deletedAt: null },
+            data: {
+              actualStart,
+              actualEnd,
+              status: SessionStatus.ATTENDED,
+              tutorNotes: dto.description || existing.tutorNotes || null,
+            },
+          });
+          if (lock.count === 0) {
+            throw new ConflictException('Buổi học này đã được điểm danh hoặc thay đổi trạng thái trước đó');
+          }
+        } else {
+          await tx.session.update({
+            where: { id: dto.sessionId },
+            data: {
+              actualStart,
+              actualEnd,
+              status: SessionStatus.ATTENDED,
+              tutorNotes: dto.description || existing.tutorNotes || null,
+            },
+          });
+        }
+
+        if (tx.notification?.create) {
+          await tx.notification.create({
+            data: {
+              userId: targetClass.parentId,
+              type: NotificationType.SESSION_CONFIRM_REQUEST,
+              title: `Gia sư đã điểm danh buổi học (${subjectLabel})`,
+              content: 'Vui lòng kiểm tra nhật ký bài học và xác nhận hoàn thành trong vòng 48 giờ.',
+              deepLink: '/client/attendance',
+            },
+          });
+        }
+
+        return tx.session.findUnique({ where: { id: dto.sessionId } });
+      };
+
+      const updated = this.prisma.$transaction
+        ? await this.prisma.$transaction(runScheduled)
+        : await runScheduled(this.prisma);
+
       return {
         message: 'Đã điểm danh buổi học thành công! Chờ Phụ huynh xác nhận.',
         session: updated,
@@ -254,30 +347,57 @@ export class SessionService {
     const actualEnd = new Date(dto.endTime);
     validateWindow(actualStart, actualEnd);
 
-    const overlapStart = new Date(actualStart.getTime() - 60 * 60 * 1000);
-    const overlapEnd = new Date(actualEnd.getTime() + 60 * 60 * 1000);
-    const duplicate = await this.prisma.session.findFirst({
-      where: {
-        classId: dto.classId,
-        deletedAt: null,
-        status: { in: [SessionStatus.ATTENDED, SessionStatus.CONFIRMED] },
-        scheduledTime: { gte: overlapStart, lte: overlapEnd },
-      },
-    });
-    if (duplicate) {
-      throw new BadRequestException('Đã tồn tại bản ghi điểm danh trùng khung giờ này cho lớp học');
-    }
+    const runAdhoc = async (tx: any) => {
+      const overlapStart = new Date(actualStart.getTime() - 60 * 60 * 1000);
+      const overlapEnd = new Date(actualEnd.getTime() + 60 * 60 * 1000);
+      const duplicate = await tx.session.findFirst({
+        where: {
+          deletedAt: null,
+          status: { in: [SessionStatus.SCHEDULED, SessionStatus.ATTENDED, SessionStatus.CONFIRMED, SessionStatus.DISPUTED] },
+          scheduledTime: { gte: overlapStart, lte: overlapEnd },
+          class: {
+            deletedAt: null,
+            OR: [
+              { id: dto.classId },
+              { tutorId },
+              { studentId: targetClass.studentId },
+            ],
+          },
+        },
+      });
+      if (duplicate) {
+        throw new BadRequestException('Đã tồn tại lịch học hoặc bản ghi điểm danh trùng khung giờ này');
+      }
 
-    const session = await this.prisma.session.create({
-      data: {
-        classId: dto.classId,
-        scheduledTime: actualStart,
-        actualStart,
-        actualEnd,
-        status: SessionStatus.ATTENDED,
-        tutorNotes: dto.description || null,
-      },
-    });
+      const session = await tx.session.create({
+        data: {
+          classId: dto.classId,
+          scheduledTime: actualStart,
+          actualStart,
+          actualEnd,
+          status: SessionStatus.ATTENDED,
+          tutorNotes: dto.description || null,
+        },
+      });
+
+      if (tx.notification?.create) {
+        await tx.notification.create({
+          data: {
+            userId: targetClass.parentId,
+            type: NotificationType.SESSION_CONFIRM_REQUEST,
+            title: `Gia sư đã ghi nhận buổi học (${subjectLabel})`,
+            content: 'Vui lòng kiểm tra nhật ký bài học và xác nhận hoàn thành trong vòng 48 giờ.',
+            deepLink: '/client/attendance',
+          },
+        });
+      }
+
+      return session;
+    };
+
+    const session = this.prisma.$transaction
+      ? await this.prisma.$transaction(runAdhoc)
+      : await runAdhoc(this.prisma);
 
     return {
       message: 'Ghi nhận điểm danh buổi học thành công! Chờ Phụ huynh phê duyệt.',
@@ -291,7 +411,7 @@ export class SessionService {
       include: { class: { include: { tutor: true } } },
     });
 
-    if (!session) {
+    if (!session || session.deletedAt || !session.class || session.class.deletedAt) {
       throw new NotFoundException('Không tìm thấy buổi học');
     }
 
@@ -368,6 +488,38 @@ export class SessionService {
     }
 
     const updated = await this.prisma.session.findUnique({ where: { id: sessionId } });
+
+    if (this.prisma.notification?.create) {
+      if (session.class.tutorId) {
+        await this.prisma.notification.create({
+          data: {
+            userId: session.class.tutorId,
+            type: NotificationType.DISPUTE_ALERT,
+            title: 'Phụ huynh đã gửi khiếu nại buổi học',
+            content: `Lý do: ${dto.reason.trim()}. Quản trị viên sẽ xác minh và phân xử.`,
+            deepLink: '/tutor/attendance',
+          },
+        });
+      }
+      if (this.prisma.user?.findMany) {
+        const admins = await this.prisma.user.findMany({
+          where: { role: UserRole.ADMIN, isActive: true },
+          select: { id: true },
+        });
+        for (const admin of admins) {
+          await this.prisma.notification.create({
+            data: {
+              userId: admin.id,
+              type: NotificationType.DISPUTE_ALERT,
+              title: '[KHIẾU NẠI CA DẠY] Phụ huynh gửi khiếu nại buổi học',
+              content: `Lý do: ${dto.reason.trim()}`,
+              deepLink: '/admin?tab=disputes&sub=session-disputes',
+            },
+          });
+        }
+      }
+    }
+
     return {
       message: 'Đã gửi khiếu nại buổi học tới Quản trị viên để giải quyết!',
       session: updated,

@@ -180,8 +180,9 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
             items.push({ id: 'att-pend', title: `${attCount} buổi học chờ xác nhận`, desc: 'Kiểm tra nhật ký và xác nhận hoàn thành', link: '/client/attendance', tone: 'amber' });
           }
         } else if (isTutorPortal) {
-          const [clsRes, leavesRes, slipRes] = await Promise.allSettled([
+          const [clsRes, assignedRes, leavesRes, slipRes] = await Promise.allSettled([
             api.get('/api/v1/crm/tutor/classes'),
+            api.get('/api/v1/tutor-requests/assigned'),
             api.get('/api/v1/leaves'),
             api.get('/api/v1/finance/refund-slips/my'),
           ]);
@@ -189,13 +190,36 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
           clss.filter((c: any) => c.status === 'DEPOSIT').forEach((c: any) => {
             items.push({ id: `dep-${c.id}`, title: `Chờ nộp cọc lớp ${c.tutorRequest?.subject || ''}`, desc: 'Nộp cọc để mở khóa SĐT & địa chỉ phụ huynh', link: `/tutor/classes/${c.id}`, tone: 'amber' });
           });
+          const assigned = assignedRes.status === 'fulfilled' && Array.isArray(assignedRes.value.data) ? assignedRes.value.data : [];
+          assigned
+            .filter((r: any) => r.status === 'CONSULTING' && Boolean(r.clientApprovedAt) && !r.depositPaid && !r.depositReceiptUrl)
+            .forEach((r: any) => {
+              items.push({
+                id: `req-dep-${r.id}`,
+                title: `Chờ nộp cọc lớp ${r.subject || ''}`,
+                desc: 'Phụ huynh đã duyệt hồ sơ — tải bill cọc để mở khóa liên hệ',
+                link: `/tutor/trials?detailId=${r.id}`,
+                tone: 'amber',
+              });
+            });
+          assigned
+            .filter((r: any) => r.status === 'CONSULTING' && Boolean(r.depositPaid) && r.clientTrialPassed === true && r.tutorOfficialAccepted === null)
+            .forEach((r: any) => {
+              items.push({
+                id: `req-off-${r.id}`,
+                title: `Chờ chốt lớp chính thức ${r.subject || ''}`,
+                desc: 'Phụ huynh đã đánh giá dạy thử ĐẠT — bấm xác nhận mở lớp',
+                link: `/tutor/trials?detailId=${r.id}`,
+                tone: 'emerald',
+              });
+            });
           const sLeaves = leavesRes.status === 'fulfilled' ? leavesRes.value.data?.studentLeaves || [] : [];
           sLeaves.filter((l: any) => l.status === 'PENDING').forEach((l: any) => {
             items.push({ id: `sl-${l.id}`, title: 'Học sinh xin nghỉ / học bù', desc: l.reason || 'Chờ bạn xác nhận lịch bù', link: '/tutor/leaves', tone: 'sky' });
           });
           const slips = slipRes.status === 'fulfilled' && Array.isArray(slipRes.value.data) ? slipRes.value.data : [];
           slips.filter((s: any) => s.status === 'TRANSFERRED').forEach((s: any) => {
-            items.push({ id: `rf-${s.id}`, title: 'Đã chuyển tiền hoàn cọc', desc: `Mã GD: ${s.transferRefCode || ''} • Xác nhận đã nhận`, link: '/tutor/refund-slips', tone: 'emerald' });
+            items.push({ id: `rf-${s.id}`, title: 'Đã chuyển tiền hoàn cọc', desc: `Mã GD: ${s.transferTxCode || s.transferRefCode || 'Đã chuyển'} • Xác nhận đã nhận`, link: '/tutor/refund-slips', tone: 'emerald' });
           });
         }
       } catch {

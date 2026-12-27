@@ -1,8 +1,9 @@
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException, ConflictException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma.service';
-import { TransactionType, ClassStatus, NotificationType, SessionStatus, RefundStatus, RequestStatus, UserRole, WarrantyStatus } from '@prisma/client';
+import { TransactionType, TransactionStatus, ClassStatus, NotificationType, SessionStatus, RefundStatus, RequestStatus, UserRole, WarrantyStatus } from '@prisma/client';
 import { decryptText, maskIdentityNumber } from '../../common/utils/crypto.util';
 import { calculateDepositAmount } from '../../common/utils/deposit.util';
+import { getCurrentVnYearMonth, getVnMonthRange } from '../../common/utils/vn-date.util';
 import { AuditLogService } from '../audit/audit.service';
 import { KarmaService } from '../karma/karma.service';
 import {
@@ -20,9 +21,9 @@ export class FinanceService {
   ) {}
 
   private resolveMonthRange(month?: number, year?: number) {
-    const now = new Date();
-    const targetMonth = month ?? now.getMonth() + 1;
-    const targetYear = year ?? now.getFullYear();
+    const vnNow = getCurrentVnYearMonth();
+    const targetMonth = month ?? vnNow.month;
+    const targetYear = year ?? vnNow.year;
 
     if (!Number.isInteger(targetMonth) || targetMonth < 1 || targetMonth > 12) {
       throw new BadRequestException('Tháng đối soát không hợp lệ (1–12)');
@@ -31,8 +32,7 @@ export class FinanceService {
       throw new BadRequestException('Năm đối soát không hợp lệ');
     }
 
-    const start = new Date(targetYear, targetMonth - 1, 1, 0, 0, 0, 0);
-    const end = new Date(targetYear, targetMonth, 0, 23, 59, 59, 999);
+    const { start, end } = getVnMonthRange(targetYear, targetMonth);
     return { month: targetMonth, year: targetYear, start, end };
   }
 
@@ -393,6 +393,7 @@ export class FinanceService {
       karmaPenalty?: number;
       createRefundSlip?: boolean;
       refundAmount?: number;
+      maxDepositAmount?: number;
     },
   ) {
     let createdRefundSlip: any = null;
@@ -422,10 +423,18 @@ export class FinanceService {
 
     if (params.createRefundSlip && Number(params.refundAmount || 0) > 0) {
       const cleanAmount = Math.round(Number(params.refundAmount));
-      const defaultBank = await tx.bankAccount.findFirst({
-        where: { tutorId: params.tutorId },
+      if (params.maxDepositAmount && params.maxDepositAmount > 0 && cleanAmount > params.maxDepositAmount) {
+        throw new BadRequestException(
+          `Số tiền hoàn cọc (${cleanAmount.toLocaleString('vi-VN')} đ) không được vượt quá tiền cọc gốc (${params.maxDepositAmount.toLocaleString('vi-VN')} đ)`,
+        );
+      }
+      const defaultBank = await tx.tutorBankAccount.findFirst({
+        where: { tutorId: params.tutorId, deletedAt: null },
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
       });
+      const plainAccountNumber = defaultBank?.accountNumberEncrypted
+        ? decryptText(defaultBank.accountNumberEncrypted)
+        : null;
       createdRefundSlip = await tx.refundSlip.create({
         data: {
           tutorId: params.tutorId,
@@ -437,7 +446,17 @@ export class FinanceService {
           status: RefundStatus.PENDING_TRANSFER,
           bankName: defaultBank?.bankName || null,
           accountHolder: defaultBank?.accountHolder || null,
-          accountNumber: defaultBank?.accountNumber || null,
+          accountNumber: plainAccountNumber,
+        },
+      });
+      await tx.transaction.create({
+        data: {
+          tutorId: params.tutorId,
+          classId: params.classId,
+          type: TransactionType.DEPOSIT_REFUNDED,
+          amount: cleanAmount,
+          status: 'PENDING',
+          reference: `Phiếu hoàn cọc #${createdRefundSlip.id.slice(0, 8)} (${params.actionLabel} — ${params.subjectLabel})`.slice(0, 255),
         },
       });
     }
@@ -772,7 +791,16 @@ export class FinanceService {
         parent: true,
         student: true,
         tutor: true,
-        tutorRequest: { select: { id: true, subject: true } },
+        tutorRequest: {
+          select: {
+            id: true,
+            subject: true,
+            depositAmount: true,
+            budgetPerSession: true,
+            sessionsPerWeek: true,
+            finalSessionsPerWeek: true,
+          },
+        },
       },
     });
     if (!targetClass || targetClass.deletedAt) {
@@ -784,15 +812,26 @@ export class FinanceService {
 
     const cleanReason = reason?.trim() || 'Admin kết thúc lớp học theo thỏa thuận hai bên';
     const subjectLabel = targetClass.tutorRequest?.subject || 'Lớp học';
+    const maxDepositAmount = Number(
+      targetClass.tutorRequest?.depositAmount ??
+        calculateDepositAmount(
+          Number(targetClass.tutorRequest?.budgetPerSession || targetClass.hourlyRate || 0),
+          Number(targetClass.tutorRequest?.finalSessionsPerWeek || targetClass.tutorRequest?.sessionsPerWeek || 2),
+        ),
+    );
 
-    return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.class.update({
-        where: { id: classId },
+    const txResult = await this.prisma.$transaction(async (tx) => {
+      const lockRes = await tx.class.updateMany({
+        where: { id: classId, status: { not: ClassStatus.CLOSED }, deletedAt: null },
         data: {
           status: ClassStatus.CLOSED,
           cancelReason: `[ĐÃ KẾT THÚC LỚP] ${cleanReason}`,
         },
       });
+      if (lockRes.count === 0) {
+        throw new ConflictException('Lớp học này đã được kết thúc trước đó');
+      }
+      const updated = await tx.class.findUnique({ where: { id: classId } });
 
       const cancelledSessions = await tx.session.updateMany({
         where: {
@@ -825,6 +864,7 @@ export class FinanceService {
         karmaPenalty: options?.karmaPenalty,
         createRefundSlip: options?.createRefundSlip,
         refundAmount: options?.refundAmount,
+        maxDepositAmount,
       });
 
       const extraTutorMsg = [
@@ -853,22 +893,6 @@ export class FinanceService {
         });
       }
 
-      await this.auditLog?.log({
-        userId: adminUserId,
-        action: 'CLASS_CLOSED',
-        entityType: 'Class',
-        entityId: classId,
-        oldValue: { status: targetClass.status },
-        newValue: {
-          status: ClassStatus.CLOSED,
-          reason: cleanReason,
-          cancelledFutureSessions: cancelledSessions.count,
-          faultType: options?.faultType || 'NO_TUTOR_FAULT',
-          appliedKarmaPenalty,
-          refundSlipId: createdRefundSlip?.id || null,
-        },
-      });
-
       return {
         message: `Đã kết thúc lớp học (CLOSED), hủy ${cancelledSessions.count} buổi sắp tới${
           createdRefundSlip ? ` và tạo phiếu hoàn cọc ${Number(createdRefundSlip.amount).toLocaleString('vi-VN')} đ` : ''
@@ -879,6 +903,24 @@ export class FinanceService {
         class: updated,
       };
     });
+
+    await this.auditLog?.log({
+      userId: adminUserId,
+      action: 'CLASS_CLOSED',
+      entityType: 'Class',
+      entityId: classId,
+      oldValue: { status: targetClass.status },
+      newValue: {
+        status: ClassStatus.CLOSED,
+        reason: cleanReason,
+        cancelledFutureSessions: txResult.cancelledFutureSessions,
+        faultType: options?.faultType || 'NO_TUTOR_FAULT',
+        appliedKarmaPenalty: txResult.appliedKarmaPenalty,
+        refundSlipId: txResult.refundSlip?.id || null,
+      },
+    });
+
+    return txResult;
   }
 
   // 4. Lấy danh sách các yêu cầu Đổi gia sư & Hủy lớp đang PENDING (Dành cho Admin CRM)
@@ -889,8 +931,8 @@ export class FinanceService {
         class: {
           include: {
             student: true,
-            tutor: true,
-            parent: true,
+            tutor: { include: { user: { select: { phone: true } } } },
+            parent: { include: { user: { select: { phone: true } } } },
             tutorRequest: true,
           },
         },
@@ -1035,6 +1077,9 @@ export class FinanceService {
           },
         });
 
+        const maxDepositAmount = Number(
+          origReq?.depositAmount ?? calculateDepositAmount(budgetPerSession, sessionsPerWeek),
+        );
         const { createdRefundSlip, appliedKarmaPenalty } = await this.applyAdminFaultAndRefund(tx, {
           classId,
           tutorId: targetClass.tutorId,
@@ -1047,6 +1092,7 @@ export class FinanceService {
           karmaPenalty: dto.karmaPenalty,
           createRefundSlip: dto.createRefundSlip,
           refundAmount: dto.refundAmount,
+          maxDepositAmount,
         });
 
         await tx.notification.create({
@@ -1256,25 +1302,250 @@ export class FinanceService {
     });
   }
 
-  // 3. Gia sư xem lịch sử cọc và trạng thái cọc
+  // 3. Gia sư xem lịch sử cọc và trạng thái cọc (trả về contract chuẩn cho Ví cọc & Dashboard Gia sư)
   async getTutorEscrowDeposits(tutorId: string) {
-    return this.prisma.transaction.findMany({
-      where: {
-        tutorId,
-        type: {
-          in: [
-            TransactionType.DEPOSIT_HELD,
-            TransactionType.DEPOSIT_REFUNDED,
-            TransactionType.FEE_CONFIRMED,
-            TransactionType.FORFEITED,
+    const [requests, transactions] = await Promise.all([
+      this.prisma.tutorRequest.findMany({
+        where: {
+          deletedAt: null,
+          OR: [
+            { proposedTutorId: tutorId, depositPaid: true },
+            { proposedTutorId: tutorId, depositReceiptUrl: { not: null } },
+            { classes: { some: { tutorId, deletedAt: null } } },
+            { refundSlips: { some: { tutorId } } },
           ],
         },
-      },
-      include: {
-        class: { select: { id: true, tutorRequest: { select: { subject: true, grade: true } } } },
-      },
-      orderBy: { createdAt: 'desc' },
+        include: {
+          parent: {
+            select: {
+              fullName: true,
+              user: { select: { phone: true } },
+            },
+          },
+          refundSlips: {
+            where: { tutorId },
+            orderBy: { createdAt: 'desc' },
+          },
+          classes: {
+            where: { tutorId, deletedAt: null },
+            select: { id: true, status: true, createdAt: true },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          },
+        },
+        orderBy: { updatedAt: 'desc' },
+      }),
+      this.prisma.transaction.findMany({
+        where: {
+          tutorId,
+          type: {
+            in: [
+              TransactionType.DEPOSIT_HELD,
+              TransactionType.DEPOSIT_REFUNDED,
+              TransactionType.FEE_CONFIRMED,
+              TransactionType.FORFEITED,
+            ],
+          },
+        },
+        include: {
+          class: {
+            select: {
+              id: true,
+              tutorRequestId: true,
+              parent: { select: { fullName: true } },
+              tutorRequest: { select: { id: true, subject: true, grade: true, sessionsPerWeek: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const coveredRequestIds = new Set<string>();
+    const coveredClassIds = new Set<string>();
+
+    const requestRows = requests.map((req) => {
+      coveredRequestIds.add(req.id);
+      const cls = req.classes?.[0] || null;
+      if (cls?.id) coveredClassIds.add(cls.id);
+
+      const baseDeposit = Number(
+        req.depositAmount ?? calculateDepositAmount(req.budgetPerSession, req.sessionsPerWeek || 2),
+      );
+      const slips = req.refundSlips || [];
+      const totalRefunded = slips.reduce((sum, s) => sum + Number(s.amount || 0), 0);
+      const latestSlip = slips[0] || null;
+      const reqPrefix = req.id.slice(0, 8);
+      const relatedTxns = transactions.filter(
+        (t) =>
+          (cls?.id && t.classId === cls.id) ||
+          (t.reference && (t.reference.includes(req.id) || t.reference.includes(reqPrefix))),
+      );
+      const forfeitedTx = relatedTxns.find(
+        (t) => t.type === TransactionType.FORFEITED && t.status === TransactionStatus.SUCCESSFUL,
+      );
+      const feeConfirmedTx = relatedTxns.find(
+        (t) => t.type === TransactionType.FEE_CONFIRMED && t.status === TransactionStatus.SUCCESSFUL,
+      );
+
+      let depositStatus:
+        | 'PENDING_REVIEW'
+        | 'HELD'
+        | 'FEE_CONFIRMED'
+        | 'REFUNDED_FULL'
+        | 'REFUNDED_PARTIAL'
+        | 'FORFEITED' = 'HELD';
+      let depositReason = 'Đang giữ cọc bảo chứng trong thời gian dạy thử';
+
+      if (!req.depositPaid && req.depositReceiptUrl && req.proposedTutorId === tutorId && slips.length === 0 && !cls) {
+        depositStatus = 'PENDING_REVIEW';
+        depositReason = 'Đã gửi biên lai chuyển khoản — Đang chờ Admin xác nhận';
+      } else if (totalRefunded >= baseDeposit && baseDeposit > 0) {
+        depositStatus = 'REFUNDED_FULL';
+        depositReason = latestSlip?.reasonNote || 'Đã lập phiếu hoàn cọc 100%';
+      } else if (totalRefunded > 0) {
+        depositStatus = 'REFUNDED_PARTIAL';
+        depositReason = latestSlip?.reasonNote || `Hoàn một phần (${totalRefunded.toLocaleString('vi-VN')} đ)`;
+      } else if (forfeitedTx) {
+        depositStatus = 'FORFEITED';
+        depositReason = forfeitedTx.reference || 'Trung tâm giữ cọc theo kết quả phân xử';
+      } else if (cls || feeConfirmedTx || req.status === RequestStatus.MATCHED) {
+        depositStatus = 'FEE_CONFIRMED';
+        depositReason = 'Đã xác nhận chuyển thành phí môi giới 1 lần khi mở lớp chính thức';
+      }
+
+      const isContactUnlocked = Boolean((req.depositPaid && req.proposedTutorId === tutorId) || cls);
+
+      return {
+        id: req.id,
+        requestId: req.id,
+        classId: cls?.id || null,
+        subject: req.subject || 'Lớp gia sư',
+        grade: req.grade || '',
+        sessionsPerWeek: req.finalSessionsPerWeek || req.sessionsPerWeek || 2,
+        parent: {
+          fullName: req.parent?.fullName || 'Phụ huynh',
+          user: {
+            phone: isContactUnlocked ? req.parent?.user?.phone || null : null,
+          },
+        },
+        depositAmount: baseDeposit,
+        amount: baseDeposit,
+        depositStatus,
+        status: depositStatus,
+        depositReason,
+        isContactUnlocked,
+        createdAt: req.depositPaidAt || req.depositSubmittedAt || req.updatedAt || req.createdAt,
+      };
     });
+
+    // Bổ sung các giao dịch FORFEITED/FEE_CONFIRMED không còn gắn proposedTutorId trên TutorRequest (vd: bị tịch thu cọc & reset về PUBLISHED)
+    const extraTxRows: any[] = [];
+    for (const tx of transactions) {
+      if (tx.status !== TransactionStatus.SUCCESSFUL) continue;
+      if (tx.type !== TransactionType.FORFEITED) continue;
+      if (tx.classId && coveredClassIds.has(tx.classId)) continue;
+      const refText = tx.reference || '';
+      const alreadyCovered = Array.from(coveredRequestIds).some(
+        (rid) => refText.includes(rid) || refText.includes(rid.slice(0, 8)),
+      );
+      if (alreadyCovered) continue;
+
+      extraTxRows.push({
+        id: tx.id,
+        requestId: tx.class?.tutorRequestId || null,
+        classId: tx.classId || null,
+        subject: tx.class?.tutorRequest?.subject || 'Khoản cọc dạy thử',
+        grade: tx.class?.tutorRequest?.grade || '',
+        sessionsPerWeek: tx.class?.tutorRequest?.sessionsPerWeek || 2,
+        parent: {
+          fullName: tx.class?.parent?.fullName || 'Phụ huynh',
+          user: { phone: null },
+        },
+        depositAmount: Number(tx.amount || 0),
+        amount: Number(tx.amount || 0),
+        depositStatus: 'FORFEITED',
+        status: 'FORFEITED',
+        depositReason: tx.reference || 'Trung tâm giữ cọc do vi phạm quy chế dạy thử',
+        isContactUnlocked: false,
+        createdAt: tx.createdAt,
+      });
+    }
+
+    return [...requestRows, ...extraTxRows].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+  }
+
+  private async markRefundTransactionSuccessful(tx: any, slip: { id: string; tutorId: string; amount: any; classId?: string | null; tutorRequestId?: string | null }) {
+    if (!tx?.transaction) return;
+    const slipPrefix = slip.id.slice(0, 8);
+    const amountNum = Number(slip.amount || 0);
+
+    const bySlip = await tx.transaction.updateMany({
+      where: {
+        tutorId: slip.tutorId,
+        type: TransactionType.DEPOSIT_REFUNDED,
+        status: TransactionStatus.PENDING,
+        reference: { contains: slipPrefix },
+      },
+      data: { status: TransactionStatus.SUCCESSFUL },
+    });
+    if (bySlip.count > 0) return;
+
+    if (slip.tutorRequestId) {
+      const byReq = await tx.transaction.updateMany({
+        where: {
+          tutorId: slip.tutorId,
+          type: TransactionType.DEPOSIT_REFUNDED,
+          status: TransactionStatus.PENDING,
+          reference: { contains: slip.tutorRequestId },
+        },
+        data: { status: TransactionStatus.SUCCESSFUL },
+      });
+      if (byReq.count > 0) return;
+    }
+
+    if (slip.classId) {
+      const byClass = await tx.transaction.updateMany({
+        where: {
+          tutorId: slip.tutorId,
+          classId: slip.classId,
+          type: TransactionType.DEPOSIT_REFUNDED,
+          status: TransactionStatus.PENDING,
+        },
+        data: { status: TransactionStatus.SUCCESSFUL },
+      });
+      if (byClass.count > 0) return;
+    }
+
+    const existingSuccess = tx.transaction.findFirst
+      ? await tx.transaction.findFirst({
+          where: {
+            tutorId: slip.tutorId,
+            type: TransactionType.DEPOSIT_REFUNDED,
+            status: TransactionStatus.SUCCESSFUL,
+            OR: [
+              { reference: { contains: slipPrefix } },
+              ...(slip.tutorRequestId ? [{ reference: { contains: slip.tutorRequestId } }] : []),
+            ],
+          },
+          select: { id: true },
+        })
+      : null;
+
+    if (!existingSuccess && tx.transaction.create && amountNum > 0) {
+      await tx.transaction.create({
+        data: {
+          tutorId: slip.tutorId,
+          classId: slip.classId || null,
+          type: TransactionType.DEPOSIT_REFUNDED,
+          amount: amountNum,
+          status: TransactionStatus.SUCCESSFUL,
+          reference: `Hoàn cọc thành công — Phiếu #${slipPrefix}`.slice(0, 255),
+        },
+      });
+    }
   }
 
   // 4. Admin xác nhận đã chuyển tiền hoàn (khóa state machine: chỉ từ PENDING_TRANSFER -> TRANSFERRED)
@@ -1308,6 +1579,17 @@ export class FinanceService {
     }
 
     const updated = await this.prisma.refundSlip.findUnique({ where: { id: slipId } });
+    if (this.prisma.notification?.create) {
+      await this.prisma.notification.create({
+        data: {
+          userId: slip.tutorId,
+          type: NotificationType.WALLET_UPDATE,
+          title: `Trung tâm đã chuyển khoản hoàn cọc ${Number(slip.amount).toLocaleString('vi-VN')} đ`,
+          content: `Phiếu hoàn cọc #${slip.id.slice(0, 8).toUpperCase()}${cleanTxCode ? ` (Mã GD: ${cleanTxCode})` : ''} đã được chuyển khoản. Vui lòng kiểm tra tài khoản ngân hàng và xác nhận trong vòng 72 giờ.`,
+          deepLink: '/tutor/refund-slips',
+        },
+      });
+    }
     await this.auditLog?.log({
       userId: adminUserId,
       action: 'REFUND_TRANSFERRED',
@@ -1322,6 +1604,16 @@ export class FinanceService {
   // Cron 72h: Tự động hoàn tất phiếu hoàn cọc quá hạn xác nhận nếu gia sư không khiếu nại
   async autoCompleteTransferredRefundSlips() {
     const now = new Date();
+    const overdueSlips = this.prisma.refundSlip.findMany
+      ? await this.prisma.refundSlip.findMany({
+          where: {
+            status: RefundStatus.TRANSFERRED,
+            autoCompleteDeadline: { lte: now },
+          },
+          select: { id: true, tutorId: true, amount: true, classId: true, tutorRequestId: true },
+        })
+      : [];
+
     const res = await this.prisma.refundSlip.updateMany({
       where: {
         status: RefundStatus.TRANSFERRED,
@@ -1332,6 +1624,24 @@ export class FinanceService {
         confirmedAt: now,
       },
     });
+
+    if (overdueSlips.length > 0 && res.count > 0) {
+      for (const slip of overdueSlips) {
+        await this.markRefundTransactionSuccessful(this.prisma, slip);
+        if (this.prisma.notification?.create) {
+          await this.prisma.notification.create({
+            data: {
+              userId: slip.tutorId,
+              type: NotificationType.WALLET_UPDATE,
+              title: `Tự động hoàn tất phiếu hoàn cọc #${slip.id.slice(0, 8).toUpperCase()}`,
+              content: `Sau 72 giờ kể từ khi trung tâm chuyển khoản hoàn cọc ${Number(slip.amount).toLocaleString('vi-VN')} đ không có khiếu nại, phiếu đã tự động chuyển sang Hoàn tất.`,
+              deepLink: '/tutor/refund-slips',
+            },
+          });
+        }
+      }
+    }
+
     return {
       completedCount: res.count,
       message:
@@ -1351,18 +1661,42 @@ export class FinanceService {
       );
     }
 
-    const updateRes = await this.prisma.refundSlip.updateMany({
-      where: { id: slipId, tutorId, status: RefundStatus.TRANSFERRED },
-      data: {
-        status: RefundStatus.COMPLETED,
-        confirmedAt: new Date(),
-      },
-    });
-    if (updateRes.count === 0) {
-      throw new ConflictException('Phiếu hoàn cọc này đã được xác nhận hoặc thay đổi trạng thái');
-    }
+    const runWork = async (tx: any) => {
+      const updateRes = await tx.refundSlip.updateMany({
+        where: { id: slipId, tutorId, status: RefundStatus.TRANSFERRED },
+        data: {
+          status: RefundStatus.COMPLETED,
+          confirmedAt: new Date(),
+        },
+      });
+      if (updateRes.count === 0) {
+        throw new ConflictException('Phiếu hoàn cọc này đã được xác nhận hoặc thay đổi trạng thái');
+      }
 
-    return this.prisma.refundSlip.findUnique({ where: { id: slipId } });
+      await this.markRefundTransactionSuccessful(tx, slip);
+
+      if (tx.user?.findMany && tx.notification?.create) {
+        const admins = await tx.user.findMany({
+          where: { role: UserRole.ADMIN, isActive: true },
+          select: { id: true },
+        });
+        for (const staff of admins) {
+          await tx.notification.create({
+            data: {
+              userId: staff.id,
+              type: NotificationType.WALLET_UPDATE,
+              title: `Gia sư xác nhận đã nhận tiền hoàn cọc #${slip.id.slice(0, 8).toUpperCase()}`,
+              content: `Phiếu hoàn cọc ${Number(slip.amount).toLocaleString('vi-VN')} đ đã hoàn tất đối soát.`,
+              deepLink: '/admin?tab=reports&sub=refund-slips',
+            },
+          });
+        }
+      }
+
+      return tx.refundSlip.findUnique({ where: { id: slipId } });
+    };
+
+    return this.prisma.$transaction ? this.prisma.$transaction(runWork) : runWork(this.prisma);
   }
 
   // 6. Gia sư báo chưa nhận tiền hoàn (chỉ từ TRANSFERRED -> DISPUTED)
@@ -1387,6 +1721,24 @@ export class FinanceService {
       throw new ConflictException('Phiếu hoàn cọc này đã thay đổi trạng thái');
     }
 
+    if (this.prisma.user?.findMany && this.prisma.notification?.create) {
+      const admins = await this.prisma.user.findMany({
+        where: { role: UserRole.ADMIN, isActive: true },
+        select: { id: true },
+      });
+      for (const staff of admins) {
+        await this.prisma.notification.create({
+          data: {
+            userId: staff.id,
+            type: NotificationType.DISPUTE_ALERT,
+            title: `[KHIẾU NẠI HOÀN CỌC] Gia sư báo chưa nhận tiền #${slip.id.slice(0, 8).toUpperCase()}`,
+            content: `Số tiền ${Number(slip.amount).toLocaleString('vi-VN')} đ. Lý do: ${reason}`.slice(0, 500),
+            deepLink: '/admin?tab=reports&sub=refund-slips',
+          },
+        });
+      }
+    }
+
     return this.prisma.refundSlip.findUnique({ where: { id: slipId } });
   }
 
@@ -1405,19 +1757,49 @@ export class FinanceService {
     const nextStatus =
       dto.resolution === 'RESOLVED' ? RefundStatus.COMPLETED : RefundStatus.PENDING_TRANSFER;
 
-    const updateRes = await this.prisma.refundSlip.updateMany({
-      where: { id: slipId, status: RefundStatus.DISPUTED },
-      data: {
-        status: nextStatus,
-        ...(nextStatus === RefundStatus.COMPLETED ? { confirmedAt: new Date() } : {}),
-        reasonNote: `${slip.reasonNote || ''}\n[Xử lý khiếu nại: ${dto.note || dto.resolution}]`,
-      },
-    });
-    if (updateRes.count === 0) {
-      throw new ConflictException('Khiếu nại phiếu hoàn cọc này đã được xử lý trước đó');
-    }
+    const runWork = async (tx: any) => {
+      const updateRes = await tx.refundSlip.updateMany({
+        where: { id: slipId, status: RefundStatus.DISPUTED },
+        data: {
+          status: nextStatus,
+          ...(nextStatus === RefundStatus.COMPLETED ? { confirmedAt: new Date() } : {}),
+          reasonNote: `${slip.reasonNote || ''}\n[Xử lý khiếu nại: ${dto.note || dto.resolution}]`,
+        },
+      });
+      if (updateRes.count === 0) {
+        throw new ConflictException('Khiếu nại phiếu hoàn cọc này đã được xử lý trước đó');
+      }
 
-    const updated = await this.prisma.refundSlip.findUnique({ where: { id: slipId } });
+      if (nextStatus === RefundStatus.COMPLETED) {
+        await this.markRefundTransactionSuccessful(tx, slip);
+      }
+
+      if (tx.notification?.create) {
+        await tx.notification.create({
+          data: {
+            userId: slip.tutorId,
+            type: NotificationType.WALLET_UPDATE,
+            title:
+              nextStatus === RefundStatus.COMPLETED
+                ? `Đã giải quyết khiếu nại hoàn cọc #${slip.id.slice(0, 8).toUpperCase()}`
+                : `Trung tâm sẽ chuyển lại phiếu hoàn cọc #${slip.id.slice(0, 8).toUpperCase()}`,
+            content: dto.note
+              ? `Ghi chú xử lý từ Admin: ${dto.note}`
+              : nextStatus === RefundStatus.COMPLETED
+                ? 'Admin đã xác minh giao dịch chuyển khoản hoàn cọc thành công và đóng khiếu nại.'
+                : 'Phiếu đã được mở lại sang trạng thái Chờ chuyển khoản để trung tâm thực hiện lại.',
+            deepLink: '/tutor/refund-slips',
+          },
+        });
+      }
+
+      return tx.refundSlip.findUnique({ where: { id: slipId } });
+    };
+
+    const updated = this.prisma.$transaction
+      ? await this.prisma.$transaction(runWork)
+      : await runWork(this.prisma);
+
     await this.auditLog?.log({
       userId: adminUserId,
       action: 'REFUND_DISPUTE_RESOLVED',

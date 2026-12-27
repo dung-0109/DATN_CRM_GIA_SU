@@ -37,7 +37,8 @@ import AnimatedStudyBackground from '../../components/AnimatedStudyBackground';
 import ThemeToggle from '../../components/ThemeToggle';
 import TutorChangeDiff, { type TutorChangeRequestItem } from '../../components/TutorChangeDiff';
 import { KYC_SECTIONS } from '../../utils/kycSections';
-import { formatDateTime } from '../../utils/date';
+import { formatDate, formatDateTime } from '../../utils/date';
+import { TIMETABLE_DAYS, TIMETABLE_SHIFTS } from '../../constants/weekdays';
 
 type SectionKey =
   | 'a1-personal'
@@ -52,22 +53,6 @@ type SectionKey =
   | 'd-history'
   | 'e-classes';
 
-const TIMETABLE_SHIFTS = [
-  { key: 'SANG', label: 'Sáng', range: '07:00 - 12:00' },
-  { key: 'CHIEU', label: 'Chiều', range: '13:00 - 18:00' },
-  { key: 'TOI', label: 'Tối', range: '18:00 - 22:00' },
-] as const;
-
-const TIMETABLE_DAYS = [
-  { dayOfWeek: 2, label: 'Thứ 2' },
-  { dayOfWeek: 3, label: 'Thứ 3' },
-  { dayOfWeek: 4, label: 'Thứ 4' },
-  { dayOfWeek: 5, label: 'Thứ 5' },
-  { dayOfWeek: 6, label: 'Thứ 6' },
-  { dayOfWeek: 7, label: 'Thứ 7' },
-  { dayOfWeek: 8, label: 'CN' },
-] as const;
-
 const cellKey = (dayOfWeek: number, shiftKey: string) => `${dayOfWeek}:${shiftKey}`;
 
 const mapScheduleToCellKey = (s: { dayOfWeek: number; slotStart: string }): string | null => {
@@ -80,10 +65,12 @@ const mapScheduleToCellKey = (s: { dayOfWeek: number; slotStart: string }): stri
 
 const formatDisplayDate = (iso?: string) => {
   if (!iso) return '—';
-  const s = String(iso).split('T')[0];
-  const [y, m, d] = s.split('-');
-  if (!y || !m || !d) return s;
-  return `${d}/${m}/${y}`;
+  const raw = String(iso).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const [y, m, d] = raw.split('-');
+    return `${d}/${m}/${y}`;
+  }
+  return formatDate(raw) || '—';
 };
 
 const maskCccd = (val?: string) => {
@@ -101,10 +88,11 @@ const KYC_STATUS_META: Record<string, { label: string; cls: string }> = {
 };
 
 const CLASS_STATUS_LABEL: Record<string, { label: string; cls: string }> = {
-  TRIAL: { label: 'Dạy thử', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  ACTIVE: { label: 'Đang dạy', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  DEPOSIT: { label: 'Chờ cọc', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  TRIAL: { label: 'Dạy thử', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+  TEACHING: { label: 'Đang dạy', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   PAUSED: { label: 'Tạm dừng', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
-  COMPLETED: { label: 'Hoàn thành', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  CLOSED: { label: 'Đã kết thúc', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   CANCELLED: { label: 'Đã hủy', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
 };
 

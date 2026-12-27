@@ -149,7 +149,10 @@ describe('Concurrency, State Machine & Đối soát học phí tháng', () => {
 
     it('rematchRequest tự sinh RefundSlip 100% khi GS cũ đã nộp cọc', async () => {
       const txMock = {
-        tutorRequest: { update: jest.fn().mockResolvedValue({ id: 'req-1', status: RequestStatus.PUBLISHED }) },
+        tutorRequest: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          findUnique: jest.fn().mockResolvedValue({ id: 'req-1', status: RequestStatus.PUBLISHED }),
+        },
         classApplication: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
         refundSlip: { create: jest.fn().mockResolvedValue({}) },
         transaction: { create: jest.fn().mockResolvedValue({}) },
@@ -166,6 +169,7 @@ describe('Concurrency, State Machine & Đối soát học phí tháng', () => {
             subject: 'Vật lý',
             grade: 'Lớp 10',
             status: RequestStatus.CONSULTING,
+            deletedAt: null,
           }),
         },
         $transaction: jest.fn((cb: any) => cb(txMock)),

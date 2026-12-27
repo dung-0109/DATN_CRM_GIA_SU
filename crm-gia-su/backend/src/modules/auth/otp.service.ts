@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import * as crypto from 'crypto';
 
-export type OtpPurpose = 'VERIFY_ACCOUNT' | 'RESET_PASSWORD' | 'REGISTER_EMAIL';
+export type OtpPurpose = 'RESET_PASSWORD' | 'REGISTER_EMAIL';
 
 interface OtpEntry {
   codeHash: string;
@@ -34,10 +34,20 @@ export class OtpService {
     return Math.ceil((this.resendCooldownMs - elapsed) / 1000);
   }
 
+  private pruneExpired(now: number) {
+    if (this.store.size <= 100) return;
+    for (const [k, entry] of this.store.entries()) {
+      if (now > entry.expiresAt) {
+        this.store.delete(k);
+      }
+    }
+  }
+
   generateOtp(identifier: string, purpose: OtpPurpose): string {
     const code = crypto.randomInt(100000, 1000000).toString();
     const key = this.buildKey(identifier, purpose);
     const now = Date.now();
+    this.pruneExpired(now);
     this.store.set(key, {
       codeHash: this.hashCode(code),
       expiresAt: now + this.ttlMs,

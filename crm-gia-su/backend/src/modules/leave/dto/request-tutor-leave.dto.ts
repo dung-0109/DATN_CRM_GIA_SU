@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsUUID, IsString, IsISO8601, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsUUID, IsString, IsISO8601, IsOptional, MaxLength } from 'class-validator';
 
 export class RequestTutorLeaveDto {
   @IsNotEmpty({ message: 'Buổi học xin nghỉ không được để trống' })
@@ -7,9 +7,10 @@ export class RequestTutorLeaveDto {
 
   @IsNotEmpty({ message: 'Lý do xin nghỉ không được để trống' })
   @IsString()
+  @MaxLength(1000)
   reason: string;
 
   @IsOptional()
-  @IsISO8601({}, { message: 'rescheduleSuggested phải ở định dạng ISO8601' })
+  @IsISO8601({ strict: true }, { message: 'rescheduleSuggested phải ở định dạng ISO8601 hợp lệ' })
   rescheduleSuggested?: string;
 }

@@ -166,7 +166,7 @@ function App() {
         } />
         <Route path="/tutor/attendance" element={
           <ProtectedRoute allowedRoles={['TUTOR']}>
-            <TutorAttendance forcedView="WEEKLY" />
+            <TutorAttendance />
           </ProtectedRoute>
         } />
         <Route path="/tutor/leaves" element={

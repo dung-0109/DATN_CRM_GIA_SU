@@ -32,7 +32,6 @@ interface AuthContextType {
   isLoading: boolean;
   login: (phone: string, password: string, portal?: 'USER' | 'ADMIN') => Promise<any>;
   register: (data: any) => Promise<any>;
-  verifyOtp: (phone: string, otp: string) => Promise<any>;
   selectProfile: (profileId: string, profileType: string, parentPin?: string) => Promise<any>;
   logout: () => void;
   logoutAll: () => void;
@@ -75,6 +74,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     persistAll(sessions);
   }, [sessions]);
+
+  // Đồng bộ state React khi api.ts interceptor xóa phiên (401) hoặc tab khác thay đổi localStorage
+  useEffect(() => {
+    const syncFromStorage = () => setSessions(loadAll());
+    window.addEventListener('portal-session-changed', syncFromStorage);
+    window.addEventListener('storage', syncFromStorage);
+    return () => {
+      window.removeEventListener('portal-session-changed', syncFromStorage);
+      window.removeEventListener('storage', syncFromStorage);
+    };
+  }, []);
 
   const portal = resolvePortal(pathname);
   const session = sessions[portal];
@@ -123,15 +133,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return response.data;
     } catch (error: any) {
       throw error.response?.data?.message || 'Đăng ký thất bại';
-    }
-  };
-
-  const verifyOtp = async (phone: string, otp: string) => {
-    try {
-      const response = await api.post('/api/v1/auth/verify-otp', { phone, otp });
-      return response.data;
-    } catch (error: any) {
-      throw error.response?.data?.message || 'Xác thực OTP thất bại';
     }
   };
 
@@ -201,7 +202,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading: false,
         login,
         register,
-        verifyOtp,
         selectProfile,
         logout,
         logoutAll,

@@ -38,6 +38,9 @@ export const resolvePortal = (pathname: string): PortalContext => {
   // Trang trung tính (/ , /login, /profile-select, /portals...): dùng phiên đăng nhập gần nhất
   const hint = localStorage.getItem(HINT_KEY) as PortalContext | null;
   if (hint && getSession(hint)) return hint;
+  const all = loadAll();
+  if (all.PARENT) return 'PARENT';
+  if (all.TUTOR) return 'TUTOR';
   return 'STAFF';
 };
 
@@ -67,12 +70,14 @@ export const saveSession = (portal: PortalContext, data: SessionData) => {
   all[portal] = data;
   persistAll(all);
   localStorage.setItem(HINT_KEY, portal);
+  window.dispatchEvent(new CustomEvent('portal-session-changed'));
 };
 
 export const clearSession = (portal: PortalContext) => {
   const all = loadAll();
   all[portal] = null;
   persistAll(all);
+  window.dispatchEvent(new CustomEvent('portal-session-changed'));
 };
 
 export const updateSessionProfiles = (portal: PortalContext, profiles: any[]) => {

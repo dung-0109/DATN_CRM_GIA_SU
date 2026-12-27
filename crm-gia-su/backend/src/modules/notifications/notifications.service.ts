@@ -9,7 +9,8 @@ export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getMyNotifications(userId: string, limit = 30) {
-    const safeLimit = Math.min(Math.max(Number(limit) || 30, 1), 100);
+    const parsedLimit = Number.isFinite(Number(limit)) ? Math.trunc(Number(limit)) : 30;
+    const safeLimit = Math.min(Math.max(parsedLimit || 30, 1), 100);
     const [items, unreadCount] = await Promise.all([
       this.prisma.notification.findMany({
         where: { userId },

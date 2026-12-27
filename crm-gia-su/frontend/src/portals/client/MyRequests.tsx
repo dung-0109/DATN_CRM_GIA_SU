@@ -436,20 +436,7 @@ export default function MyRequests() {
     { dayOfWeek: 5, slotStart: '19:30', slotEnd: '21:00' },
   ]);
   const [submittingEval, setSubmittingEval] = useState(false);
-
-  // Edit request
-  const [editingReq, setEditingReq] = useState<TutorRequest | null>(null);
-  const [editForm, setEditForm] = useState({
-    subject: '',
-    grade: '',
-    budgetPerSession: 200000,
-    sessionsPerWeek: 2,
-    scheduleNotes: '',
-    learningMode: 'OFFLINE',
-    address: '',
-    requirements: '',
-  });
-  const [submittingEdit, setSubmittingEdit] = useState(false);
+  const [acceptingCounterId, setAcceptingCounterId] = useState<string | null>(null);
 
   // Cancel request confirm
   const [cancelConfirmReq, setCancelConfirmReq] = useState<TutorRequest | null>(null);
@@ -718,11 +705,41 @@ export default function MyRequests() {
       toast.error('Vui lòng nhập nhận xét / lý do chưa đạt để trung tâm đối soát');
       return;
     }
-    if (evalPassed && evalReq.trialDate) {
-      const trialKey = toLocalDateKey(evalReq.trialDate);
-      if (evalStartDate <= trialKey) {
-        toast.error(`Ngày bắt đầu học chính thức phải sau ngày dạy thử (${formatDate(evalReq.trialDate)}).`);
+    if (evalPassed) {
+      if (evalReq.trialDate) {
+        const trialKey = toLocalDateKey(evalReq.trialDate);
+        if (evalStartDate <= trialKey) {
+          toast.error(`Ngày bắt đầu học chính thức phải sau ngày dạy thử (${formatDate(evalReq.trialDate)}).`);
+          return;
+        }
+      }
+      if (!evalSchedules.length) {
+        toast.error('Vui lòng chọn ít nhất 1 khung giờ học cố định trong tuần.');
         return;
+      }
+      const toMin = (t: string) => {
+        const [h, m] = (t || '').split(':').map((n) => parseInt(n, 10));
+        return Number.isNaN(h) || Number.isNaN(m) ? null : h * 60 + m;
+      };
+      for (let i = 0; i < evalSchedules.length; i++) {
+        const s = evalSchedules[i];
+        const sMin = toMin(s.slotStart);
+        const eMin = toMin(s.slotEnd);
+        if (sMin === null || eMin === null || eMin <= sMin) {
+          toast.error(`Buổi #${i + 1}: Giờ kết thúc phải sau giờ bắt đầu (${s.slotStart} - ${s.slotEnd}).`);
+          return;
+        }
+        for (let j = 0; j < i; j++) {
+          const prev = evalSchedules[j];
+          if (prev.dayOfWeek === s.dayOfWeek) {
+            const ps = toMin(prev.slotStart)!;
+            const pe = toMin(prev.slotEnd)!;
+            if (sMin < pe && ps < eMin) {
+              toast.error(`Buổi #${j + 1} và Buổi #${i + 1} bị trùng khung giờ trong cùng một ngày.`);
+              return;
+            }
+          }
+        }
       }
     }
 
@@ -750,41 +767,7 @@ export default function MyRequests() {
     }
   };
 
-  // 5. Chỉnh sửa & Hủy yêu cầu
-  const openEditModal = (req: TutorRequest) => {
-    setEditingReq(req);
-    setEditForm({
-      subject: req.subject,
-      grade: req.grade,
-      budgetPerSession: Number(req.budgetPerSession),
-      sessionsPerWeek: req.sessionsPerWeek,
-      scheduleNotes: req.scheduleNotes || '',
-      learningMode: req.learningMode || 'OFFLINE',
-      address: req.address || '',
-      requirements: req.requirements || '',
-    });
-  };
-
-  const handleSaveEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingReq) return;
-    setSubmittingEdit(true);
-    try {
-      await api.put(`/api/v1/tutor-requests/${editingReq.id}`, {
-        ...editForm,
-        budgetPerSession: Number(editForm.budgetPerSession),
-        sessionsPerWeek: Number(editForm.sessionsPerWeek),
-      });
-      toast.success('Đã cập nhật yêu cầu tìm gia sư!');
-      setEditingReq(null);
-      await fetchRequests();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Cập nhật yêu cầu thất bại');
-    } finally {
-      setSubmittingEdit(false);
-    }
-  };
-
+  // 5. Hủy yêu cầu
   const executeCancelRequest = async (req: TutorRequest) => {
     setCancellingId(req.id);
     try {
@@ -1558,20 +1541,27 @@ export default function MyRequests() {
                                 {detailReq.trialScheduleTutor && detailReq.trialScheduleTutor !== 'Đồng ý' && (
                                   <button
                                     type="button"
+                                    disabled={acceptingCounterId === detailReq.id}
                                     onClick={async () => {
+                                      if (acceptingCounterId) return;
+                                      setAcceptingCounterId(detailReq.id);
                                       try {
-                                        await api.post(`/api/v1/tutor-requests/${detailReq.id}/propose-trial-schedule`, {
-                                          trialSchedule: detailReq.trialScheduleTutor,
-                                        });
-                                        toast.success('Đã đồng ý lịch dạy thử do gia sư đề xuất!');
+                                        const res = await api.post(
+                                          `/api/v1/tutor-requests/${detailReq.id}/accept-tutor-trial-schedule`,
+                                        );
+                                        toast.success(
+                                          res.data?.message || 'Đã chốt lịch dạy thử theo đề xuất của gia sư!',
+                                        );
                                         await fetchRequests();
                                       } catch (err: any) {
                                         toast.error(err.response?.data?.message || 'Không thể chốt lịch');
+                                      } finally {
+                                        setAcceptingCounterId(null);
                                       }
                                     }}
-                                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg cursor-pointer"
                                   >
-                                    Đồng ý lịch GS đề xuất
+                                    {acceptingCounterId === detailReq.id ? 'Đang chốt lịch...' : 'Đồng ý lịch GS đề xuất'}
                                   </button>
                                 )}
                                 {detailReq.trialScheduleTutor === 'Đồng ý' ? (
@@ -2513,193 +2503,6 @@ export default function MyRequests() {
             document.body,
           );
         })()}
-
-        {/* MODAL 5: CHỈNH SỬA BẢN NHÁP (Portaled to body) */}
-        {editingReq && createPortal(
-          <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6">
-            <div className="bg-white rounded-2xl border border-slate-200/80 max-w-2xl w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-left font-sans text-slate-700">
-              {/* Header */}
-              <div className="px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-3 bg-slate-50/70">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 text-slate-700">
-                      Bản nháp
-                    </span>
-                    <span className="text-[11px] text-slate-400">
-                      Học sinh: <strong className="text-slate-600">{editingReq.student?.fullName}</strong>
-                    </span>
-                  </div>
-                  <h3 className="text-base font-extrabold text-slate-800 mt-1">
-                    Chỉnh sửa yêu cầu tìm gia sư
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setEditingReq(null)}
-                  aria-label="Đóng"
-                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {/* Form Body */}
-              <form id="edit-draft-request-form" onSubmit={handleSaveEdit} className="flex-1 overflow-y-auto px-6 py-5 space-y-4 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      Môn học <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={editForm.subject}
-                      onChange={(e) => setEditForm({ ...editForm, subject: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      Cấp lớp <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={editForm.grade}
-                      onChange={(e) => setEditForm({ ...editForm, grade: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      Học phí / buổi (đ)
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min={50000}
-                      step={10000}
-                      value={editForm.budgetPerSession}
-                      onChange={(e) => setEditForm({ ...editForm, budgetPerSession: parseInt(e.target.value, 10) || 0 })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-mono font-semibold text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      Số buổi / tuần
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      max={7}
-                      value={editForm.sessionsPerWeek}
-                      onChange={(e) => setEditForm({ ...editForm, sessionsPerWeek: parseInt(e.target.value, 10) || 1 })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      Dự kiến / tháng
-                    </label>
-                    <div className="px-3.5 py-2.5 bg-indigo-50/70 border border-indigo-100 rounded-xl text-xs font-bold font-mono text-indigo-700">
-                      {(Number(editForm.budgetPerSession || 0) * Number(editForm.sessionsPerWeek || 1) * 4).toLocaleString('vi-VN')} đ
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Lịch rảnh dự kiến</label>
-                  <textarea
-                    rows={2}
-                    value={editForm.scheduleNotes}
-                    onChange={(e) => setEditForm({ ...editForm, scheduleNotes: e.target.value })}
-                    placeholder="VD: Thời lượng 90 phút/buổi | Ca rảnh: Thứ 2 (19:00 - 20:30); Thứ 4 (19:00 - 20:30)"
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 leading-relaxed resize-none outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10"
-                  />
-                </div>
-
-                <div className="space-y-2.5">
-                  <label className="block text-[11px] font-bold text-slate-600">Hình thức học</label>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setEditForm({ ...editForm, learningMode: 'OFFLINE' })}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-                        editForm.learningMode === 'OFFLINE'
-                          ? 'bg-indigo-50 border-indigo-400 text-indigo-700'
-                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      Học tại nhà (Offline)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditForm({ ...editForm, learningMode: 'ONLINE' })}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-                        editForm.learningMode === 'ONLINE'
-                          ? 'bg-indigo-50 border-indigo-400 text-indigo-700'
-                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      Học Online (Zoom / Meet)
-                    </button>
-                  </div>
-                </div>
-
-                {editForm.learningMode === 'OFFLINE' && (
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Địa chỉ học</label>
-                    <div className="relative">
-                      <MapPin size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                      <input
-                        type="text"
-                        value={editForm.address}
-                        onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
-                        placeholder="Số nhà, đường, phường/xã..."
-                        className="w-full pl-9 pr-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Yêu cầu riêng</label>
-                  <textarea
-                    rows={3}
-                    value={editForm.requirements}
-                    onChange={(e) => setEditForm({ ...editForm, requirements: e.target.value })}
-                    placeholder="Ghi chú về mục tiêu học tập, tính cách của bé hoặc yêu cầu gia sư..."
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 leading-relaxed resize-none outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10"
-                  />
-                </div>
-              </form>
-
-              {/* Footer */}
-              <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingReq(null)}
-                  className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-semibold rounded-xl cursor-pointer transition-colors"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  form="edit-draft-request-form"
-                  disabled={submittingEdit}
-                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer transition-colors"
-                >
-                  {submittingEdit ? 'Đang lưu...' : 'Lưu bản nháp'}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
 
         <ConfirmModal
           isOpen={Boolean(submitDraftConfirmReq)}

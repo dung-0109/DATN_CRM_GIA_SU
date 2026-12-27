@@ -68,6 +68,7 @@ describe('USP 2: Dynamic Karma & Reliability Engine', () => {
       },
       session: {
         update: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         create: jest.fn().mockResolvedValue({}),
         findFirst: jest.fn().mockResolvedValue(null),
       },
@@ -102,28 +103,51 @@ describe('USP 2: Dynamic Karma & Reliability Engine', () => {
     );
   });
 
-  it('CrmService.createParentReview chặn spam đánh giá 5 sao lặp lại để cày Karma vô hạn', async () => {
+  it('CrmService.createParentReview chặn spam đánh giá 5 sao lặp lại và chặn sửa 5★ -> 4★ -> 5★ để cày Karma', async () => {
     const karmaMock: any = { adjustKarma: jest.fn().mockResolvedValue({}) };
+    let storedReview: any = null;
+    let karmaLogCount = 0;
+
     const txMock = {
       review: {
-        count: jest.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(1),
-        create: jest.fn().mockResolvedValue({ id: 'rev-1' }),
+        count: jest.fn().mockImplementation(async () => (storedReview?.rating === 5 ? 1 : 0)),
+        create: jest.fn().mockImplementation(async ({ data }: any) => {
+          storedReview = { id: 'rev-1', ...data, editHistory: [], createdAt: new Date(), updatedAt: new Date() };
+          return storedReview;
+        }),
+        update: jest.fn().mockImplementation(async ({ data }: any) => {
+          storedReview = { ...storedReview, ...data, updatedAt: new Date() };
+          return storedReview;
+        }),
         aggregate: jest.fn().mockResolvedValue({ _avg: { rating: 5 } }),
+      },
+      karmaLog: {
+        count: jest.fn().mockImplementation(async () => karmaLogCount),
       },
       tutor: { update: jest.fn().mockResolvedValue({}) },
     };
+    karmaMock.adjustKarma.mockImplementation(async () => {
+      karmaLogCount += 1;
+      return {};
+    });
+
     const prismaMock: any = {
       class: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'cls-1', parentId: 'p-1', tutorId: 't-1' }),
+        findFirst: jest.fn().mockResolvedValue({ id: 'cls-1', parentId: 'p-1', tutorId: 't-1', status: 'TEACHING' }),
+      },
+      review: {
+        findFirst: jest.fn().mockImplementation(async () => storedReview),
       },
       $transaction: jest.fn((cb: any) => cb(txMock)),
     };
     const crm = new CrmService(prismaMock, undefined, karmaMock);
 
-    // Lần 1: cộng +2 Karma
+    // Lần 1: 5 sao -> cộng +2 Karma
     await crm.createParentReview('p-1', { classId: 'cls-1', rating: 5, comment: 'Rất tốt' });
-    // Lần 2 cùng lớp: không được cộng thêm Karma
-    await crm.createParentReview('p-1', { classId: 'cls-1', rating: 5, comment: 'Spam 5 sao' });
+    // Lần 2 cùng lớp: sửa thành 4 sao -> không cộng
+    await crm.createParentReview('p-1', { classId: 'cls-1', rating: 4, comment: 'Sửa xuống 4 sao' });
+    // Lần 3: sửa lại 5 sao -> phải chặn không cộng thêm Karma
+    await crm.createParentReview('p-1', { classId: 'cls-1', rating: 5, comment: 'Sửa lại 5 sao cày điểm' });
 
     expect(karmaMock.adjustKarma).toHaveBeenCalledTimes(1);
   });

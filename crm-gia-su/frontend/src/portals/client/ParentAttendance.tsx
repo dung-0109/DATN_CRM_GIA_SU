@@ -81,7 +81,6 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
     setActiveMainTabState(t);
   }, [queryTab]);
   const [sessions, setSessions] = useState<any[]>([]);
-  const [reviews, setReviews] = useState<any[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sessionTab, setSessionTab] = useState<'ALL' | 'ATTENDED' | 'CONFIRMED' | 'SCHEDULED' | 'DISPUTED'>('ALL');
@@ -96,15 +95,6 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
   const [disputingSession, setDisputingSession] = useState<any | null>(null);
   const [disputeReasonText, setDisputeReasonText] = useState<string>('');
   const [disputeSubmitting, setDisputeSubmitting] = useState(false);
-
-  // Modal Đánh giá / Khiếu nại Lớp học & Gia sư (UC_C3 -> Review table)
-  const [classReviewModal, setClassReviewModal] = useState<{ open: boolean; isComplaint: boolean }>({
-    open: false,
-    isComplaint: false,
-  });
-  const [classReviewRating, setClassReviewRating] = useState<number>(5);
-  const [classReviewComment, setClassReviewComment] = useState<string>('');
-  const [classReviewSubmitting, setClassReviewSubmitting] = useState(false);
 
   // Modal Yêu cầu Đổi gia sư / Hủy lớp (3 bước: PH gửi → GS xác nhận → Admin đối soát đóng lớp)
   const [supportPolicyOpen, setSupportPolicyOpen] = useState(false);
@@ -390,9 +380,8 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
   const fetchAllData = async () => {
     setLoading(true);
     try {
-      const [clsRes, revRes, leaveRes] = await Promise.allSettled([
+      const [clsRes, leaveRes] = await Promise.allSettled([
         api.get('/api/v1/crm/parent/classes'),
-        api.get('/api/v1/crm/parent/reviews'),
         api.get('/api/v1/leaves'),
       ]);
 
@@ -424,7 +413,6 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
       setTeachingClasses(teachings);
       setClosedClasses(closeds);
       setTrialClasses(trials);
-      if (revRes.status === 'fulfilled') setReviews(revRes.value.data || []);
 
       if (teachings.length > 0) {
         const uniqueStudents = Array.from(
@@ -508,11 +496,6 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
     };
   }, [sessions]);
 
-  const classReviews = useMemo(
-    () => reviews.filter((r) => r.classId === selectedClassId),
-    [reviews, selectedClassId],
-  );
-
   // Xác nhận buổi học
   const handleConfirmSessionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -545,39 +528,12 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
       });
       toast.success(res.data?.message || 'Đã gửi khiếu nại tới trung tâm!');
       setDisputingSession(null);
+      await fetchAllData();
       if (selectedClassId) await fetchSessionsForClass(selectedClassId);
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Không thể gửi khiếu nại');
     } finally {
       setDisputeSubmitting(false);
-    }
-  };
-
-  // Gửi đánh giá lớp/gia sư hoặc khiếu nại lớp (Review model)
-  const handleClassReviewSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentClass) return;
-    if (classReviewModal.isComplaint && !classReviewComment.trim()) {
-      toast.error('Vui lòng nhập nội dung khiếu nại chi tiết');
-      return;
-    }
-    setClassReviewSubmitting(true);
-    try {
-      const res = await api.post('/api/v1/crm/parent/reviews', {
-        classId: currentClass.id,
-        rating: classReviewModal.isComplaint ? 1 : classReviewRating,
-        comment: classReviewComment.trim() || undefined,
-        isComplaint: classReviewModal.isComplaint,
-      });
-      toast.success(res.data?.message || 'Đã gửi phản hồi thành công!');
-      setClassReviewModal({ open: false, isComplaint: false });
-      setClassReviewComment('');
-      setClassReviewRating(5);
-      await fetchAllData();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Không thể gửi phản hồi');
-    } finally {
-      setClassReviewSubmitting(false);
     }
   };
 
@@ -630,6 +586,7 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
           : 'Đã gửi đơn báo nghỉ (không học bù) tới gia sư!',
       );
       setLeaveModalSession(null);
+      await fetchAllData();
       if (selectedClassId) await fetchSessionsForClass(selectedClassId);
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Không thể gửi đơn báo nghỉ');
@@ -724,7 +681,7 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
             </span>
           );
 
-          const feeNumber = detailClass?.hourlyRate || detailClass?.tutorRequest?.hourlyRate || 200000;
+          const feeNumber = Number(detailClass?.hourlyRate ?? detailClass?.tutorRequest?.budgetPerSession ?? 0);
 
           return (
             <div className="space-y-5 animate-in fade-in">
@@ -1283,7 +1240,7 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
                     >
                       {studentClasses.map((cls: any) => {
                         const isFiltered = selectedTutorClassFilter === cls.id;
-                        const fee = Number(cls.hourlyRate || cls.tutorRequest?.hourlyRate || 200000);
+                        const fee = Number(cls.hourlyRate ?? cls.tutorRequest?.budgetPerSession ?? 0);
                         const phone = cls.tutor?.user?.phone || cls.tutor?.phone;
 
                         return (
@@ -1537,6 +1494,7 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
                                           const pendingLeave = getSessionPendingLeave(s.id);
                                           const isConfirmed = s.status === 'CONFIRMED';
                                           const isAttended = s.status === 'ATTENDED';
+                                          const isDisputed = s.status === 'DISPUTED';
                                           const isMakeup =
                                             s.status === 'MAKEUP' ||
                                             s.isMakeup ||
@@ -1552,14 +1510,14 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
                                             ? 'bg-amber-50 border-amber-300 text-amber-900 ring-1 ring-amber-400'
                                             : pendingLeave?.type === 'TUTOR_PENDING'
                                             ? 'bg-purple-50 border-purple-300 text-purple-900 ring-1 ring-purple-400'
-                                            : isMakeup
-                                            ? 'bg-purple-50 border-purple-300 text-purple-900'
+                                            : isDisputed
+                                            ? 'bg-rose-50 border-rose-300 text-rose-900 ring-1 ring-rose-300'
                                             : isConfirmed
                                             ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
                                             : isAttended
                                             ? 'bg-amber-50 border-amber-300 text-amber-900'
                                             : isCancelled
-                                            ? 'bg-rose-50 border-rose-300 text-rose-900'
+                                            ? 'bg-slate-100 border-slate-300 text-slate-600'
                                             : 'bg-sky-50 border-sky-300 text-sky-900';
 
                                           return (
@@ -1577,23 +1535,30 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
                                               <div className="text-[10px] opacity-85 truncate">
                                                 GS: {clsObj?.tutor?.fullName || 'Gia sư'}
                                               </div>
-                                              <div className="flex items-center justify-between pt-0.5">
-                                                <span className="font-bold text-[10px]">
-                                                  {pendingLeave?.type === 'STUDENT_PENDING'
-                                                    ? 'Chờ duyệt nghỉ'
-                                                    : pendingLeave?.type === 'TUTOR_PENDING'
-                                                    ? 'GS xin nghỉ'
-                                                    : isMakeup
-                                                    ? 'Dạy bù'
-                                                    : isConfirmed
-                                                    ? 'Hoàn thành'
-                                                    : isAttended
-                                                    ? 'Chờ xác nhận'
-                                                    : isCancelled
-                                                    ? (s.status === 'CANCELLED_BY_TUTOR' ? 'Gia sư nghỉ' : 'Gia đình nghỉ')
-                                                    : 'Lịch sắp tới'}
+                                              <div className="flex items-center justify-between gap-1 pt-0.5">
+                                                <span className="font-bold text-[10px] flex items-center gap-1 flex-wrap">
+                                                  <span>
+                                                    {pendingLeave?.type === 'STUDENT_PENDING'
+                                                      ? 'Chờ duyệt nghỉ'
+                                                      : pendingLeave?.type === 'TUTOR_PENDING'
+                                                      ? 'GS xin nghỉ'
+                                                      : isDisputed
+                                                      ? 'Khiếu nại'
+                                                      : isConfirmed
+                                                      ? 'Hoàn thành'
+                                                      : isAttended
+                                                      ? 'Chờ xác nhận'
+                                                      : isCancelled
+                                                      ? (s.status === 'CANCELLED_BY_TUTOR' ? 'Gia sư nghỉ' : 'Gia đình nghỉ')
+                                                      : 'Lịch sắp tới'}
+                                                  </span>
+                                                  {isMakeup && (
+                                                    <span className="px-1 py-0.2 bg-purple-200/80 text-purple-900 rounded text-[9px]">
+                                                      Bù
+                                                    </span>
+                                                  )}
                                                 </span>
-                                                <span className="text-[9px] font-semibold text-indigo-600 underline">
+                                                <span className="text-[9px] font-semibold text-indigo-600 underline shrink-0">
                                                   Chi tiết →
                                                 </span>
                                               </div>
@@ -1679,47 +1644,17 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
                     Boolean(s.tutorNotes?.includes('Dạy bù') || s.lessonSummary?.includes('Dạy bù'));
                   const makeupSessions = monthlySessions.filter(isMakeupFn);
 
-                  // Số buổi thực dạy đã diễn ra
-                  const completedSessionsList = [...confirmedSessions, ...attendedSessions];
-                  const completedCount = completedSessionsList.length;
+                  // Số buổi thực dạy đã diễn ra & số buổi đã xác nhận (đối soát học phí CHỈ tính CONFIRMED, khớp API monthly-summary)
+                  const confirmedCount = confirmedSessions.length;
+                  const completedCount = confirmedCount + attendedSessions.length;
 
-                  // Tính tổng tiền học phí tháng này (dựa trên các buổi đã dạy hoàn thành)
-                  const totalTuitionMonth = completedSessionsList.reduce((sum, s) => {
+                  const totalTuitionMonth = confirmedSessions.reduce((sum, s) => {
                     const cls = s.classInfo || currentClass || teachingClasses.find((c: any) => c.id === s.classId);
-                    const rate = Number(cls?.hourlyRate || cls?.tutorRequest?.hourlyRate || 200000);
+                    const rate = Number(cls?.hourlyRate ?? cls?.tutorRequest?.budgetPerSession ?? 0);
                     return sum + rate;
                   }, 0);
 
                   const activeChild = studentsWithClasses.find((sc) => sc.student.id === selectedStudentFilter);
-
-                  // Tổng hợp theo từng gia sư / lớp trong tháng (hữu ích khi 1 bé có nhiều gia sư)
-                  const tutorBreakdownMap = new Map<
-                    string,
-                    { classObj: any; totalSessions: number; completedCount: number; scheduledCount: number; totalFee: number }
-                  >();
-                  monthlySessions.forEach((s) => {
-                    const cls = s.classInfo || currentClass || teachingClasses.find((c: any) => c.id === s.classId);
-                    const cid = cls?.id || s.classId || 'unknown';
-                    if (!tutorBreakdownMap.has(cid)) {
-                      tutorBreakdownMap.set(cid, {
-                        classObj: cls,
-                        totalSessions: 0,
-                        completedCount: 0,
-                        scheduledCount: 0,
-                        totalFee: 0,
-                      });
-                    }
-                    const entry = tutorBreakdownMap.get(cid)!;
-                    entry.totalSessions += 1;
-                    if (s.status === 'CONFIRMED' || s.status === 'ATTENDED') {
-                      entry.completedCount += 1;
-                      const rate = Number(cls?.hourlyRate || cls?.tutorRequest?.hourlyRate || 200000);
-                      entry.totalFee += rate;
-                    } else if (s.status === 'SCHEDULED') {
-                      entry.scheduledCount += 1;
-                    }
-                  });
-                  const tutorBreakdowns = Array.from(tutorBreakdownMap.values());
 
                   const filteredList = monthlySessions.filter((s) => {
                     if (sessionTab === 'ALL') return true;
@@ -1840,7 +1775,7 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
                             {Number(totalTuitionMonth).toLocaleString('vi-VN')} đ
                           </div>
                           <span className="text-[10px] text-indigo-600 block">
-                            Thanh toán trực tiếp cuối tháng ({completedCount} buổi)
+                            Chỉ tính buổi đã xác nhận ({confirmedCount} buổi){attendedSessions.length > 0 ? ` • ${attendedSessions.length} chờ duyệt` : ''}
                           </span>
                         </div>
                       </div>
@@ -2015,39 +1950,42 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
                                       </p>
                                     </td>
                                     <td className="p-3 whitespace-nowrap">
-                                      {pendingLeave?.type === 'STUDENT_PENDING' ? (
-                                        <span className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
-                                          <Clock size={12} /> Chờ duyệt nghỉ
-                                        </span>
-                                      ) : pendingLeave?.type === 'TUTOR_PENDING' ? (
-                                        <span className="px-2.5 py-1 bg-purple-100 text-purple-800 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
-                                          <AlertTriangle size={12} /> GS xin nghỉ
-                                        </span>
-                                      ) : isMakeup ? (
-                                        <span className="px-2.5 py-1 bg-purple-100 text-purple-800 rounded-full text-[11px] font-bold">
-                                          Buổi dạy bù
-                                        </span>
-                                      ) : isConfirmed ? (
-                                        <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
-                                          <CheckCircle2 size={12} /> Đã hoàn thành
-                                        </span>
-                                      ) : isAttended ? (
-                                        <span className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
-                                          <Clock size={12} /> Chờ bạn xác nhận
-                                        </span>
-                                      ) : isDisputed ? (
-                                        <span className="px-2.5 py-1 bg-rose-100 text-rose-800 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
-                                          <ShieldAlert size={12} /> Khiếu nại
-                                        </span>
-                                      ) : isCancelled ? (
-                                        <span className="px-2.5 py-1 bg-rose-50 text-rose-700 rounded-full text-[11px] font-semibold">
-                                          {session.status === 'CANCELLED_BY_TUTOR' ? 'Gia sư nghỉ' : 'Gia đình nghỉ'}
-                                        </span>
-                                      ) : (
-                                        <span className="px-2.5 py-1 bg-sky-100 text-sky-800 rounded-full text-[11px] font-semibold">
-                                          Lịch sắp tới
-                                        </span>
-                                      )}
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        {pendingLeave?.type === 'STUDENT_PENDING' ? (
+                                          <span className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
+                                            <Clock size={12} /> Chờ duyệt nghỉ
+                                          </span>
+                                        ) : pendingLeave?.type === 'TUTOR_PENDING' ? (
+                                          <span className="px-2.5 py-1 bg-purple-100 text-purple-800 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
+                                            <AlertTriangle size={12} /> GS xin nghỉ
+                                          </span>
+                                        ) : isConfirmed ? (
+                                          <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
+                                            <CheckCircle2 size={12} /> Đã hoàn thành
+                                          </span>
+                                        ) : isAttended ? (
+                                          <span className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
+                                            <Clock size={12} /> Chờ bạn xác nhận
+                                          </span>
+                                        ) : isDisputed ? (
+                                          <span className="px-2.5 py-1 bg-rose-100 text-rose-800 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
+                                            <ShieldAlert size={12} /> Khiếu nại
+                                          </span>
+                                        ) : isCancelled ? (
+                                          <span className="px-2.5 py-1 bg-rose-50 text-rose-700 rounded-full text-[11px] font-semibold">
+                                            {session.status === 'CANCELLED_BY_TUTOR' ? 'Gia sư nghỉ' : 'Gia đình nghỉ'}
+                                          </span>
+                                        ) : (
+                                          <span className="px-2.5 py-1 bg-sky-100 text-sky-800 rounded-full text-[11px] font-semibold">
+                                            Lịch sắp tới
+                                          </span>
+                                        )}
+                                        {isMakeup && (
+                                          <span className="px-2 py-0.5 bg-purple-100 text-purple-800 rounded-full text-[10px] font-bold">
+                                            Dạy bù
+                                          </span>
+                                        )}
+                                      </div>
                                     </td>
                                     <td className="p-3 text-center whitespace-nowrap">
                                       <button
@@ -2173,93 +2111,6 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
                     className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-xl cursor-pointer"
                   >
                     {disputeSubmitting ? 'Đang gửi...' : 'Gửi khiếu nại'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL: ĐÁNH GIÁ GIA SƯ / KHIẾU NẠI LỚP (UC_C3) */}
-        {classReviewModal.open && currentClass && (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-100">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <h4 className={`text-base font-bold ${classReviewModal.isComplaint ? 'text-rose-700' : 'text-slate-800'}`}>
-                  {classReviewModal.isComplaint ? 'Gửi khiếu nại lớp học tới Trung tâm' : 'Đánh giá lớp học & Gia sư'}
-                </h4>
-                <button
-                  onClick={() => setClassReviewModal({ open: false, isComplaint: false })}
-                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-              <form onSubmit={handleClassReviewSubmit} className="space-y-4 text-xs">
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70">
-                  Lớp: <strong>{currentClass.tutorRequest?.subject}</strong> • Gia sư:{' '}
-                  <strong>{currentClass.tutor?.fullName}</strong>
-                </div>
-
-                {!classReviewModal.isComplaint && (
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1.5">Chấm điểm chất lượng (1–5 sao):</label>
-                    <div className="flex items-center gap-2">
-                      {[1, 2, 3, 4, 5].map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => setClassReviewRating(s)}
-                          className="p-1 cursor-pointer hover:scale-110 transition-transform"
-                        >
-                          <Star
-                            size={28}
-                            className={s <= classReviewRating ? 'text-amber-500 fill-amber-500' : 'text-slate-300'}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    {classReviewModal.isComplaint ? 'Nội dung khiếu nại chi tiết *' : 'Nhận xét chất lượng giảng dạy'}
-                  </label>
-                  <textarea
-                    rows={3}
-                    required={classReviewModal.isComplaint}
-                    value={classReviewComment}
-                    onChange={(e) => setClassReviewComment(e.target.value)}
-                    placeholder={
-                      classReviewModal.isComplaint
-                        ? 'Mô tả sự việc (gia sư bỏ buổi không báo trước, tranh chấp buổi học, tác phong...)'
-                        : 'Nhận xét về chuyên môn, sự đúng giờ, mức độ tiến bộ của con...'
-                    }
-                    className="w-full p-3 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 resize-none"
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setClassReviewModal({ open: false, isComplaint: false })}
-                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl cursor-pointer"
-                  >
-                    Đóng
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={classReviewSubmitting}
-                    className={`px-5 py-2 text-white font-semibold rounded-xl cursor-pointer ${
-                      classReviewModal.isComplaint ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'
-                    }`}
-                  >
-                    {classReviewSubmitting
-                      ? 'Đang gửi...'
-                      : classReviewModal.isComplaint
-                      ? 'Gửi khiếu nại'
-                      : 'Gửi đánh giá'}
                   </button>
                 </div>
               </form>

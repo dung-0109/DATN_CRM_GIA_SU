@@ -109,6 +109,20 @@ export class RejectTutorRequestDto {
   reason: string;
 }
 
+export class RejectDepositDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Vui lòng nhập lý do từ chối biên lai nộp cọc' })
+  @MaxLength(1000)
+  reason: string;
+}
+
+export class AcceptDepositDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Vui lòng tải lên ảnh biên lai chuyển khoản nộp cọc' })
+  @MaxLength(500)
+  receiptUrl: string;
+}
+
 export class ProposeTrialScheduleDto {
   @IsString()
   @IsNotEmpty({ message: 'Vui lòng nhập lịch dạy thử đề xuất' })

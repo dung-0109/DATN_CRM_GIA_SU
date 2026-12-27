@@ -124,7 +124,7 @@ const OPEN_CLASSES = [
     mode: 'Tại nhà',
     area: 'Quận Cầu Giấy, Hà Nội',
     fee: '250.000đ',
-    deposit: '500.000đ',
+    deposit: '800.000đ',
     schedule: '2 buổi/tuần • Tối T3, T5',
   },
   {
@@ -132,7 +132,7 @@ const OPEN_CLASSES = [
     mode: 'Tại nhà',
     area: 'Quận Thanh Xuân, Hà Nội',
     fee: '220.000đ',
-    deposit: '500.000đ',
+    deposit: '704.000đ',
     schedule: '2 buổi/tuần • Tối T2, T6',
   },
   {
@@ -140,7 +140,7 @@ const OPEN_CLASSES = [
     mode: 'Online',
     area: 'Học qua Zoom / Google Meet',
     fee: '200.000đ',
-    deposit: '500.000đ',
+    deposit: '640.000đ',
     schedule: '2 buổi/tuần • Tối T4, CN',
   },
 ];

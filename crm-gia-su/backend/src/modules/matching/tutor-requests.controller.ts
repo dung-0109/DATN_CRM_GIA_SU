@@ -2,6 +2,7 @@ import { Controller, Post, Get, Put, Body, Param, UseGuards } from '@nestjs/comm
 import { MatchingService } from './matching.service';
 import { CreateRequestDto } from './dto/create-request.dto';
 import {
+  AcceptDepositDto,
   ApplyCoverLetterDto,
   EvaluateTrialClientDto,
   OptionalReasonDto,
@@ -109,6 +110,16 @@ export class TutorRequestsController {
     );
   }
 
+  // 7.1. Phụ huynh: Đồng ý lịch dạy thử do gia sư đề xuất đổi
+  @Post(':id/accept-tutor-trial-schedule')
+  @Roles(UserRole.PARENT)
+  async acceptTutorTrialSchedule(
+    @CurrentUser('profileId') parentId: string,
+    @Param('id') id: string,
+  ) {
+    return this.matchingService.acceptTutorTrialSchedule(parentId, id);
+  }
+
   // 8. Phụ huynh: Đánh giá buổi dạy thử (Đạt -> chốt lịch chính thức, Không đạt -> Admin xét)
   @Post(':id/evaluate-trial')
   @Roles(UserRole.PARENT)
@@ -142,9 +153,9 @@ export class TutorRequestsController {
   async acceptAndDeposit(
     @CurrentUser('profileId') tutorId: string,
     @Param('id') id: string,
-    @Body() body?: { receiptUrl?: string },
+    @Body() body: AcceptDepositDto,
   ) {
-    return this.matchingService.tutorAcceptAndDeposit(tutorId, id, body?.receiptUrl);
+    return this.matchingService.tutorAcceptAndDeposit(tutorId, id, body.receiptUrl);
   }
 
   // 11. Gia sư: Từ chối nhận lớp

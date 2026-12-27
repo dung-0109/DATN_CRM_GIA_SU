@@ -8,10 +8,11 @@ import {
 import api from '../../services/api';
 import PageTemplate from '../../components/PageTemplate';
 import toast from 'react-hot-toast';
-import { formatDateTime } from '../../utils/date';
+import { formatDateTime, toLocalDateKey, addDaysToDateKey } from '../../utils/date';
 
 export default function TutorPortal() {
   const [classes, setClasses] = useState<any[]>([]);
+  const [assignedRequests, setAssignedRequests] = useState<any[]>([]);
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [profileInfo, setProfileInfo] = useState<any>(null);
   const [pendingStudentLeaves, setPendingStudentLeaves] = useState<any[]>([]);
@@ -24,12 +25,15 @@ export default function TutorPortal() {
   const [newBank, setNewBank] = useState({ bankName: '', accountNumber: '', accountHolder: '' });
   const [bankError, setBankError] = useState('');
   const [showAddBank, setShowAddBank] = useState(false);
+  const [addingBank, setAddingBank] = useState(false);
+  const [deletingBankId, setDeletingBankId] = useState<string | null>(null);
 
   const fetchTutorData = async () => {
     setLoading(true);
     try {
-      const [clsRes, bankRes, profRes, leavesRes, depRes, slipRes] = await Promise.allSettled([
+      const [clsRes, assignedRes, bankRes, profRes, leavesRes, depRes, slipRes] = await Promise.allSettled([
         api.get('/api/v1/crm/tutor/classes'),
+        api.get('/api/v1/tutor-requests/assigned'),
         api.get('/api/v1/crm/tutor/bank-accounts'),
         api.get('/api/v1/crm/tutor/profile'),
         api.get('/api/v1/leaves'),
@@ -39,21 +43,19 @@ export default function TutorPortal() {
 
       const loadedClasses = clsRes.status === 'fulfilled' ? clsRes.value.data || [] : [];
       setClasses(loadedClasses);
+      setAssignedRequests(assignedRes.status === 'fulfilled' && Array.isArray(assignedRes.value.data) ? assignedRes.value.data : []);
       const teachingList = loadedClasses.filter((c: any) => c.status === 'TEACHING');
       if (teachingList.length > 0) {
         const sessRes = await Promise.allSettled(teachingList.map((c: any) => api.get(`/api/v1/sessions?classId=${c.id}`)));
-        const now = new Date();
-        const todayKey = now.toISOString().slice(0, 10);
-        const tmr = new Date(now);
-        tmr.setDate(tmr.getDate() + 1);
-        const tmrKey = tmr.toISOString().slice(0, 10);
+        const todayKey = toLocalDateKey(new Date());
+        const tmrKey = addDaysToDateKey(todayKey, 1);
         const near: any[] = [];
         sessRes.forEach((r, idx) => {
           if (r.status === 'fulfilled' && Array.isArray(r.value.data)) {
             r.value.data.forEach((s: any) => {
               const raw = s.scheduledTime || s.sessionDate;
               if (!raw) return;
-              const k = new Date(raw).toISOString().slice(0, 10);
+              const k = toLocalDateKey(raw);
               if ((k === todayKey || k === tmrKey) && s.status === 'SCHEDULED') {
                 near.push({ ...s, classObj: teachingList[idx], dateKey: k, todayKey });
               }
@@ -75,8 +77,8 @@ export default function TutorPortal() {
       }
       if (depRes.status === 'fulfilled' && Array.isArray(depRes.value.data)) {
         const held = depRes.value.data
-          .filter((d: any) => d.status === 'HELD')
-          .reduce((sum: number, d: any) => sum + Number(d.amount || 0), 0);
+          .filter((d: any) => (d.depositStatus || d.status) === 'HELD')
+          .reduce((sum: number, d: any) => sum + Number(d.depositAmount ?? d.amount ?? 0), 0);
         setHeldDepositTotal(held);
       }
       if (slipRes.status === 'fulfilled' && Array.isArray(slipRes.value.data)) {
@@ -96,13 +98,22 @@ export default function TutorPortal() {
 
   const handleAddBank = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newBank.bankName || !newBank.accountNumber || !newBank.accountHolder) {
+    if (addingBank) return;
+    const bankName = newBank.bankName.trim();
+    const accountNumber = newBank.accountNumber.replace(/\s+/g, '').trim();
+    const accountHolder = newBank.accountHolder.trim().toUpperCase();
+    if (!bankName || !accountNumber || !accountHolder) {
       setBankError('Vui lòng điền đầy đủ thông tin tài khoản.');
       return;
     }
+    if (!/^\d{6,20}$/.test(accountNumber)) {
+      setBankError('Số tài khoản chỉ gồm chữ số (6–20 ký tự).');
+      return;
+    }
+    setAddingBank(true);
     try {
       setBankError('');
-      await api.post('/api/v1/crm/tutor/bank-accounts', newBank);
+      await api.post('/api/v1/crm/tutor/bank-accounts', { bankName, accountNumber, accountHolder });
       setNewBank({ bankName: '', accountNumber: '', accountHolder: '' });
       setShowAddBank(false);
       const bankRes = await api.get('/api/v1/crm/tutor/bank-accounts');
@@ -110,11 +121,15 @@ export default function TutorPortal() {
       toast.success('Đã liên kết tài khoản ngân hàng thành công!');
     } catch (err: any) {
       setBankError(err.response?.data?.message || err.message || 'Thất bại');
+    } finally {
+      setAddingBank(false);
     }
   };
 
   const handleDeleteBank = async (id: string) => {
+    if (deletingBankId) return;
     if (!confirm('Bạn có chắc muốn huỷ liên kết tài khoản ngân hàng này?')) return;
+    setDeletingBankId(id);
     try {
       await api.delete(`/api/v1/crm/tutor/bank-accounts/${id}`);
       const bankRes = await api.get('/api/v1/crm/tutor/bank-accounts');
@@ -122,13 +137,21 @@ export default function TutorPortal() {
       toast.success('Đã huỷ liên kết tài khoản ngân hàng!');
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Thất bại');
+    } finally {
+      setDeletingBankId(null);
     }
   };
 
-  // Metrics
+  // Metrics (gộp cả lớp chính thức + yêu cầu đang chờ nộp cọc / dạy thử từ /tutor-requests/assigned)
   const activeTeachingCount = classes.filter((c) => c.status === 'TEACHING').length;
-  const pendingDepositCount = classes.filter((c) => c.status === 'DEPOSIT').length;
-  const trialClassesCount = classes.filter((c) => c.status === 'TRIAL').length;
+  const pendingDepositReqs = assignedRequests.filter(
+    (r) => r.status === 'CONSULTING' && Boolean(r.clientApprovedAt) && !r.depositPaid && !r.depositReceiptUrl,
+  );
+  const trialingReqs = assignedRequests.filter(
+    (r) => r.status === 'CONSULTING' && Boolean(r.depositPaid),
+  );
+  const pendingDepositCount = classes.filter((c) => c.status === 'DEPOSIT').length + pendingDepositReqs.length;
+  const trialClassesCount = classes.filter((c) => c.status === 'TRIAL').length + trialingReqs.length;
   const karmaScore = Number(profileInfo?.karmaScore ?? 100);
   const karmaMeta =
     karmaScore >= 110
@@ -313,7 +336,7 @@ export default function TutorPortal() {
                       Trung tâm đã chuyển khoản hoàn cọc {Number(slip.amount || 0).toLocaleString('vi-VN')} đ
                     </div>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Mã GD: <strong>{slip.transferRefCode || 'Đã chuyển'}</strong> • Hãy kiểm tra tài khoản ngân hàng và bấm xác nhận đã nhận tiền.
+                      Mã GD: <strong>{slip.transferTxCode || slip.transferRefCode || 'Đã chuyển'}</strong> • Hãy kiểm tra tài khoản ngân hàng và bấm xác nhận đã nhận tiền.
                     </p>
                   </div>
                 </div>
@@ -647,16 +670,18 @@ export default function TutorPortal() {
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
+                  disabled={addingBank}
                   onClick={() => setShowAddBank(false)}
-                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold rounded-xl cursor-pointer"
+                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 disabled:opacity-50 text-slate-700 text-xs font-semibold rounded-xl cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer"
+                  disabled={addingBank}
+                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer"
                 >
-                  Lưu Tài Khoản
+                  {addingBank ? 'Đang lưu...' : 'Lưu Tài Khoản'}
                 </button>
               </div>
             </form>
@@ -677,8 +702,10 @@ export default function TutorPortal() {
                   <div className="flex justify-between items-start">
                     <span className="text-xs font-bold text-indigo-200 tracking-wider uppercase">{acc.bankName}</span>
                     <button
+                      type="button"
+                      disabled={deletingBankId === acc.id}
                       onClick={() => handleDeleteBank(acc.id)}
-                      className="text-white/40 hover:text-rose-400 text-xs cursor-pointer transition-colors"
+                      className="text-white/40 hover:text-rose-400 disabled:opacity-30 text-xs cursor-pointer transition-colors"
                       title="Xóa tài khoản"
                     >
                       <Trash2 size={14} />

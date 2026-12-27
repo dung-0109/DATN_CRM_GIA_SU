@@ -39,56 +39,14 @@ import { getKycSectionLabel } from '../../utils/kycSections';
 import { formatDateTime } from '../../utils/date';
 import TutorKarmaCard from './TutorKarmaCard';
 import toast from 'react-hot-toast';
-import { PROVINCE_NAMES, normalizeProvinceName } from '../../data/vietnamLocations';
+import { PROVINCE_NAMES, getDistrictsByProvince, normalizeProvinceName } from '../../data/vietnamLocations';
+import { SUBJECT_LIST, TUTOR_GRADE_OPTIONS as GRADE_LIST } from '../../constants/grades';
+import { TIMETABLE_DAYS, TIMETABLE_SHIFTS } from '../../constants/weekdays';
 
 const VOICE_OPTIONS = ['Miền Bắc', 'Miền Trung', 'Miền Nam'];
 const GENDER_OPTIONS = ['Nam', 'Nữ', 'Khác'];
 const EDUCATION_LEVELS = ['Tiến sĩ', 'Thạc sĩ', 'Đại học', 'Cao đẳng', 'Trung cấp'];
 const STUDENT_YEARS = ['Năm 1', 'Năm 2', 'Năm 3', 'Năm 4', 'Năm 5', 'Năm 6', 'Đã tốt nghiệp'];
-
-const SUBJECT_LIST = [
-  'Toán',
-  'Tiếng Việt / Ngữ Văn',
-  'Tiếng Anh',
-  'Vật Lý',
-  'Hóa Học',
-  'Sinh Học',
-  'Lịch Sử',
-  'Địa Lý',
-  'Tin Học',
-  'Rèn chữ / Tiền tiểu học',
-  'Luyện thi IELTS / TOEIC',
-];
-
-const GRADE_LIST = [
-  'Tiểu học (Lớp 1-5)',
-  'Lớp 6',
-  'Lớp 7',
-  'Lớp 8',
-  'Lớp 9',
-  'Lớp 10',
-  'Lớp 11',
-  'Lớp 12',
-  'Ôn thi Đại học',
-  'Người đi làm / Giao tiếp',
-];
-
-// Thời khóa biểu chuẩn 3 hàng x 8 cột (cột đầu: Sáng/Chiều/Tối, 7 cột sau: Thứ 2 -> CN chuẩn VN 2..8)
-const TIMETABLE_SHIFTS = [
-  { key: 'SANG', label: 'Sáng', slotStart: '07:00', slotEnd: '12:00', range: '07:00 - 12:00' },
-  { key: 'CHIEU', label: 'Chiều', slotStart: '13:00', slotEnd: '18:00', range: '13:00 - 18:00' },
-  { key: 'TOI', label: 'Tối', slotStart: '18:00', slotEnd: '22:00', range: '18:00 - 22:00' },
-] as const;
-
-const TIMETABLE_DAYS = [
-  { dayOfWeek: 2, label: 'Thứ 2', short: 'T2' },
-  { dayOfWeek: 3, label: 'Thứ 3', short: 'T3' },
-  { dayOfWeek: 4, label: 'Thứ 4', short: 'T4' },
-  { dayOfWeek: 5, label: 'Thứ 5', short: 'T5' },
-  { dayOfWeek: 6, label: 'Thứ 6', short: 'T6' },
-  { dayOfWeek: 7, label: 'Thứ 7', short: 'T7' },
-  { dayOfWeek: 8, label: 'CN', short: 'CN' },
-] as const;
 
 const cellKey = (dayOfWeek: number, shiftKey: string) => `${dayOfWeek}:${shiftKey}`;
 
@@ -251,12 +209,15 @@ export default function TutorProfile() {
     gender: 'Nam',
     hometown: '',
     dateOfBirth: '2000-01-01',
+    identityNumber: '',
     voiceAccent: 'Miền Bắc',
     phone: '',
     email: '',
     province: '',
     currentAddress: '',
+    teachingAreas: [] as string[],
   });
+  const [schedulesLoadFailed, setSchedulesLoadFailed] = useState(false);
 
   // Phần B
   const [formB, setFormB] = useState({
@@ -303,11 +264,16 @@ export default function TutorProfile() {
   const fetchProfileData = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
+      let schedFailed = false;
       const [profRes, schedRes, changeRes] = await Promise.all([
         api.get('/api/v1/crm/tutor/profile'),
-        api.get('/api/v1/crm/tutor/schedules').catch(() => ({ data: [] })),
+        api.get('/api/v1/crm/tutor/schedules').catch(() => {
+          schedFailed = true;
+          return { data: null };
+        }),
         api.get('/api/v1/crm/tutor/change-requests').catch(() => ({ data: [] })),
       ]);
+      setSchedulesLoadFailed(schedFailed);
 
       const crList: TutorChangeRequestItem[] = Array.isArray(changeRes.data) ? changeRes.data : [];
       setChangeRequests(crList);
@@ -343,16 +309,26 @@ export default function TutorProfile() {
         setSubjects(Array.isArray(p.tutorSubjects) ? p.tutorSubjects : []);
       }
 
+      const rawIdNum = ov?.identityNumber ?? p.identityNumber ?? '';
+      const cleanIdNum = rawIdNum && rawIdNum !== 'Chưa cập nhật' ? rawIdNum : '';
+      const rawAreas: string[] = Array.isArray(ov?.teachingAreas)
+        ? ov.teachingAreas
+        : Array.isArray(pub.teachingAreas)
+          ? pub.teachingAreas
+          : [];
+
       setFormA({
         fullName: ov?.fullName ?? (p.fullName && p.fullName !== 'Gia sư chưa đặt tên' ? p.fullName : ''),
         gender: ov?.gender ?? (p.gender && p.gender !== 'Chưa rõ' ? p.gender : 'Nam'),
         hometown: normalizeProvinceName(ov?.hometown ?? pub.hometown ?? ''),
         dateOfBirth: (ov?.dateOfBirth || (p.dateOfBirth ? new Date(p.dateOfBirth).toISOString().split('T')[0] : '2000-01-01')),
+        identityNumber: cleanIdNum,
         voiceAccent: VOICE_OPTIONS.includes(ov?.voiceAccent ?? pub.voiceAccent) ? (ov?.voiceAccent ?? pub.voiceAccent) : 'Miền Bắc',
         phone: p.user?.phone || '',
         email: ov?.email ?? (p.user?.email || ''),
         province: normalizeProvinceName(ov?.province ?? pub.province ?? ''),
         currentAddress: ov?.currentAddress ?? (pub.currentAddress || ''),
+        teachingAreas: rawAreas,
       });
 
       const modes: string[] = Array.isArray(ov?.teachingModes)
@@ -382,13 +358,21 @@ export default function TutorProfile() {
         teachingMode: derivedMode,
       });
 
-      const cells = new Set<string>();
-      const rawSchedules = ov && Array.isArray(ov.schedules) ? ov.schedules : Array.isArray(schedRes.data) ? schedRes.data : [];
-      rawSchedules.forEach((s: any) => {
-        const k = mapScheduleToCellKey(s);
-        if (k) cells.add(k);
-      });
-      setSelectedCells(cells);
+      if (ov && Array.isArray(ov.schedules)) {
+        const cells = new Set<string>();
+        ov.schedules.forEach((s: any) => {
+          const k = mapScheduleToCellKey(s);
+          if (k) cells.add(k);
+        });
+        setSelectedCells(cells);
+      } else if (Array.isArray(schedRes.data)) {
+        const cells = new Set<string>();
+        schedRes.data.forEach((s: any) => {
+          const k = mapScheduleToCellKey(s);
+          if (k) cells.add(k);
+        });
+        setSelectedCells(cells);
+      }
 
       setAvatarUrl(ov?.avatarUrl ?? (pub.avatarUrl || ''));
       const degreeArr: string[] = Array.isArray(ov?.degreeDocs)
@@ -558,10 +542,12 @@ export default function TutorProfile() {
       });
 
       // Lưu tuần tự để hồ sơ & lịch rảnh luôn gom chung vào đúng 1 bản nháp vX (tránh race condition)
+      const trimmedIdNum = formA.identityNumber.trim();
       const profRes = await api.post('/api/v1/crm/tutor/profile', {
         fullName: formA.fullName.trim(),
         gender: formA.gender,
         dateOfBirth: formA.dateOfBirth,
+        ...(trimmedIdNum ? { identityNumber: trimmedIdNum } : {}),
         email: formA.email.trim(),
         tutorType: formB.tutorType,
         qualification: derivedQualification,
@@ -572,6 +558,7 @@ export default function TutorProfile() {
           voiceAccent: formA.voiceAccent,
           province: formA.province,
           currentAddress: formA.currentAddress.trim(),
+          teachingAreas: formA.teachingAreas,
           experience: formB.experience.trim(),
           bio: formB.experience.trim(),
           achievements: formB.achievements.trim(),
@@ -585,7 +572,10 @@ export default function TutorProfile() {
           avatarUrl: avatarUrl || existingPub.avatarUrl || '',
         },
       });
-      await api.post('/api/v1/crm/tutor/schedules', { schedules: schedulesPayload });
+      // Tránh ghi đè xóa trắng lịch rảnh cũ nếu GET /schedules bị lỗi mạng khi mở trang
+      if (!schedulesLoadFailed || schedulesPayload.length > 0) {
+        await api.post('/api/v1/crm/tutor/schedules', { schedules: schedulesPayload });
+      }
 
       if (profRes.data?.draftSaved) {
         toast.success(
@@ -710,18 +700,23 @@ export default function TutorProfile() {
     try {
       const base64 = await compressImageToBase64(file, 600, 0.85);
       setAvatarUrl(base64);
-      const existingPub = (profile?.publicProfile as any) || {};
-      const nextPub = { ...existingPub, avatarUrl: base64 };
-      const res = await api.post('/api/v1/crm/tutor/profile', { publicProfile: nextPub });
+      // Chỉ gửi duy nhất avatarUrl trong publicProfile để tránh tạo diff giả với bản nháp đang mở
+      const res = await api.post('/api/v1/crm/tutor/profile', {
+        publicProfile: { avatarUrl: base64 },
+      });
       if (res.data?.draftSaved) {
         toast.success(res.data.message || 'Đã lưu ảnh đại diện vào bản nháp (chưa gửi duyệt)!');
       } else {
-        setProfile((prev: any) => (prev ? { ...prev, publicProfile: nextPub } : prev));
+        setProfile((prev: any) =>
+          prev
+            ? { ...prev, publicProfile: { ...((prev.publicProfile as any) || {}), avatarUrl: base64 } }
+            : prev,
+        );
         toast.success('Đã cập nhật ảnh đại diện!');
       }
       await fetchChangeRequests();
     } catch (err: any) {
-      toast.error(err?.message || 'Tải ảnh đại diện thất bại');
+      toast.error(err?.response?.data?.message || err?.message || 'Tải ảnh đại diện thất bại');
     } finally {
       setUploadingKey(null);
     }
@@ -1344,14 +1339,27 @@ export default function TutorProfile() {
                         {VOICE_OPTIONS.map((v) => <option key={v} value={v}>{v}</option>)}
                       </select>
                     </div>
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">Số CCCD / CMND (9–12 số)</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={12}
+                        placeholder="VD: 001200012345"
+                        value={formA.identityNumber}
+                        onChange={(e) => setFormA((p) => ({ ...p, identityNumber: e.target.value.replace(/\D/g, '').slice(0, 12) }))}
+                        className={`${inputCls} font-mono`}
+                      />
+                    </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
                     <FieldView label="Họ và tên" value={formA.fullName} />
                     <FieldView label="Giới tính" value={formA.gender} />
                     <FieldView label="Quê quán" value={formA.hometown} />
                     <FieldView label="Ngày sinh" value={formatDisplayDate(formA.dateOfBirth)} />
                     <FieldView label="Giọng nói" value={formA.voiceAccent} />
+                    <FieldView label="Số CCCD / CMND" value={formA.identityNumber || 'Chưa cập nhật'} mono />
                   </div>
                 )}
               </SectionCard>
@@ -1380,18 +1388,59 @@ export default function TutorProfile() {
               {/* A3. Địa chỉ & khu vực dạy */}
               <SectionCard id="a3-address" title="A3. Địa chỉ & khu vực dạy" icon={MapPin} done={sectionStatus['a3-address']} needUpdate={isSectionFlagged('a3-address')} isOpen={expanded['a3-address']} onToggle={toggleExpand}>
                 {isEditing ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-                    <div>
-                      <label className="block font-semibold text-slate-600 mb-1">Khu vực dạy (Tỉnh / TP) <RequiredMark /></label>
-                      <select value={formA.province} onChange={(e) => setFormA((p) => ({ ...p, province: e.target.value }))} className={inputCls}>
-                        <option value="">-- Chọn Tỉnh / TP --</option>
-                        {PROVINCE_NAMES.map((p) => <option key={p} value={p}>{p}</option>)}
-                      </select>
+                  <div className="space-y-3.5 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block font-semibold text-slate-600 mb-1">Khu vực dạy (Tỉnh / TP) <RequiredMark /></label>
+                        <select
+                          value={formA.province}
+                          onChange={(e) =>
+                            setFormA((p) => ({ ...p, province: e.target.value, teachingAreas: [] }))
+                          }
+                          className={inputCls}
+                        >
+                          <option value="">-- Chọn Tỉnh / TP --</option>
+                          {PROVINCE_NAMES.map((p) => <option key={p} value={p}>{p}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-600 mb-1">Địa chỉ hiện tại <RequiredMark /></label>
+                        <input type="text" value={formA.currentAddress} onChange={(e) => setFormA((p) => ({ ...p, currentAddress: e.target.value }))} className={inputCls} />
+                      </div>
                     </div>
-                    <div>
-                      <label className="block font-semibold text-slate-600 mb-1">Địa chỉ hiện tại <RequiredMark /></label>
-                      <input type="text" value={formA.currentAddress} onChange={(e) => setFormA((p) => ({ ...p, currentAddress: e.target.value }))} className={inputCls} />
-                    </div>
+                    {formA.province && getDistrictsByProvince(formA.province).length > 0 && (
+                      <div>
+                        <label className="block font-semibold text-slate-600 mb-1.5">
+                          Quận / Huyện ưu tiên nhận dạy tại nhà (chọn nhiều để tăng điểm Smart Matching)
+                        </label>
+                        <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                          {getDistrictsByProvince(formA.province).map((dist) => {
+                            const active = formA.teachingAreas.includes(dist);
+                            return (
+                              <button
+                                key={dist}
+                                type="button"
+                                onClick={() =>
+                                  setFormA((p) => ({
+                                    ...p,
+                                    teachingAreas: active
+                                      ? p.teachingAreas.filter((d) => d !== dist)
+                                      : [...p.teachingAreas, dist],
+                                  }))
+                                }
+                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  active
+                                    ? 'bg-indigo-600 border-indigo-600 text-white'
+                                    : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300'
+                                }`}
+                              >
+                                {dist}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

@@ -17,8 +17,8 @@ export default function SecureImage({ src, alt, className }: SecureImageProps) {
 
   useEffect(() => {
     setError(false);
+    setResolvedUrl('');
     if (!src) {
-      setResolvedUrl('');
       return;
     }
 

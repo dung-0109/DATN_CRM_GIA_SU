@@ -1052,14 +1052,13 @@ export default function LeavesManager() {
           cancelText="Quay lại"
           isDestructive={confirmAction?.action === 'REJECT'}
           onCancel={() => setConfirmAction(null)}
-          onConfirm={() => {
+          onConfirm={async () => {
             if (!confirmAction) return;
             const current = confirmAction;
-            setConfirmAction(null);
             if (current.action === 'REJECT') {
-              handleRejectLeave(current.leave.id, current.leave.senderType);
+              await handleRejectLeave(current.leave.id, current.leave.senderType);
             } else {
-              handleApproveLeave(current.leave.id, current.leave.senderType);
+              await handleApproveLeave(current.leave.id, current.leave.senderType);
             }
           }}
         />

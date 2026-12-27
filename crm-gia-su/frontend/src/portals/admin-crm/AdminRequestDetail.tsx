@@ -138,7 +138,7 @@ export default function AdminRequestDetail({
   };
 
   const handleConfirmDeposit = async () => {
-    if (!request) return;
+    if (!request || confirmingDeposit) return;
     setConfirmingDeposit(true);
     try {
       const res = await api.post(`/api/v1/matching/requests/${request.id}/confirm-deposit`);
@@ -179,7 +179,10 @@ export default function AdminRequestDetail({
   const activeApps = apps.filter((a) => a.status !== 'REJECTED');
   const trialHistory: any[] = Array.isArray(r?.trialAssignments) ? r.trialAssignments : [];
   const canVerdictTrial = Boolean(
-    r && r.status === 'CONSULTING' && r.depositPaid && r.trialCompleted && r.clientTrialPassed === false,
+    r &&
+      r.status === 'CONSULTING' &&
+      r.depositPaid &&
+      (r.clientTrialPassed === false || r.tutorOfficialAccepted === false),
   );
   const statusMeta = REQUEST_STATUS_META[r?.status] || {
     label: r?.status || '—',
@@ -252,7 +255,8 @@ export default function AdminRequestDetail({
                 onClick={() => setVerdictModal({ isOpen: true, verdict: 'FAILED_NO_FAULT', note: '', loading: false })}
                 className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
               >
-                <AlertTriangle size={14} /> Phân xử dạy thử
+                <AlertTriangle size={14} />{' '}
+                {r?.tutorOfficialAccepted === false ? 'Phân xử cọc (GS từ chối lớp)' : 'Phân xử dạy thử'}
               </button>
             )}
             {r && r.status !== 'MATCHED' && r.status !== 'CANCELLED' && activeApps.length > 0 && (
@@ -337,8 +341,9 @@ export default function AdminRequestDetail({
                     </button>
                     <button
                       type="button"
+                      disabled={confirmingDeposit}
                       onClick={() => setConfirmDepositOpen(true)}
-                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
                     >
                       <CheckCircle2 size={14} /> Xác nhận đã nhận cọc
                     </button>
@@ -734,7 +739,8 @@ export default function AdminRequestDetail({
 
       <ConfirmModal
         isOpen={confirmDepositOpen}
-        onCancel={() => setConfirmDepositOpen(false)}
+        loading={confirmingDeposit}
+        onCancel={() => !confirmingDeposit && setConfirmDepositOpen(false)}
         onConfirm={handleConfirmDeposit}
         title="Xác nhận đã nhận tiền cọc?"
         confirmText={confirmingDeposit ? 'Đang xử lý...' : 'Xác nhận đã nhận cọc'}

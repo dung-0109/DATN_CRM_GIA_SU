@@ -1,75 +1,107 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AnimatedStudyBackground from '../../components/AnimatedStudyBackground';
 import ThemeToggle from '../../components/ThemeToggle';
-import { Phone, CheckCircle, ArrowLeft, ArrowRight, Loader } from 'lucide-react';
+import { Mail, CheckCircle, ArrowLeft, ArrowRight, Loader, RefreshCw } from 'lucide-react';
 import api from '../../services/api';
-import { validatePhone, validatePassword, sanitizePhone } from '../../utils/validation';
+import { validatePhone } from '../../utils/validation';
+
+function extractErrMessage(err: any, fallback: string): string {
+  const msg = err?.response?.data?.message;
+  if (Array.isArray(msg) && msg.length > 0) return String(msg[0]);
+  if (typeof msg === 'string' && msg.trim()) return msg;
+  return fallback;
+}
 
 export default function ForgotPassword() {
   const [step, setStep] = useState<1 | 2>(1);
-  const [phone, setPhone] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const navigate = useNavigate();
 
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setDevOtpHint(null);
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
 
-    const phoneError = validatePhone(phone);
-    if (phoneError) {
-      setError(phoneError);
+  const validateIdentifierInput = (raw: string): string | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return 'Vui lòng nhập Email hoặc Số điện thoại đã đăng ký';
+    if (trimmed.includes('@')) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) ? null : 'Địa chỉ Email không hợp lệ';
+    }
+    const normalized = trimmed.replace(/\D/g, '');
+    const phone = normalized.startsWith('84') && normalized.length === 11 ? `0${normalized.slice(2)}` : normalized;
+    return validatePhone(phone);
+  };
+
+  const requestResetOtp = async () => {
+    const idErr = validateIdentifierInput(identifier);
+    if (idErr) {
+      setError(idErr);
       return;
     }
-
+    setError(null);
     setLoading(true);
     try {
-      const res = await api.post('/api/v1/auth/forgot-password', { phone });
-      if (import.meta.env.DEV && res.data?.devOtp) {
-        setDevOtpHint(res.data.devOtp);
-      }
+      const trimmed = identifier.trim();
+      const res = await api.post('/api/v1/auth/forgot-password', { identifier: trimmed });
+      setOtpNotice(
+        res.data?.message ||
+          'Nếu tài khoản tồn tại và đã liên kết Email, mã OTP 6 chữ số đã được gửi về hộp thư (hiệu lực 5 phút).',
+      );
+      setResendCooldown(Number(res.data?.resendAfterSeconds || 60));
       setStep(2);
-      setError(null);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Gửi OTP thất bại');
+      setError(extractErrMessage(err, 'Gửi mã OTP thất bại'));
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await requestResetOtp();
   };
 
   const handleReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (newPassword !== confirmPassword) {
-      setError('Mật khẩu xác nhận không khớp');
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setError('Mã OTP phải gồm đúng 6 chữ số');
       return;
     }
-    const passwordError = validatePassword(newPassword);
-    if (passwordError) {
-      setError(passwordError);
+    if (newPassword.trim().length < 6 || newPassword.length > 30) {
+      setError('Mật khẩu mới phải từ 6 đến 30 ký tự và không chỉ chứa khoảng trắng');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('Mật khẩu xác nhận không khớp');
       return;
     }
 
     setLoading(true);
     try {
       const res = await api.post('/api/v1/auth/reset-password', {
-        phone,
-        otp: otpCode,
+        identifier: identifier.trim(),
+        otp: otpCode.trim(),
         newPassword,
       });
-      setSuccess(res.data.message);
-      setTimeout(() => navigate('/login'), 2000);
+      setSuccess(res.data?.message || 'Đặt lại mật khẩu thành công!');
+      window.setTimeout(() => navigate('/login', { replace: true }), 1500);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Đặt lại mật khẩu thất bại');
-    } finally {
+      setError(extractErrMessage(err, 'Đặt lại mật khẩu thất bại'));
       setLoading(false);
     }
   };
@@ -90,9 +122,9 @@ export default function ForgotPassword() {
               </div>
               <span className="text-2xl font-bold text-[#566a7f] tracking-tight">Sneat Tutor</span>
             </div>
-            <h2 className="text-xl font-bold text-[#566a7f]">Quên mật khẩu? 🔒</h2>
+            <h2 className="text-xl font-bold text-[#566a7f]">Quên mật khẩu?</h2>
             <p className="text-xs text-[#a1acb8]">
-              Nhập số điện thoại để nhận mã xác nhận và khôi phục mật khẩu
+              Nhập Email hoặc Số điện thoại đã đăng ký để nhận mã OTP 6 số qua Email
             </p>
           </div>
 
@@ -136,18 +168,18 @@ export default function ForgotPassword() {
             <form onSubmit={handleSendOtp} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-[#566a7f] uppercase tracking-wider mb-2">
-                  Số điện thoại đăng ký
+                  Email hoặc Số điện thoại đăng ký
                 </label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-[#a1acb8]">
-                    <Phone size={16} />
+                    <Mail size={16} />
                   </span>
                   <input
-                    type="tel"
+                    type="text"
                     required
-                    placeholder="Nhập số điện thoại"
-                    value={phone}
-                    onChange={(e) => setPhone(sanitizePhone(e.target.value))}
+                    placeholder="VD: email@gmail.com hoặc 0912345678"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
                     className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-[#566a7f] placeholder-[#a1acb8] focus:outline-none focus:border-[#696cff] focus:ring-2 focus:ring-[#696cff]/20 transition-all text-sm"
                   />
                 </div>
@@ -158,11 +190,17 @@ export default function ForgotPassword() {
                 disabled={loading}
                 className="w-full py-2.5 bg-[#696cff] hover:bg-[#5f61e6] active:bg-[#595cd9] disabled:opacity-50 text-white font-bold rounded-lg shadow-[0_2px_4px_0_rgba(105,108,255,0.4)] transition-all flex items-center justify-center gap-2 text-sm cursor-pointer"
               >
-                {loading ? <Loader size={18} className="animate-spin" /> : <><span>Gửi mã OTP</span> <ArrowRight size={16} /></>}
+                {loading ? <Loader size={18} className="animate-spin" /> : <><span>Gửi mã OTP qua Email</span> <ArrowRight size={16} /></>}
               </button>
             </form>
           ) : (
             <form onSubmit={handleReset} className="space-y-4">
+              {otpNotice && (
+                <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-lg text-[11px] text-indigo-800 leading-relaxed">
+                  {otpNotice}
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-bold text-[#566a7f] uppercase tracking-wider mb-2">
                   Mã OTP xác nhận (6 chữ số)
@@ -176,20 +214,40 @@ export default function ForgotPassword() {
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   className="w-full px-4 py-2.5 bg-white border border-[#d9dee3] rounded-lg text-[#566a7f] placeholder-[#a1acb8] focus:outline-none focus:border-[#696cff] focus:ring-2 focus:ring-[#696cff]/20 transition-all text-sm font-mono tracking-widest text-center text-base"
                 />
-                {import.meta.env.DEV && devOtpHint && (
-                  <p className="mt-1.5 text-[11px] font-semibold text-indigo-600 text-center">
-                    [Môi trường DEV] Mã OTP tạm thời: <code className="font-mono">{devOtpHint}</code> (hiệu lực 5 phút)
-                  </p>
-                )}
+              </div>
+
+              <div className="flex items-center justify-between text-xs">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setStep(1);
+                    setError(null);
+                  }}
+                  className="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-slate-800 cursor-pointer disabled:opacity-50"
+                >
+                  <ArrowLeft size={13} /> Đổi Email / SĐT
+                </button>
+                <button
+                  type="button"
+                  disabled={resendCooldown > 0 || loading}
+                  onClick={requestResetOtp}
+                  className="inline-flex items-center gap-1 font-bold text-[#696cff] hover:text-[#5f61e6] disabled:text-slate-400 cursor-pointer disabled:cursor-default"
+                >
+                  <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+                  {resendCooldown > 0 ? `Gửi lại sau ${resendCooldown}s` : 'Gửi lại mã OTP'}
+                </button>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-[#566a7f] uppercase tracking-wider mb-2">
-                  Mật khẩu mới
+                  Mật khẩu mới (6–30 ký tự)
                 </label>
                 <input
                   type="password"
                   required
+                  minLength={6}
+                  maxLength={30}
                   placeholder="Nhập mật khẩu mới"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -204,6 +262,8 @@ export default function ForgotPassword() {
                 <input
                   type="password"
                   required
+                  minLength={6}
+                  maxLength={30}
                   placeholder="Nhập lại mật khẩu mới"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -213,7 +273,7 @@ export default function ForgotPassword() {
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || Boolean(success)}
                 className="w-full py-2.5 bg-[#696cff] hover:bg-[#5f61e6] active:bg-[#595cd9] disabled:opacity-50 text-white font-bold rounded-lg shadow-[0_2px_4px_0_rgba(105,108,255,0.4)] transition-all flex items-center justify-center gap-2 text-sm cursor-pointer"
               >
                 {loading ? <Loader size={18} className="animate-spin" /> : <span>Đổi mật khẩu mới</span>}

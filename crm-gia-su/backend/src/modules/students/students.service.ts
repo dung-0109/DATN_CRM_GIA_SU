@@ -129,16 +129,30 @@ export class StudentsService {
       throw new ForbiddenException('Bạn không có quyền xóa hồ sơ học sinh này');
     }
 
-    const activeClassCount = await this.prisma.class.count({
-      where: {
-        studentId,
-        deletedAt: null,
-        status: { in: ['TEACHING', 'TRIAL', 'DEPOSIT'] },
-      },
-    });
+    const [activeClassCount, activeRequestCount] = await Promise.all([
+      this.prisma.class.count({
+        where: {
+          studentId,
+          deletedAt: null,
+          status: { in: ['TEACHING', 'TRIAL', 'DEPOSIT', 'PAUSED'] },
+        },
+      }),
+      this.prisma.tutorRequest.count({
+        where: {
+          studentId,
+          deletedAt: null,
+          status: { in: ['NEW', 'PUBLISHED', 'CONSULTING'] },
+        },
+      }),
+    ]);
     if (activeClassCount > 0) {
       throw new BadRequestException(
-        'Không thể xóa hồ sơ con khi con đang có lớp học hoạt động. Vui lòng liên hệ trung tâm để được hỗ trợ.',
+        'Không thể xóa hồ sơ con khi con đang có lớp học hoạt động hoặc tạm dừng. Vui lòng liên hệ trung tâm để được hỗ trợ.',
+      );
+    }
+    if (activeRequestCount > 0) {
+      throw new BadRequestException(
+        'Không thể xóa hồ sơ con khi đang có yêu cầu tìm gia sư hoạt động. Vui lòng hủy yêu cầu trước khi xóa hồ sơ.',
       );
     }
 

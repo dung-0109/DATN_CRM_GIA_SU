@@ -16,6 +16,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { diskStorage } from 'multer';
 import type { Response } from 'express';
 import { UserRole } from '@prisma/client';
@@ -51,9 +52,10 @@ function ensureDir(dirPath: string) {
 }
 
 /**
- * Kiểm tra magic bytes thực tế của file ảnh (chống đổi đuôi .exe/.php thành .jpg).
+ * Kiểm tra magic bytes thực tế của file ảnh (chống đổi đuôi .exe/.php thành .jpg)
+ * và đối chiếu khớp với expectedMime nếu có.
  */
-export function hasValidImageMagicBytes(filePath: string): boolean {
+export function hasValidImageMagicBytes(filePath: string, expectedMime?: string): boolean {
   const fd = fs.openSync(filePath, 'r');
   try {
     const buffer = Buffer.alloc(12);
@@ -79,10 +81,19 @@ export function hasValidImageMagicBytes(filePath: string): boolean {
       buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
       buffer.subarray(8, 12).toString('ascii') === 'WEBP';
 
+    if (expectedMime === 'image/jpeg') return isJpeg;
+    if (expectedMime === 'image/png') return isPng;
+    if (expectedMime === 'image/webp') return isWebp;
+
     return isJpeg || isPng || isWebp;
   } finally {
     fs.closeSync(fd);
   }
+}
+
+function setPrivateImageHeaders(res: Response) {
+  res.setHeader?.('Cache-Control', 'private, no-store');
+  res.setHeader?.('X-Content-Type-Options', 'nosniff');
 }
 
 function isSafeFilename(rawName: string): boolean {
@@ -123,14 +134,15 @@ export class UploadsController {
   constructor(@Optional() private readonly prisma?: PrismaService) {}
   @Post('kyc')
   @Roles(UserRole.TUTOR, UserRole.ADMIN)
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
   @UseInterceptors(FileInterceptor('file', makeMulterOptions('kyc')))
   uploadKyc(@UploadedFile() file?: UploadedImageFile) {
     if (!file) {
       throw new BadRequestException('Vui lòng chọn file ảnh minh chứng KYC (JPG/PNG/WEBP, tối đa 5MB).');
     }
-    if (!hasValidImageMagicBytes(file.path)) {
+    if (!hasValidImageMagicBytes(file.path, file.mimetype)) {
       fs.unlinkSync(file.path);
-      throw new BadRequestException('Nội dung file không phải ảnh JPG/PNG/WEBP hợp lệ.');
+      throw new BadRequestException('Nội dung file không khớp định dạng ảnh JPG/PNG/WEBP hợp lệ.');
     }
     return {
       filename: file.filename,
@@ -142,14 +154,15 @@ export class UploadsController {
 
   @Post('receipt')
   @Roles(UserRole.ADMIN)
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
   @UseInterceptors(FileInterceptor('file', makeMulterOptions('receipts')))
   uploadReceipt(@UploadedFile() file?: UploadedImageFile) {
     if (!file) {
       throw new BadRequestException('Vui lòng chọn ảnh biên lai chuyển khoản (JPG/PNG/WEBP, tối đa 5MB).');
     }
-    if (!hasValidImageMagicBytes(file.path)) {
+    if (!hasValidImageMagicBytes(file.path, file.mimetype)) {
       fs.unlinkSync(file.path);
-      throw new BadRequestException('Nội dung file không phải ảnh JPG/PNG/WEBP hợp lệ.');
+      throw new BadRequestException('Nội dung file không khớp định dạng ảnh JPG/PNG/WEBP hợp lệ.');
     }
     return {
       filename: file.filename,
@@ -184,6 +197,7 @@ export class UploadsController {
       throw new NotFoundException('Không tìm thấy file ảnh KYC');
     }
 
+    setPrivateImageHeaders(res);
     return res.sendFile(fullPath);
   }
 
@@ -216,6 +230,7 @@ export class UploadsController {
       throw new NotFoundException('Không tìm thấy ảnh biên lai');
     }
 
+    setPrivateImageHeaders(res);
     return res.sendFile(fullPath);
   }
 
@@ -224,14 +239,15 @@ export class UploadsController {
    */
   @Post('deposit-receipt')
   @Roles(UserRole.TUTOR)
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
   @UseInterceptors(FileInterceptor('file', makeMulterOptions('receipts')))
   uploadDepositReceipt(@UploadedFile() file?: UploadedImageFile) {
     if (!file) {
       throw new BadRequestException('Vui lòng chọn ảnh bill chuyển khoản (JPG/PNG/WEBP, tối đa 5MB).');
     }
-    if (!hasValidImageMagicBytes(file.path)) {
+    if (!hasValidImageMagicBytes(file.path, file.mimetype)) {
       fs.unlinkSync(file.path);
-      throw new BadRequestException('Nội dung file không phải ảnh JPG/PNG/WEBP hợp lệ.');
+      throw new BadRequestException('Nội dung file không khớp định dạng ảnh JPG/PNG/WEBP hợp lệ.');
     }
     return {
       filename: file.filename,
@@ -265,6 +281,7 @@ export class UploadsController {
     if (!fullPath.startsWith(RECEIPT_DIR + path.sep) || !fs.existsSync(fullPath)) {
       throw new NotFoundException('Không tìm thấy ảnh biên lai nộp cọc');
     }
+    setPrivateImageHeaders(res);
     return res.sendFile(fullPath);
   }
 
@@ -310,7 +327,7 @@ export class UploadsController {
     const allowedUrls = [...degreeDocs, ...teachingDocs, ...legacyDegree].filter(Boolean);
     const matchesAllowed = allowedUrls.some((u) => path.basename(String(u)) === filename);
 
-    if (!matchesAllowed) {
+    if (!matchesAllowed || !filename.startsWith(`${tutorId}_`)) {
       throw new ForbiddenException('Tài liệu này không được phép hiển thị công khai');
     }
 
@@ -319,6 +336,7 @@ export class UploadsController {
       throw new NotFoundException('Không tìm thấy file ảnh tài liệu');
     }
 
+    setPrivateImageHeaders(res);
     return res.sendFile(fullPath);
   }
 }

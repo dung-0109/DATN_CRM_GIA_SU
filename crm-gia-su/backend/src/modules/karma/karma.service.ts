@@ -29,15 +29,17 @@ export class KarmaService {
   constructor(private readonly prisma: PrismaService) {}
 
   async adjustKarma(input: AdjustKarmaInput, txClient?: any) {
-    const db = txClient || this.prisma;
-    try {
+    const execute = async (db: any) => {
       const tutor = await db.tutor.findUnique({
         where: { id: input.tutorId },
         select: { karmaScore: true },
       });
       if (!tutor) return null;
 
-      const nextScore = Math.min(150, Math.max(0, Number(tutor.karmaScore ?? 100) + input.delta));
+      const prevScore = Number(tutor.karmaScore ?? 100);
+      const nextScore = Math.min(150, Math.max(0, prevScore + input.delta));
+      const actualDelta = nextScore - prevScore;
+
       await db.tutor.update({
         where: { id: input.tutorId },
         data: { karmaScore: nextScore },
@@ -45,13 +47,25 @@ export class KarmaService {
       const log = await db.karmaLog.create({
         data: {
           tutorId: input.tutorId,
-          delta: input.delta,
+          delta: actualDelta,
           reason: input.reason,
           refType: input.refType,
           refId: input.refId || null,
         },
       });
-      return { previousScore: tutor.karmaScore, nextScore, log };
+      return { previousScore: prevScore, nextScore, log };
+    };
+
+    // Khi đang ở trong transaction cha (txClient), KHÔNG nuốt lỗi SQL để tránh PG 25P02 aborted transaction
+    if (txClient) {
+      return execute(txClient);
+    }
+
+    try {
+      if (this.prisma.$transaction) {
+        return await this.prisma.$transaction((tx) => execute(tx));
+      }
+      return await execute(this.prisma);
     } catch (err: any) {
       this.logger.warn(`Không thể cập nhật Karma cho tutor ${input.tutorId}: ${err?.message}`);
       return null;
@@ -59,6 +73,8 @@ export class KarmaService {
   }
 
   async getKarmaHistory(tutorId: string, limit = 30) {
+    const parsedLimit = Number.isFinite(Number(limit)) ? Math.trunc(Number(limit)) : 30;
+    const safeLimit = Math.min(Math.max(parsedLimit || 30, 1), 100);
     const [tutor, logs] = await Promise.all([
       this.prisma.tutor.findUnique({
         where: { id: tutorId },
@@ -67,7 +83,7 @@ export class KarmaService {
       this.prisma.karmaLog.findMany({
         where: { tutorId },
         orderBy: { createdAt: 'desc' },
-        take: Math.min(Math.max(Number(limit) || 30, 1), 100),
+        take: safeLimit,
       }),
     ]);
 

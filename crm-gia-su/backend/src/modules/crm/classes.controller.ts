@@ -23,7 +23,7 @@ export class ClassesController {
   }
 
   @Post(':id/schedules')
-  @Roles(UserRole.ADMIN, UserRole.TUTOR)
+  @Roles(UserRole.ADMIN)
   async setSchedules(
     @Param('id') classId: string,
     @Body() body: SetClassSchedulesDto,

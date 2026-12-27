@@ -22,9 +22,12 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
     );
   }
 
-  // 1. Chưa đăng nhập -> Chuyển hướng sang Login
+  // 1. Chưa đăng nhập -> Chuyển hướng sang đúng trang đăng nhập theo portal
   if (!user || !token) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    const isAdminRoute =
+      location.pathname.startsWith('/admin') ||
+      (allowedRoles?.length === 1 && allowedRoles[0] === 'ADMIN');
+    return <Navigate to={isAdminRoute ? '/admin' : '/login'} state={{ from: location }} replace />;
   }
 
   // 2. Đã đăng nhập nhưng chưa chọn Profile -> Yêu cầu chọn Profile trước

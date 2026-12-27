@@ -448,7 +448,8 @@ export default function RequestTutor() {
                       value={studentId}
                       onChange={(e) => handleStudentChange(e.target.value)}
                       required
-                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                      disabled={Boolean(editRequestId)}
+                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                     >
                       <option value="" disabled>
                         -- Chọn hồ sơ con --
@@ -649,8 +650,16 @@ export default function RequestTutor() {
                             min={30}
                             max={240}
                             step={15}
-                            value={sessionDurationMinutes}
-                            onChange={(e) => setSessionDurationMinutes(Math.max(30, parseInt(e.target.value, 10) || 60))}
+                            value={sessionDurationMinutes || ''}
+                            onChange={(e) => {
+                              const parsed = parseInt(e.target.value, 10);
+                              setSessionDurationMinutes(Number.isNaN(parsed) ? 0 : Math.min(360, parsed));
+                            }}
+                            onBlur={() => {
+                              setSessionDurationMinutes((prev) =>
+                                !prev || prev < 30 ? 60 : Math.min(360, prev),
+                              );
+                            }}
                             className="w-full pl-3 pr-11 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
                           />
                           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">

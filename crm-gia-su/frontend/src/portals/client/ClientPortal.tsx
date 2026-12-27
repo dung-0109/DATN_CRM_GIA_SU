@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { formatDate } from '../../utils/date';
+import { formatDate, toLocalDateKey, addDaysToDateKey } from '../../utils/date';
 import {
   Calendar,
   UserCheck,
@@ -570,18 +570,15 @@ export default function ClientPortal() {
 
               {/* Khối A2: Lịch học hôm nay & Ngày mai */}
               {(() => {
-                const now = new Date();
-                const todayKey = now.toISOString().slice(0, 10);
-                const tmr = new Date(now);
-                tmr.setDate(tmr.getDate() + 1);
-                const tmrKey = tmr.toISOString().slice(0, 10);
+                const todayKey = toLocalDateKey(new Date());
+                const tmrKey = addDaysToDateKey(todayKey, 1);
 
                 const upcoming48h: any[] = [];
                 classes.filter((c) => c.status === 'TEACHING').forEach((cls) => {
                   (cls.sessions || []).forEach((s: any) => {
                     const raw = s.scheduledTime || s.sessionDate;
                     if (!raw) return;
-                    const k = new Date(raw).toISOString().slice(0, 10);
+                    const k = toLocalDateKey(raw);
                     if ((k === todayKey || k === tmrKey) && s.status === 'SCHEDULED') {
                       upcoming48h.push({ ...s, classObj: cls, dateKey: k });
                     }
@@ -1068,11 +1065,20 @@ export default function ClientPortal() {
                         const schedDate = new Date(session.scheduledTime);
                         const isAttended = session.status === 'ATTENDED';
                         const isConfirmed = session.status === 'CONFIRMED';
+                        const isDisputed = session.status === 'DISPUTED';
+                        const isCancelled =
+                          session.status === 'CANCELLED' ||
+                          session.status === 'CANCELLED_BY_TUTOR' ||
+                          session.status === 'CANCELLED_BY_STUDENT';
                         return (
                           <div
                             key={session.id}
                             className={`p-3.5 rounded-xl border ${
-                              isAttended ? 'bg-amber-50/50 border-amber-200' : 'bg-white border-slate-200/80'
+                              isAttended
+                                ? 'bg-amber-50/50 border-amber-200'
+                                : isDisputed
+                                ? 'bg-rose-50/50 border-rose-200'
+                                : 'bg-white border-slate-200/80'
                             }`}
                           >
                             <div className="flex justify-between items-center gap-2">
@@ -1086,10 +1092,24 @@ export default function ClientPortal() {
                                     ? 'bg-amber-100 text-amber-800'
                                     : isConfirmed
                                     ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-slate-100 text-slate-600'
+                                    : isDisputed
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : isCancelled
+                                    ? 'bg-slate-100 text-slate-500'
+                                    : 'bg-sky-100 text-sky-700'
                                 }`}
                               >
-                                {isAttended ? 'Chờ xác nhận' : isConfirmed ? 'Đã hoàn thành' : 'Sắp tới'}
+                                {isAttended
+                                  ? 'Chờ xác nhận'
+                                  : isConfirmed
+                                  ? 'Đã hoàn thành'
+                                  : isDisputed
+                                  ? 'Đang khiếu nại'
+                                  : isCancelled
+                                  ? session.status === 'CANCELLED_BY_TUTOR'
+                                    ? 'GS báo nghỉ'
+                                    : 'HS báo nghỉ'
+                                  : 'Sắp tới'}
                               </span>
                             </div>
                             {session.tutorNotes && (

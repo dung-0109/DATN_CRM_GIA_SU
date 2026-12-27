@@ -9,14 +9,17 @@ interface ClassHealthWidgetProps {
 export default function ClassHealthWidget({ onOpenClass }: ClassHealthWidgetProps) {
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const loadHealth = async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await api.get('/api/v1/crm/stats/class-health');
       setData(res.data);
     } catch {
       setData(null);
+      setError('Không thể tải dữ liệu cảnh báo sức khỏe lớp học. Vui lòng thử làm mới.');
     } finally {
       setLoading(false);
     }
@@ -76,7 +79,21 @@ export default function ClassHealthWidget({ onOpenClass }: ClassHealthWidgetProp
         </div>
       </div>
 
-      {priorityClasses.length === 0 ? (
+      {error ? (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle size={16} />
+            {error}
+          </span>
+          <button
+            type="button"
+            onClick={loadHealth}
+            className="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-bold cursor-pointer shrink-0"
+          >
+            Thử lại
+          </button>
+        </div>
+      ) : priorityClasses.length === 0 ? (
         <div className="p-4 rounded-xl bg-emerald-50/50 border border-emerald-100 text-xs text-emerald-700 font-semibold flex items-center gap-2">
           <CheckCircle2 size={16} />
           Tất cả {summary.total} lớp học đang giảng dạy đều hoạt động ổn định.

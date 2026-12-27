@@ -16,7 +16,6 @@ import toast from 'react-hot-toast';
 import { formatDate } from '../../utils/date';
 import { calculateDepositAmount } from '../../utils/deposit';
 import {
-  DEFAULT_DEPOSIT_BANK_CONFIG,
   buildVietQrUrl,
   type DepositBankConfig,
 } from '../../utils/vietqr';
@@ -93,9 +92,12 @@ export default function TutorJobs({
     province: '',
     teachingAreas: [],
   });
-  const [depositBankConfig, setDepositBankConfig] = useState<DepositBankConfig>(DEFAULT_DEPOSIT_BANK_CONFIG);
+  const [depositBankConfig, setDepositBankConfig] = useState<DepositBankConfig | null>(null);
+  const [bankConfigError, setBankConfigError] = useState(false);
+  const [agreeingTrialId, setAgreeingTrialId] = useState<string | null>(null);
+  const [completingTrialId, setCompletingTrialId] = useState<string | null>(null);
   const [assignedSearch, setAssignedSearch] = useState('');
-  const [assignedStatusFilter, setAssignedStatusFilter] = useState<'ALL' | 'PENDING_DEPOSIT' | 'DEPOSIT_REVIEW' | 'TRIALING' | 'TRIAL_DONE' | 'AWAITING_OFFICIAL'>('ALL');
+  const [assignedStatusFilter, setAssignedStatusFilter] = useState<'ALL' | 'AWAITING_PARENT' | 'PENDING_DEPOSIT' | 'DEPOSIT_REVIEW' | 'TRIALING' | 'TRIAL_DONE' | 'AWAITING_OFFICIAL' | 'MATCHED' | 'CANCELLED'>('ALL');
   const [publicPage, setPublicPage] = useState(1);
   const [assignedPage, setAssignedPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -218,8 +220,12 @@ export default function TutorJobs({
       setAssignedRequests(assignedRes.data || []);
       setPublicRequests(publicRes.data || []);
       setMyApplications(appsRes.data || []);
-      if (bankCfgRes.data) {
+      if (bankCfgRes.data && bankCfgRes.data.accountNumber) {
         setDepositBankConfig(bankCfgRes.data);
+        setBankConfigError(false);
+      } else {
+        setDepositBankConfig(null);
+        setBankConfigError(true);
       }
       const pub = profRes.data?.publicProfile || {};
       setTutorArea({
@@ -309,6 +315,8 @@ export default function TutorJobs({
 
   // 3. Gia sư đồng ý lịch dạy thử
   const handleAgreeTrialSchedule = async (requestId: string) => {
+    if (agreeingTrialId) return;
+    setAgreeingTrialId(requestId);
     try {
       await api.post(`/api/v1/tutor-requests/${requestId}/respond-trial-schedule`, {
         agree: true,
@@ -317,13 +325,19 @@ export default function TutorJobs({
       await fetchData();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Thao tác thất bại');
+    } finally {
+      setAgreeingTrialId(null);
     }
   };
 
   // 4. Gia sư đề xuất lại lịch dạy thử khác
   const handleSubmitReschedule = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reschedulingRequest || !counterSchedule.trim()) return;
+    if (!reschedulingRequest) return;
+    if (!counterSchedule.trim()) {
+      toast.error('Vui lòng nhập khung giờ đề xuất dạy thử mới');
+      return;
+    }
     setSubmittingReschedule(true);
     try {
       await api.post(`/api/v1/tutor-requests/${reschedulingRequest.id}/respond-trial-schedule`, {
@@ -343,20 +357,28 @@ export default function TutorJobs({
 
   // 5. Gia sư bấm xác nhận đã hoàn thành buổi dạy thử
   const handleCompleteTrial = async (requestId: string) => {
+    if (completingTrialId) return;
     if (!window.confirm('Xác nhận bạn đã hoàn thành buổi dạy thử thực tế với học sinh?')) return;
+    setCompletingTrialId(requestId);
     try {
       await api.post(`/api/v1/tutor-requests/${requestId}/complete-trial`);
       toast.success('Đã xác nhận hoàn thành buổi dạy thử! Vui lòng viết nhận xét đánh giá buổi học.');
       await fetchData();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Không thể xác nhận hoàn thành');
+    } finally {
+      setCompletingTrialId(null);
     }
   };
 
   // 6. Gia sư gửi nhận xét đánh giá buổi dạy thử
   const handleSubmitTrialEval = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!evaluatingRequest || !tutorTrialNotes.trim()) return;
+    if (!evaluatingRequest) return;
+    if (!tutorTrialNotes.trim()) {
+      toast.error('Vui lòng nhập nhận xét đánh giá buổi dạy thử');
+      return;
+    }
     setSubmittingTrialEval(true);
     try {
       await api.post(`/api/v1/tutor-requests/${evaluatingRequest.id}/evaluate-trial-tutor`, {
@@ -491,10 +513,24 @@ export default function TutorJobs({
               WITHDRAWN: { label: 'Đã rút đơn', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
             };
 
-            const getAssignedStatus = (req: any): 'PENDING_DEPOSIT' | 'DEPOSIT_REVIEW' | 'TRIALING' | 'TRIAL_DONE' | 'AWAITING_OFFICIAL' => {
+            type AssignedStage =
+              | 'AWAITING_PARENT'
+              | 'PENDING_DEPOSIT'
+              | 'DEPOSIT_REVIEW'
+              | 'TRIALING'
+              | 'TRIAL_DONE'
+              | 'AWAITING_OFFICIAL'
+              | 'MATCHED'
+              | 'CANCELLED';
+
+            const getAssignedStatus = (req: any): AssignedStage => {
+              if (req.status === 'CANCELLED') return 'CANCELLED';
+              if (req.status === 'MATCHED') return 'MATCHED';
+              if (!req.depositPaid && !req.clientApprovedAt) return 'AWAITING_PARENT';
               if (!req.depositPaid && req.depositReceiptUrl) return 'DEPOSIT_REVIEW';
-              if (!req.depositPaid) return 'PENDING_DEPOSIT';
-              if (req.trialCompleted && req.clientTrialPassed === true && req.status !== 'MATCHED') return 'AWAITING_OFFICIAL';
+              if (!req.depositPaid && req.clientApprovedAt && req.status === 'CONSULTING') return 'PENDING_DEPOSIT';
+              if (!req.depositPaid) return 'AWAITING_PARENT';
+              if (req.trialCompleted && req.clientTrialPassed === true) return 'AWAITING_OFFICIAL';
               if (req.trialCompleted || req.clientTrialPassed === false) return 'TRIAL_DONE';
               return 'TRIALING';
             };
@@ -504,7 +540,16 @@ export default function TutorJobs({
                 acc[getAssignedStatus(r)] += 1;
                 return acc;
               },
-              { PENDING_DEPOSIT: 0, DEPOSIT_REVIEW: 0, TRIALING: 0, TRIAL_DONE: 0, AWAITING_OFFICIAL: 0 }
+              {
+                AWAITING_PARENT: 0,
+                PENDING_DEPOSIT: 0,
+                DEPOSIT_REVIEW: 0,
+                TRIALING: 0,
+                TRIAL_DONE: 0,
+                AWAITING_OFFICIAL: 0,
+                MATCHED: 0,
+                CANCELLED: 0,
+              } as Record<AssignedStage, number>,
             );
 
             const filteredAssigned = assignedRequests.filter((req) => {
@@ -616,11 +661,20 @@ export default function TutorJobs({
                           className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 cursor-pointer"
                         >
                           <option value="ALL">Tất cả trạng thái ({assignedRequests.length})</option>
+                          {statusCounts.AWAITING_PARENT > 0 && (
+                            <option value="AWAITING_PARENT">Chờ PH duyệt hồ sơ ({statusCounts.AWAITING_PARENT})</option>
+                          )}
                           <option value="PENDING_DEPOSIT">Chờ nộp cọc ({statusCounts.PENDING_DEPOSIT})</option>
                           <option value="DEPOSIT_REVIEW">Chờ duyệt bill cọc ({statusCounts.DEPOSIT_REVIEW})</option>
                           <option value="TRIALING">Đang dạy thử ({statusCounts.TRIALING})</option>
                           <option value="TRIAL_DONE">Đã dạy thử ({statusCounts.TRIAL_DONE})</option>
                           <option value="AWAITING_OFFICIAL">Chờ bạn chốt lớp ({statusCounts.AWAITING_OFFICIAL})</option>
+                          {statusCounts.MATCHED > 0 && (
+                            <option value="MATCHED">Đã chốt lớp ({statusCounts.MATCHED})</option>
+                          )}
+                          {statusCounts.CANCELLED > 0 && (
+                            <option value="CANCELLED">Đã hủy ({statusCounts.CANCELLED})</option>
+                          )}
                         </select>
                         {hasAssignedFilter && (
                           <button
@@ -730,6 +784,21 @@ export default function TutorJobs({
                                 </td>
 
                                 <td className="py-2.5 px-3 whitespace-nowrap">
+                                  {status === 'AWAITING_PARENT' && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                                      Chờ PH duyệt hồ sơ
+                                    </span>
+                                  )}
+                                  {status === 'CANCELLED' && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-rose-50 text-rose-600 border border-rose-200">
+                                      Đã đóng / Hủy
+                                    </span>
+                                  )}
+                                  {status === 'MATCHED' && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      Đã chốt lớp
+                                    </span>
+                                  )}
                                   {status === 'PENDING_DEPOSIT' && (
                                     <div>
                                       <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-[#fff2d6] text-[#d97706]">
@@ -798,19 +867,20 @@ export default function TutorJobs({
                                     )}
                                     {status === 'TRIALING' && (() => {
                                       const check = canCompleteTrial(req);
+                                      const isCompleting = completingTrialId === req.id;
                                       return (
                                         <button
                                           type="button"
-                                          disabled={!check.ok}
+                                          disabled={!check.ok || isCompleting}
                                           title={check.reason || 'Xác nhận đã dạy thử xong'}
                                           onClick={() => handleCompleteTrial(req.id)}
                                           className={`w-8 h-8 rounded-lg inline-flex items-center justify-center border transition-colors ${
-                                            check.ok
+                                            check.ok && !isCompleting
                                               ? 'bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border-emerald-200 cursor-pointer'
                                               : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
                                           }`}
                                         >
-                                          <CheckCircle size={15} />
+                                          {isCompleting ? <Loader size={14} className="animate-spin" /> : <CheckCircle size={15} />}
                                         </button>
                                       );
                                     })()}
@@ -1672,20 +1742,31 @@ export default function TutorJobs({
                     <div className="min-w-0">
                       <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Trạng thái cam kết</p>
                       <p className="text-xs font-bold text-[#566a7f]">
-                        {isPaid
-                          ? `Đã xác nhận cọc — Mở khóa liên hệ (${detailReq.depositPaidAt ? formatDate(detailReq.depositPaidAt) : 'vừa xong'})`
-                          : detailReq.depositReceiptUrl
-                            ? 'Đã gửi ảnh bill — Đang chờ Admin xác nhận'
-                            : `Chờ nộp cọc: ${depositVal.toLocaleString()} đ`}
+                        {detailReq.status === 'CANCELLED'
+                          ? 'Yêu cầu lớp học đã đóng / hủy'
+                          : detailReq.status === 'MATCHED'
+                            ? 'Đã chốt mở lớp chính thức'
+                            : isPaid
+                              ? `Đã xác nhận cọc — Mở khóa liên hệ (${detailReq.depositPaidAt ? formatDate(detailReq.depositPaidAt) : 'vừa xong'})`
+                              : !detailReq.clientApprovedAt
+                                ? 'Đang chờ Phụ huynh duyệt hồ sơ trước khi nộp cọc'
+                                : detailReq.depositReceiptUrl
+                                  ? 'Đã gửi ảnh bill — Đang chờ Admin xác nhận'
+                                  : `Chờ nộp cọc: ${depositVal.toLocaleString()} đ`}
                       </p>
                     </div>
                   </div>
-                  {!isPaid && detailReq.depositRejectReason && (
+                  {!isPaid && !detailReq.clientApprovedAt && detailReq.status !== 'CANCELLED' && (
+                    <div className="p-2.5 rounded-lg bg-sky-50 border border-sky-200 text-[11px] text-sky-800">
+                      Hồ sơ của bạn đã được Trung tâm đề xuất tới Phụ huynh. Nút <strong>Nộp cọc VietQR</strong> sẽ tự động mở ngay khi Phụ huynh duyệt chọn bạn.
+                    </div>
+                  )}
+                  {!isPaid && detailReq.depositRejectReason && detailReq.clientApprovedAt && detailReq.status === 'CONSULTING' && (
                     <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-700">
                       <strong>Bill trước bị từ chối:</strong> {detailReq.depositRejectReason}
                     </div>
                   )}
-                  {!isPaid && !detailReq.depositReceiptUrl && (
+                  {!isPaid && !detailReq.depositReceiptUrl && detailReq.clientApprovedAt && detailReq.status === 'CONSULTING' && (
                     <div className="flex items-center gap-2 pt-1">
                       <button
                         type="button"
@@ -1703,6 +1784,17 @@ export default function TutorJobs({
                         className="px-3.5 py-2 bg-white hover:bg-rose-50 border border-gray-300 hover:border-rose-200 text-gray-600 hover:text-rose-600 text-xs font-semibold rounded-xl transition-all cursor-pointer"
                       >
                         Từ chối
+                      </button>
+                    </div>
+                  )}
+                  {!isPaid && !detailReq.depositReceiptUrl && !detailReq.clientApprovedAt && detailReq.status === 'CONSULTING' && (
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setRejectModal({ isOpen: true, requestId: detailReq.id, reason: '' })}
+                        className="px-3.5 py-2 bg-white hover:bg-rose-50 border border-gray-300 hover:border-rose-200 text-gray-600 hover:text-rose-600 text-xs font-semibold rounded-xl transition-all cursor-pointer"
+                      >
+                        Từ chối đề xuất này
                       </button>
                     </div>
                   )}
@@ -1825,39 +1917,42 @@ export default function TutorJobs({
                           ) : (
                             <button
                               type="button"
+                              disabled={agreeingTrialId === detailReq.id}
                               onClick={() => handleAgreeTrialSchedule(detailReq.id)}
-                              className="px-3 py-1.5 bg-[#71dd37] hover:bg-[#64c830] text-white text-xs font-bold rounded-lg shadow-sm transition-all flex items-center gap-1 cursor-pointer"
+                              className="px-3 py-1.5 bg-[#71dd37] hover:bg-[#64c830] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold rounded-lg shadow-sm transition-all flex items-center gap-1 cursor-pointer"
                             >
-                              <Check size={13} /> Đồng Ý Lịch
+                              {agreeingTrialId === detailReq.id ? <Loader size={13} className="animate-spin" /> : <Check size={13} />} Đồng Ý Lịch
                             </button>
                           )}
                           {detailReq.trialScheduleTutor !== 'Đồng ý' && (
                             <button
                               type="button"
+                              disabled={agreeingTrialId === detailReq.id}
                               onClick={() => {
                                 setReschedulingRequest(detailReq);
                                 setCounterSchedule('');
                               }}
-                              className="px-3 py-1.5 bg-white hover:bg-gray-50 border border-gray-300 text-gray-700 text-xs font-semibold rounded-lg transition-all cursor-pointer"
+                              className="px-3 py-1.5 bg-white hover:bg-gray-50 disabled:opacity-50 border border-gray-300 text-gray-700 text-xs font-semibold rounded-lg transition-all cursor-pointer"
                             >
                               Đề Xuất Đổi Lịch
                             </button>
                           )}
                           {(() => {
                             const check = canCompleteTrial(detailReq);
+                            const isCompleting = completingTrialId === detailReq.id;
                             return (
                               <button
                                 type="button"
-                                disabled={!check.ok}
+                                disabled={!check.ok || isCompleting}
                                 title={check.reason}
                                 onClick={() => handleCompleteTrial(detailReq.id)}
                                 className={`px-3 py-1.5 text-xs font-bold rounded-lg shadow-sm transition-all flex items-center gap-1 ${
-                                  check.ok
+                                  check.ok && !isCompleting
                                     ? 'bg-[#696cff] hover:bg-[#5f61e6] text-white cursor-pointer'
                                     : 'bg-gray-200 text-gray-500 cursor-not-allowed'
                                 }`}
                               >
-                                <CheckCircle size={13} /> Xác Nhận Đã Dạy Thử Xong
+                                {isCompleting ? <Loader size={13} className="animate-spin" /> : <CheckCircle size={13} />} Xác Nhận Đã Dạy Thử Xong
                               </button>
                             );
                           })()}
@@ -2012,6 +2107,21 @@ export default function TutorJobs({
 
               {/* VietQR + thông tin tài khoản nhận cọc của Trung tâm */}
               {(() => {
+                if (bankConfigError || !depositBankConfig?.accountNumber) {
+                  return (
+                    <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 space-y-2">
+                      <p className="font-bold">Không thể tải thông tin tài khoản ngân hàng nhận cọc của trung tâm.</p>
+                      <p className="text-[11px]">Vui lòng tải lại trang trước khi chuyển khoản để đảm bảo chuyển đúng tài khoản chính thức.</p>
+                      <button
+                        type="button"
+                        onClick={fetchData}
+                        className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-bold cursor-pointer"
+                      >
+                        Tải lại thông tin ngân hàng
+                      </button>
+                    </div>
+                  );
+                }
                 const depAmt = Number(
                   depositingRequest.depositAmount ||
                     calculateDepositAmount(depositingRequest.budgetPerSession, depositingRequest.sessionsPerWeek),
@@ -2027,7 +2137,7 @@ export default function TutorJobs({
                 });
                 return (
                   <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                    {qrSrc && (
+                    {qrSrc ? (
                       <div className="text-center">
                         <img
                           src={qrSrc}
@@ -2038,6 +2148,10 @@ export default function TutorJobs({
                           Quét bằng app ngân hàng bất kỳ — tự điền sẵn số tiền &amp; nội dung
                         </p>
                       </div>
+                    ) : (
+                      <p className="text-[11px] text-amber-700 text-center">
+                        Ngân hàng nhận cọc chưa hỗ trợ tự sinh mã VietQR — vui lòng sao chép STK bên dưới để chuyển khoản.
+                      </p>
                     )}
                     <div className="space-y-1.5 text-xs border-t border-slate-200/80 pt-2.5">
                       <div className="flex justify-between gap-2">
@@ -2048,9 +2162,13 @@ export default function TutorJobs({
                         <span className="text-slate-500">Số tài khoản:</span>
                         <button
                           type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(depositBankConfig.accountNumber);
-                            toast.success('Đã sao chép số tài khoản!');
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(depositBankConfig.accountNumber);
+                              toast.success('Đã sao chép số tài khoản!');
+                            } catch {
+                              toast.error('Không thể tự sao chép, vui lòng bôi đen STK');
+                            }
                           }}
                           title="Bấm để sao chép STK"
                           className="font-mono font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200 cursor-pointer"
@@ -2066,9 +2184,13 @@ export default function TutorJobs({
                         <span className="text-slate-500">Nội dung CK:</span>
                         <button
                           type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(memoText);
-                            toast.success('Đã sao chép nội dung chuyển khoản!');
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(memoText);
+                              toast.success('Đã sao chép nội dung chuyển khoản!');
+                            } catch {
+                              toast.error('Không thể tự sao chép, vui lòng copy thủ công');
+                            }
                           }}
                           title="Bấm để sao chép nội dung CK"
                           className="font-mono font-bold text-amber-700 hover:text-amber-900 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 cursor-pointer"
@@ -2151,11 +2273,12 @@ export default function TutorJobs({
             <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
+                disabled={submittingDeposit || uploadingDepositBill}
                 onClick={() => {
                   setDepositingRequest(null);
                   setDepositReceiptUrl('');
                 }}
-                className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-50 cursor-pointer"
+                className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-50 cursor-pointer disabled:opacity-50"
               >
                 Hủy
               </button>
@@ -2204,15 +2327,16 @@ export default function TutorJobs({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
+                  disabled={submittingReschedule}
                   onClick={() => setReschedulingRequest(null)}
-                  className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-semibold text-gray-600"
+                  className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-semibold text-gray-600 disabled:opacity-50"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={submittingReschedule}
-                  className="px-5 py-2 bg-[#696cff] text-white text-xs font-bold rounded-xl shadow-md"
+                  className="px-5 py-2 bg-[#696cff] text-white text-xs font-bold rounded-xl shadow-md disabled:opacity-50"
                 >
                   {submittingReschedule ? 'Đang gửi...' : 'Gửi Phụ Huynh'}
                 </button>
@@ -2250,15 +2374,16 @@ export default function TutorJobs({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
+                  disabled={submittingTrialEval}
                   onClick={() => setEvaluatingRequest(null)}
-                  className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-semibold text-gray-600"
+                  className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-semibold text-gray-600 disabled:opacity-50"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={submittingTrialEval}
-                  className="px-5 py-2 bg-[#71dd37] text-white text-xs font-bold rounded-xl shadow-md"
+                  className="px-5 py-2 bg-[#71dd37] text-white text-xs font-bold rounded-xl shadow-md disabled:opacity-50"
                 >
                   {submittingTrialEval ? 'Đang lưu...' : 'Lưu Nhận Xét'}
                 </button>
@@ -2299,15 +2424,16 @@ export default function TutorJobs({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
+                  disabled={submittingApply}
                   onClick={() => setApplyingRequest(null)}
-                  className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-semibold text-gray-600"
+                  className="px-4 py-2 border border-gray-300 rounded-xl text-xs font-semibold text-gray-600 disabled:opacity-50"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={submittingApply}
-                  className="px-5 py-2 bg-[#696cff] text-white text-xs font-bold rounded-xl shadow-md"
+                  className="px-5 py-2 bg-[#696cff] text-white text-xs font-bold rounded-xl shadow-md disabled:opacity-50"
                 >
                   {submittingApply ? 'Đang gửi...' : 'Xác Nhận Ứng Tuyển'}
                 </button>

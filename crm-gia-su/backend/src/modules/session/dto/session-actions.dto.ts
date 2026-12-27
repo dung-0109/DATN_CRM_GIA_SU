@@ -55,10 +55,10 @@ export class DisputeSessionDto {
 }
 
 export class ResolveDisputeSessionDto {
-  @IsIn(['RESOLVED_CONFIRM', 'RESOLVED_CANCEL', 'RESOLVED_PARTIAL'], {
-    message: 'Kết quả giải quyết khiếu nại không hợp lệ',
+  @IsIn(['RESOLVED_CONFIRM', 'RESOLVED_CANCEL'], {
+    message: 'Kết quả giải quyết khiếu nại không hợp lệ (chỉ chấp nhận RESOLVED_CONFIRM hoặc RESOLVED_CANCEL)',
   })
-  outcome: 'RESOLVED_CONFIRM' | 'RESOLVED_CANCEL' | 'RESOLVED_PARTIAL';
+  outcome: 'RESOLVED_CONFIRM' | 'RESOLVED_CANCEL';
 
   @IsOptional()
   @IsString()

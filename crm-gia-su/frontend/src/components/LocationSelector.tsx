@@ -50,7 +50,7 @@ export default function LocationSelector({
           disabled={disabled}
           onChange={(e) => {
             onProvinceChange(e.target.value);
-            onDistrictChange('');
+            onDistrictChange(showAllOption ? 'ALL' : '');
           }}
           className={selectCls}
         >

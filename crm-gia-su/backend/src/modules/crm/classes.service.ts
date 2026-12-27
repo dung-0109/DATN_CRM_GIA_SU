@@ -13,6 +13,12 @@ import {
   normalizeDayOfWeek,
   parseTimeToMinutes,
 } from '../../common/utils/schedule-conflict.util';
+import {
+  getCurrentVnYearMonth,
+  getVnMonthRange,
+  parseVnDateTime,
+  toVnDateKey,
+} from '../../common/utils/vn-date.util';
 
 export interface ScheduleSlotInput {
   dayOfWeek: number;
@@ -80,6 +86,45 @@ export class ClassesService {
       }
     }
 
+    // Lọc bỏ PII nhạy cảm theo đúng vai trò người gọi (tránh rò rỉ dữ liệu chéo giữa Phụ huynh & Gia sư)
+    if (user.role === UserRole.TUTOR) {
+      const sanitized: any = { ...cls };
+      if (sanitized.student && typeof sanitized.student === 'object') {
+        const { studentPin: _pin, studentEmail: _email, ...safeStudent } = sanitized.student;
+        sanitized.student = safeStudent;
+      }
+      if (cls.status === ClassStatus.DEPOSIT) {
+        if (sanitized.parent && typeof sanitized.parent === 'object') {
+          sanitized.parent = {
+            ...sanitized.parent,
+            address: '*** (Mở sau khi nộp cọc)',
+            user: sanitized.parent.user
+              ? { phone: '*** (Mở sau khi nộp cọc)', email: null }
+              : undefined,
+          };
+        }
+        if (sanitized.tutorRequest && typeof sanitized.tutorRequest === 'object') {
+          sanitized.tutorRequest = { ...sanitized.tutorRequest, address: null };
+        }
+      }
+      return sanitized;
+    }
+
+    if (user.role === UserRole.PARENT && (cls as any).tutorRequest) {
+      const {
+        depositAmount: _da,
+        depositReceiptUrl: _dru,
+        depositSubmittedAt: _dsa,
+        depositRejectReason: _drr,
+        adminTrialNote: _atn,
+        adminTrialVerdict: _atv,
+        tutorTrialNotes: _ttn,
+        tutorOfficialNote: _ton,
+        ...safeReq
+      } = (cls as any).tutorRequest;
+      return { ...cls, tutorRequest: safeReq };
+    }
+
     return cls;
   }
 
@@ -116,8 +161,10 @@ export class ClassesService {
     if (!targetClass || targetClass.deletedAt) {
       throw new NotFoundException('Không tìm thấy lớp học');
     }
-    if (user.role === UserRole.TUTOR && targetClass.tutorId !== user.profileId) {
-      throw new ForbiddenException('Bạn không có quyền chỉnh sửa lịch học của lớp này');
+    if (user.role !== UserRole.ADMIN) {
+      throw new ForbiddenException(
+        'Chỉ Quản trị viên mới có quyền thiết lập hoặc chỉnh sửa thời khóa biểu cố định của lớp',
+      );
     }
     if (targetClass.status === ClassStatus.CLOSED) {
       throw new BadRequestException('Lớp học đã đóng, không thể thiết lập lịch học');
@@ -199,9 +246,9 @@ export class ClassesService {
     body: { month?: number; year?: number },
     user: { role: string; profileId: string },
   ) {
-    const now = new Date();
-    const month = body.month !== undefined ? Number(body.month) : now.getMonth() + 1;
-    const year = body.year !== undefined ? Number(body.year) : now.getFullYear();
+    const vnNow = getCurrentVnYearMonth();
+    const month = body.month !== undefined ? Number(body.month) : vnNow.month;
+    const year = body.year !== undefined ? Number(body.year) : vnNow.year;
 
     if (!Number.isInteger(month) || month < 1 || month > 12) {
       throw new BadRequestException('Tháng sinh lịch không hợp lệ (1-12)');
@@ -227,6 +274,11 @@ export class ClassesService {
         throw new ForbiddenException('Bạn không có quyền sinh lịch buổi học cho lớp này');
       }
     }
+    if (year !== vnNow.year || month !== vnNow.month) {
+      throw new BadRequestException(
+        `Chỉ được sinh lịch cho tháng hiện tại (${vnNow.month}/${vnNow.year}), không cho phép sinh cho tháng quá khứ hoặc tháng tương lai.`,
+      );
+    }
     if (targetClass.status !== ClassStatus.TEACHING) {
       throw new BadRequestException('Chỉ sinh lịch theo tháng cho lớp đang giảng dạy chính thức');
     }
@@ -234,67 +286,82 @@ export class ClassesService {
       throw new BadRequestException('Lớp chưa có thời khóa biểu cố định');
     }
 
-    const startOfMonth = new Date(year, month - 1, 1);
-    const endOfMonth = new Date(year, month, 0, 23, 59, 59, 999);
+    const { start: startOfMonth, end: endOfMonth, daysInMonth } = getVnMonthRange(year, month);
+    const mmStr = String(month).padStart(2, '0');
 
-    const existingSessions = await this.prisma.session.findMany({
-      where: {
-        classId,
-        deletedAt: null,
-        scheduledTime: { gte: startOfMonth, lte: endOfMonth },
-      },
-      select: { scheduledTime: true },
-    });
+    const createdCount = await this.prisma.$transaction(async (tx) => {
+      const existingSessions = await tx.session.findMany({
+        where: {
+          classId,
+          deletedAt: null,
+          scheduledTime: { gte: startOfMonth, lte: endOfMonth },
+        },
+        select: { scheduledTime: true },
+      });
 
-    const existingDates = new Set(
-      existingSessions.map((s) => new Date(s.scheduledTime).toISOString().slice(0, 10)),
-    );
+      const formatVnSlotKey = (dt: Date) => {
+        const vn = new Date(dt.getTime() + 7 * 60 * 60 * 1000);
+        const hh = String(vn.getUTCHours()).padStart(2, '0');
+        const mi = String(vn.getUTCMinutes()).padStart(2, '0');
+        return `${toVnDateKey(dt)}_${hh}:${mi}`;
+      };
 
-    const daysInMonth = new Date(year, month, 0).getDate();
-    const toCreate: Array<{
-      classId: string;
-      scheduledTime: Date;
-      status: SessionStatus;
-    }> = [];
-
-    for (let day = 1; day <= daysInMonth; day++) {
-      const dateObj = new Date(year, month - 1, day, 12, 0, 0);
-      const jsDay = dateObj.getDay();
-      const matching = targetClass.classSchedules.filter(
-        (sch) => normalizeDayOfWeek(sch.dayOfWeek) === jsDay,
+      const existingKeys = new Set(
+        existingSessions.map((s) => formatVnSlotKey(new Date(s.scheduledTime))),
       );
-      for (const sch of matching) {
-        const key = dateObj.toISOString().slice(0, 10);
-        if (!existingDates.has(key)) {
-          existingDates.add(key);
-          const [hh, mm] = (sch.slotStart || '19:00').split(':').map((v) => parseInt(v, 10));
-          const scheduledTime = new Date(year, month - 1, day, hh || 19, mm || 0, 0);
-          toCreate.push({
-            classId,
-            scheduledTime,
-            status: SessionStatus.SCHEDULED,
-          });
+
+      const toCreate: Array<{
+        classId: string;
+        scheduledTime: Date;
+        status: SessionStatus;
+      }> = [];
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const ddStr = String(day).padStart(2, '0');
+        const dateKey = `${year}-${mmStr}-${ddStr}`;
+        // Bỏ qua các ngày đã qua trong tháng hiện tại (giờ VN)
+        if (dateKey < vnNow.todayKey) continue;
+
+        const jsDay = new Date(Date.UTC(year, month - 1, day, 12, 0, 0)).getUTCDay();
+        const matching = targetClass.classSchedules.filter(
+          (sch) => normalizeDayOfWeek(sch.dayOfWeek) === jsDay,
+        );
+        for (const sch of matching) {
+          const [rawH, rawM] = (sch.slotStart || '19:00').split(':').map((v) => parseInt(v, 10));
+          const hh = Number.isNaN(rawH) ? 19 : Math.min(23, Math.max(0, rawH));
+          const mi = Number.isNaN(rawM) ? 0 : Math.min(59, Math.max(0, rawM));
+          const hhStr = String(hh).padStart(2, '0');
+          const miStr = String(mi).padStart(2, '0');
+          const slotKey = `${dateKey}_${hhStr}:${miStr}`;
+          if (!existingKeys.has(slotKey)) {
+            existingKeys.add(slotKey);
+            const scheduledTime = parseVnDateTime(dateKey, `${hhStr}:${miStr}`);
+            toCreate.push({
+              classId,
+              scheduledTime,
+              status: SessionStatus.SCHEDULED,
+            });
+          }
         }
       }
-    }
 
-    if (toCreate.length > 0) {
-      await this.prisma.$transaction([
-        this.prisma.session.createMany({ data: toCreate }),
-        this.prisma.class.update({
+      if (toCreate.length > 0) {
+        await tx.session.createMany({ data: toCreate });
+        await tx.class.update({
           where: { id: classId },
           data: { remainingSessions: { increment: toCreate.length } },
-        }),
-      ]);
-    }
+        });
+      }
+      return toCreate.length;
+    });
 
     return {
-      createdCount: toCreate.length,
+      createdCount,
       month,
       year,
       message:
-        toCreate.length > 0
-          ? `Đã sinh thêm ${toCreate.length} buổi học cho tháng ${month}/${year}`
+        createdCount > 0
+          ? `Đã sinh thêm ${createdCount} buổi học cho tháng ${month}/${year}`
           : `Lịch học tháng ${month}/${year} đã được sinh đầy đủ trước đó`,
     };
   }

@@ -1,6 +1,6 @@
 import { Controller, Post, Get, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { MatchingService } from './matching.service';
-import { ProposeTutorDto, RejectTutorRequestDto, VerdictTrialDto } from './dto/matching-actions.dto';
+import { ProposeTutorDto, RejectDepositDto, RejectTutorRequestDto, VerdictTrialDto } from './dto/matching-actions.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/guards/roles.decorator';
@@ -114,8 +114,8 @@ export class MatchingController {
   async rejectDeposit(
     @CurrentUser('sub') adminUserId: string,
     @Param('id') requestId: string,
-    @Body() body: { reason?: string },
+    @Body() body: RejectDepositDto,
   ) {
-    return this.matchingService.adminRejectDeposit(requestId, body?.reason || '', adminUserId);
+    return this.matchingService.adminRejectDeposit(requestId, body.reason, adminUserId);
   }
 }

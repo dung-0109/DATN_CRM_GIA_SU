@@ -4,7 +4,6 @@ import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { SendRegisterOtpDto } from './dto/send-register-otp.dto';
-import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { ProfileSwitchDto } from './dto/profile-switch.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
@@ -35,12 +34,6 @@ export class AuthController {
     return this.authService.register(registerDto);
   }
 
-  @Post('verify-otp')
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
-  async verifyOtp(@Body() verifyOtpDto: VerifyOtpDto) {
-    return this.authService.verifyOtp(verifyOtpDto);
-  }
-
   // Yêu cầu đặt lại mật khẩu (sinh OTP ngẫu nhiên 6 số, hiệu lực 5 phút)
   @Post('forgot-password')
   @Throttle({ default: { limit: 3, ttl: 60000 } })
@@ -58,6 +51,7 @@ export class AuthController {
   // Đổi mật khẩu khi đã đăng nhập
   @Post('change-password')
   @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   async changePassword(
     @CurrentUser('sub') userId: string,
     @Body() body: ChangePasswordDto,

@@ -163,6 +163,8 @@ interface OverviewDashboardProps {
   kycWaitingCount: number;
   newRequestsCount: number;
   onNavigateTab: (tab: any) => void;
+  onOpenRefundSlips?: () => void;
+  onOpenRequestDetail?: (requestId: string) => void;
   onOpenClassDetail: (classId: string) => void;
   onOpenTutorDetail: (tutor: any) => void;
   onOpenSuggestModal: (request: any) => void;
@@ -184,6 +186,8 @@ export default function OverviewDashboard({
   kycWaitingCount,
   newRequestsCount,
   onNavigateTab,
+  onOpenRefundSlips,
+  onOpenRequestDetail,
   onOpenClassDetail,
   onOpenTutorDetail,
   onOpenSuggestModal,
@@ -209,12 +213,13 @@ export default function OverviewDashboard({
     const closedClasses = classes.filter((c) => c.status === 'CLOSED').length;
 
     const reqNew = tutorRequests.filter((r) => r.status === 'NEW').length;
+    const reqPublished = tutorRequests.filter((r) => r.status === 'PUBLISHED').length;
     const reqConsulting = tutorRequests.filter((r) => r.status === 'CONSULTING').length;
     const reqMatched = tutorRequests.filter((r) => r.status === 'MATCHED').length;
     const reqCancelled = tutorRequests.filter((r) => r.status === 'CANCELLED').length;
 
     const pendingDisputes = disputesList.filter((d) => d.status !== 'RESOLVED' && d.status !== 'CLOSED').length;
-    const pendingWarranty = warrantyRequests.filter((w) => w.status === 'PENDING').length;
+    const pendingWarranty = warrantyRequests.filter((w) => (w.warrantyStatus || w.status) === 'PENDING').length;
     const pendingRefunds = refundSlips.filter((s) => s.status === 'PENDING_TRANSFER' || s.status === 'DISPUTED').length;
     const urgentTotal = kycWaitingCount + pendingDisputes + pendingWarranty + pendingRefunds;
 
@@ -285,6 +290,7 @@ export default function OverviewDashboard({
       depositClasses,
       closedClasses,
       reqNew,
+      reqPublished,
       reqConsulting,
       reqMatched,
       reqCancelled,
@@ -483,8 +489,10 @@ export default function OverviewDashboard({
           type="button"
           onClick={() => {
             if (kycWaitingCount > 0) onNavigateTab('pending-tutors');
-            else if (metrics.pendingRefunds > 0) onNavigateTab('matching');
-            else onNavigateTab('disputes');
+            else if (metrics.pendingRefunds > 0) {
+              if (onOpenRefundSlips) onOpenRefundSlips();
+              else onNavigateTab('reports');
+            } else onNavigateTab('disputes');
           }}
           className={`text-left p-4 rounded-2xl border shadow-xs transition-all cursor-pointer flex flex-col justify-between gap-2 ${
             metrics.urgentTotal > 0
@@ -625,7 +633,7 @@ export default function OverviewDashboard({
           <div className="flex items-start justify-between gap-2">
             <div>
               <h4 className="text-sm font-bold text-slate-800">Cơ cấu Dòng tiền Ký quỹ</h4>
-              <p className="text-[11px] text-slate-400">Chuẩn cọc: 250.000đ × số buổi/tuần</p>
+              <p className="text-[11px] text-slate-400">Chuẩn cọc: 40% học phí tháng đầu (4 tuần)</p>
             </div>
             <button
               type="button"
@@ -731,6 +739,7 @@ export default function OverviewDashboard({
             <div className="space-y-2.5">
               {[
                 { label: 'Mới tiếp nhận', count: metrics.reqNew, color: 'bg-sky-500' },
+                { label: 'Đang tuyển trên bảng tin', count: metrics.reqPublished, color: 'bg-indigo-500' },
                 { label: 'Đang ghép / Dạy thử', count: metrics.reqConsulting, color: 'bg-amber-500' },
                 { label: 'Chốt thành công', count: metrics.reqMatched, color: 'bg-emerald-500' },
                 { label: 'Đã hủy', count: metrics.reqCancelled, color: 'bg-slate-400' },
@@ -882,12 +891,15 @@ export default function OverviewDashboard({
                     <button
                       type="button"
                       onClick={() => {
-                        onNavigateTab('matching');
-                        onOpenSuggestModal(req);
+                        if (onOpenRequestDetail) onOpenRequestDetail(req.id);
+                        else {
+                          onNavigateTab('matching');
+                          onOpenSuggestModal(req);
+                        }
                       }}
                       className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-lg cursor-pointer shrink-0"
                     >
-                      Ghép gia sư
+                      Xem &amp; Duyệt
                     </button>
                   </div>
                 ))}

@@ -393,7 +393,11 @@ export default function AuditLogTab() {
       toast.error('Không có dữ liệu để xuất CSV');
       return;
     }
-    const escapeCsv = (val: any) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const escapeCsv = (val: any) => {
+      let s = String(val ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
     const headers = ['Thoi gian', 'Nguoi thuc hien', 'SDT', 'Hanh dong', 'Doi tuong', 'Ma doi tuong', 'Noi dung thay doi'];
     const rows = filteredLogs.map((log) => {
       const s = buildSummary(log);

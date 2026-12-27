@@ -5,7 +5,6 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
-import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { ProfileSwitchDto } from './dto/profile-switch.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
@@ -45,13 +44,6 @@ export class AuthService {
       throw new UnauthorizedException('Email/Số điện thoại hoặc mật khẩu không chính xác');
     }
 
-    if (!user.isActive) {
-      const msg = user.lockReason
-        ? `Tài khoản của bạn đã bị khóa. Lý do: ${user.lockReason}`
-        : 'Tài khoản chưa được kích hoạt hoặc đã bị khóa';
-      throw new BadRequestException(msg);
-    }
-
     const isPasswordValid = await bcrypt.compare(loginDto.password, user.passwordHash);
     if (!isPasswordValid) {
       throw new UnauthorizedException('Email/Số điện thoại hoặc mật khẩu không chính xác');
@@ -63,6 +55,13 @@ export class AuthService {
     }
     if (loginDto.portal === 'ADMIN' && user.role !== UserRole.ADMIN) {
       throw new ForbiddenException('Tài khoản này không có quyền truy cập trang Quản trị.');
+    }
+
+    if (!user.isActive) {
+      const msg = user.lockReason
+        ? `Tài khoản của bạn đã bị khóa. Lý do: ${user.lockReason}`
+        : 'Tài khoản chưa được kích hoạt hoặc đã bị khóa';
+      throw new BadRequestException(msg);
     }
 
     await this.prisma.user.update({
@@ -242,101 +241,86 @@ export class AuthService {
     };
   }
 
-  async verifyOtp(verifyOtpDto: VerifyOtpDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { phone: verifyOtpDto.phone },
-    });
-
-    if (!user) {
-      throw new BadRequestException('Không tìm thấy tài khoản để kích hoạt');
-    }
-
-    if (user.isActive) {
-      return { message: 'Tài khoản đã được kích hoạt trước đó.' };
-    }
-
-    this.otpService.verifyAndConsumeOtp(verifyOtpDto.phone, 'VERIFY_ACCOUNT', verifyOtpDto.otp);
-
-    // Kích hoạt tài khoản
-    const updatedUser = await this.prisma.user.update({
-      where: { id: user.id },
-      data: { isActive: true },
-    });
-
-    // Tự động tạo Profile mặc định tương ứng với Role (dùng tên đã đăng ký)
-    if (updatedUser.role === UserRole.PARENT) {
-      await this.prisma.parent.upsert({
-        where: { id: updatedUser.id },
-        update: {},
-        create: {
-          id: updatedUser.id,
-          fullName: updatedUser.fullName || 'Phụ huynh chưa đặt tên',
-          address: 'Chưa cập nhật',
-          district: 'Chưa cập nhật',
-          province: 'Chưa cập nhật',
-        },
-      });
-    } else if (updatedUser.role === UserRole.TUTOR) {
-      const placeholderHash = 'PENDING_' + crypto.randomUUID().replace(/-/g, '').slice(0, 24);
-      await this.prisma.tutor.upsert({
-        where: { id: updatedUser.id },
-        update: {},
-        create: {
-          id: updatedUser.id,
-          fullName: updatedUser.fullName || 'Gia sư chưa đặt tên',
-          gender: 'Chưa rõ',
-          dateOfBirth: new Date('2000-01-01'),
-          identityNumber: 'Chưa cập nhật',
-          identityNumberHash: placeholderHash,
-          occupation: 'Chưa cập nhật',
-          qualification: 'Chưa cập nhật',
-          status: 'PENDING_REVIEW',
-        },
-      });
-    }
-
-    return {
-      message: 'Kích hoạt tài khoản thành công! Vui lòng đăng nhập.',
-    };
-  }
-
-  // Yêu cầu đặt lại mật khẩu - sinh OTP ngẫu nhiên 6 số (hạn 5 phút, tối đa 5 lần thử)
+  // Yêu cầu đặt lại mật khẩu - gửi OTP 6 số qua Email (giống luồng đăng ký, tuyệt đối không trả devOtp ra HTTP)
   async forgotPassword(forgotPasswordDto: ForgotPasswordDto) {
+    const rawIdentifier = String(
+      forgotPasswordDto.identifier || forgotPasswordDto.email || forgotPasswordDto.phone || '',
+    ).trim();
+    if (!rawIdentifier) {
+      throw new BadRequestException('Vui lòng nhập Email hoặc Số điện thoại đã đăng ký');
+    }
+
+    const isEmail = rawIdentifier.includes('@');
+    const normalizedPhone = !isEmail && /^84\d{9}$/.test(rawIdentifier)
+      ? `0${rawIdentifier.slice(2)}`
+      : rawIdentifier;
+
     const user = await this.prisma.user.findUnique({
-      where: { phone: forgotPasswordDto.phone },
+      where: isEmail
+        ? { email: rawIdentifier.toLowerCase() }
+        : { phone: normalizedPhone },
     });
 
-    if (!user) {
-      return {
-        message: 'Nếu số điện thoại tồn tại trong hệ thống, mã OTP đặt lại mật khẩu đã được gửi.',
-      };
-    }
-
-    const otp = this.otpService.generateOtp(user.phone, 'RESET_PASSWORD');
-    const isProd = process.env.NODE_ENV === 'production';
-
-    if (!isProd) {
-      console.log(`[OTP SERVICE - DEV] Mã OTP đặt lại mật khẩu cho ${user.phone}: ${otp} (hết hạn sau 5 phút)`);
-    }
-
-    return {
-      message: 'Nếu số điện thoại tồn tại trong hệ thống, mã OTP đặt lại mật khẩu đã được gửi (hiệu lực 5 phút).',
-      phone: user.phone,
-      ...(isProd ? {} : { devOtp: otp }),
+    const neutralResponse = {
+      message:
+        'Nếu tài khoản tồn tại, đang hoạt động và đã liên kết Email, mã xác thực OTP 6 chữ số đã được gửi về hộp thư (hiệu lực 5 phút).',
+      expiresInSeconds: 300,
+      resendAfterSeconds: 60,
     };
+
+    if (!user || user.deletedAt || !user.isActive || !user.email) {
+      return neutralResponse;
+    }
+
+    const otpKey = user.email.trim().toLowerCase();
+    const cooldown = this.otpService.getCooldownRemainingSeconds(otpKey, 'RESET_PASSWORD');
+    if (cooldown > 0) {
+      throw new BadRequestException(
+        `Vui lòng chờ ${cooldown} giây trước khi yêu cầu gửi lại mã OTP.`,
+      );
+    }
+
+    const otp = this.otpService.generateOtp(otpKey, 'RESET_PASSWORD');
+    if (this.mailService) {
+      await this.mailService.sendResetPasswordOtpEmail({
+        to: otpKey,
+        otp,
+        fullName: user.fullName || undefined,
+      });
+    }
+
+    return neutralResponse;
   }
 
-  // Xác thực OTP và cập nhật mật khẩu mới
+  // Xác thực OTP (đã gửi qua Email) và cập nhật mật khẩu mới
   async resetPassword(resetPasswordDto: ResetPasswordDto) {
+    const rawIdentifier = String(
+      resetPasswordDto.identifier || resetPasswordDto.email || resetPasswordDto.phone || '',
+    ).trim();
+    if (!rawIdentifier) {
+      throw new BadRequestException('Thông tin đặt lại mật khẩu không hợp lệ');
+    }
+    if (!resetPasswordDto.newPassword || resetPasswordDto.newPassword.trim().length < 6) {
+      throw new BadRequestException('Mật khẩu mới phải dài tối thiểu 6 ký tự và không chỉ chứa khoảng trắng');
+    }
+
+    const isEmail = rawIdentifier.includes('@');
+    const normalizedPhone = !isEmail && /^84\d{9}$/.test(rawIdentifier)
+      ? `0${rawIdentifier.slice(2)}`
+      : rawIdentifier;
+
     const user = await this.prisma.user.findUnique({
-      where: { phone: resetPasswordDto.phone },
+      where: isEmail
+        ? { email: rawIdentifier.toLowerCase() }
+        : { phone: normalizedPhone },
     });
 
-    if (!user) {
+    if (!user || user.deletedAt || !user.isActive || !user.email) {
       throw new BadRequestException('Thông tin đặt lại mật khẩu không hợp lệ');
     }
 
-    this.otpService.verifyAndConsumeOtp(resetPasswordDto.phone, 'RESET_PASSWORD', resetPasswordDto.otp);
+    const otpKey = user.email.trim().toLowerCase();
+    this.otpService.verifyAndConsumeOtp(otpKey, 'RESET_PASSWORD', resetPasswordDto.otp);
 
     const hashedPassword = await bcrypt.hash(resetPasswordDto.newPassword, 10);
 
@@ -354,12 +338,12 @@ export class AuthService {
     if (!body?.currentPassword || !body?.newPassword) {
       throw new BadRequestException('Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới');
     }
-    if (body.newPassword.length < 6) {
-      throw new BadRequestException('Mật khẩu mới phải có ít nhất 6 ký tự');
+    if (body.newPassword.trim().length < 6) {
+      throw new BadRequestException('Mật khẩu mới phải có ít nhất 6 ký tự và không chỉ chứa khoảng trắng');
     }
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) {
-      throw new UnauthorizedException('Không tìm thấy tài khoản người dùng');
+    if (!user || user.deletedAt || !user.isActive) {
+      throw new UnauthorizedException('Tài khoản không tồn tại hoặc đã bị khóa');
     }
     const isMatch = await bcrypt.compare(body.currentPassword, user.passwordHash);
     if (!isMatch) {
@@ -378,8 +362,8 @@ export class AuthService {
       where: { id: userId },
     });
 
-    if (!user) {
-      throw new UnauthorizedException('Không tìm thấy tài khoản người dùng');
+    if (!user || user.deletedAt || !user.isActive) {
+      throw new UnauthorizedException('Tài khoản không tồn tại hoặc đã bị khóa');
     }
 
     // 1. Chuyển đổi sang Profile PHỤ HUYNH

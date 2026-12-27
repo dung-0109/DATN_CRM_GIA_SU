@@ -37,7 +37,8 @@ export class AuditLogService {
   }
 
   async findRecent(params: { entityType?: string; limit?: number }) {
-    const safeLimit = Math.min(Math.max(Number(params.limit) || 50, 1), 200);
+    const parsedLimit = Number.isFinite(Number(params.limit)) ? Math.trunc(Number(params.limit)) : 50;
+    const safeLimit = Math.min(Math.max(parsedLimit || 50, 1), 200);
     return this.prisma.auditLog.findMany({
       where: params.entityType ? { entityType: params.entityType } : undefined,
       include: {

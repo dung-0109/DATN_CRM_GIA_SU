@@ -211,10 +211,6 @@ export class CreateParentReviewDto {
   @IsString()
   @MaxLength(2000)
   comment?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  isComplaint?: boolean;
 }
 
 export class CreateUserDto {
@@ -262,10 +258,12 @@ export class UpdateUserDto {
 
   @IsOptional()
   @IsString()
+  @Matches(/^0\d{9}$|^84\d{9}$/, { message: 'Số điện thoại Việt Nam không hợp lệ' })
   phone?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(150)
   email?: string;
 
   @IsOptional()
@@ -287,6 +285,16 @@ export class UpdateUserDto {
   @IsOptional()
   @IsString()
   occupation?: string;
+}
+
+export class ReviewTutorChangeRequestDto {
+  @IsIn(['APPROVED', 'REJECTED'], { message: 'Quyết định chỉ chấp nhận APPROVED hoặc REJECTED' })
+  decision: 'APPROVED' | 'REJECTED';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
 }
 
 export class LockUserDto {

@@ -90,14 +90,23 @@ export function displayDateToIso(display: string | null | undefined): string {
 }
 
 /**
- * Check if a string is a valid dd/mm/yyyy date.
+ * Check if a string is a valid dd/mm/yyyy date (rejects impossible dates like 31/02/2026).
  */
 export function isValidDisplayDate(str: string): boolean {
-  const iso = displayDateToIso(str);
-  if (!iso) return false;
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return false;
-  return isoToDisplayDate(iso) === str;
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(str.trim());
+  if (!m) return false;
+  const day = parseInt(m[1], 10);
+  const month = parseInt(m[2], 10);
+  const year = parseInt(m[3], 10);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2100) {
+    return false;
+  }
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return (
+    d.getUTCFullYear() === year &&
+    d.getUTCMonth() + 1 === month &&
+    d.getUTCDate() === day
+  );
 }
 
 /**
@@ -118,7 +127,10 @@ export function toLocalDateKey(val: Date | string | number | null | undefined): 
  * Return local 'YYYY-MM-DD' key shifted by `days` days from base date.
  */
 export function addDaysToDateKey(base: Date | string, days: number): string {
-  const clean = typeof base === 'string' ? base.split('T')[0] : toLocalDateKey(base);
+  const clean =
+    typeof base === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(base.trim())
+      ? base.trim()
+      : toLocalDateKey(base);
   const [y, m, d] = clean.split('-').map((n) => parseInt(n, 10));
   const dt = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
   dt.setDate(dt.getDate() + days);

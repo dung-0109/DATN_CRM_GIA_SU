@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
@@ -27,7 +28,7 @@ import api from '../../services/api';
 import PageTemplate from '../../components/PageTemplate';
 import ConfirmModal from '../../components/ConfirmModal';
 import MonthInput from '../../components/MonthInput';
-import { TutorReviewsContent } from './TutorReviews';
+import SecureImage from '../../components/SecureImage';
 import toast from 'react-hot-toast';
 import { formatDate, formatDateTime } from '../../utils/date';
 
@@ -41,7 +42,9 @@ const formatGradeLabel = (grade?: string | null) => {
 };
 
 const DEPOSIT_STATUS_LABELS: Record<string, string> = {
+  PENDING_REVIEW: 'Chờ duyệt bill cọc',
   HELD: 'Đang giữ cọc',
+  FEE_CONFIRMED: 'Đã chuyển phí môi giới',
   REFUNDED_FULL: 'Hoàn cọc 100%',
   REFUNDED_PARTIAL: 'Hoàn một phần',
   FORFEITED: 'Trung tâm giữ cọc',
@@ -182,7 +185,7 @@ export default function TutorTransactions({
   const [searchParams, setSearchParams] = useSearchParams();
   const queryTab = searchParams.get('tab');
   const queryMonth = searchParams.get('month');
-  const validTabs = ['deposits', 'slips', 'earnings', 'history', 'reviews'] as const;
+  const validTabs = ['deposits', 'slips', 'earnings', 'history'] as const;
   type TxTab = (typeof validTabs)[number];
   const resolveTab = (t: string | null): TxTab => {
     if (t && (validTabs as readonly string[]).includes(t)) return t as TxTab;
@@ -193,7 +196,6 @@ export default function TutorTransactions({
   const [deposits, setDeposits] = useState<any[]>([]);
   const [refundSlips, setRefundSlips] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
-  const [reviews, setReviews] = useState<any[]>([]);
   const [monthlySummary, setMonthlySummary] = useState<any | null>(null);
   const [loadingMonthly, setLoadingMonthly] = useState(false);
   const [selectedMonth, setSelectedMonthState] = useState(() => {
@@ -229,6 +231,7 @@ export default function TutorTransactions({
 
   // Modal Xem / In Phiếu Ký Quỹ / Hoàn Cọc
   const [receiptModal, setReceiptModal] = useState<{ type: 'DEPOSIT' | 'REFUND'; data: any } | null>(null);
+  const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
 
   const setActiveTab = (tab: TxTab) => {
     if (initialTab) {
@@ -280,17 +283,14 @@ export default function TutorTransactions({
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [depRes, slipRes, txnRes, revRes] = await Promise.all([
+      const [depRes, slipRes, txnRes] = await Promise.all([
         api.get('/api/v1/finance/tutor-deposits').catch(() => ({ data: [] })),
         api.get('/api/v1/finance/refund-slips/my').catch(() => ({ data: [] })),
         api.get('/api/v1/finance/tutor/transactions').catch(() => ({ data: [] })),
-        api.get('/api/v1/crm/tutor/reviews').catch(() => ({ data: [] })),
       ]);
       setDeposits(Array.isArray(depRes.data) ? depRes.data : []);
       setRefundSlips(Array.isArray(slipRes.data) ? slipRes.data : []);
       setTransactions(Array.isArray(txnRes.data) ? txnRes.data : []);
-      setReviews(Array.isArray(revRes.data) ? revRes.data : []);
-      await fetchMonthlySummary(selectedMonth);
     } catch (err) {
       console.error('Lỗi khi tải dữ liệu tài chính gia sư', err);
       toast.error('Không thể tải dữ liệu ví và giao dịch');
@@ -307,13 +307,19 @@ export default function TutorTransactions({
     fetchMonthlySummary(selectedMonth);
   }, [selectedMonth]);
 
+  const [confirmingSlipId, setConfirmingSlipId] = useState<string | null>(null);
+
   const handleConfirmReceived = async (slipId: string) => {
+    if (confirmingSlipId) return;
+    setConfirmingSlipId(slipId);
     try {
       const res = await api.post(`/api/v1/finance/refund-slips/${slipId}/confirm-received`);
       toast.success(res.data?.message || 'Đã xác nhận nhận tiền hoàn cọc thành công!');
-      fetchData();
+      await fetchData();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Không thể xác nhận nhận tiền');
+    } finally {
+      setConfirmingSlipId(null);
     }
   };
 
@@ -388,8 +394,8 @@ export default function TutorTransactions({
         !q ||
         String(slip.id || '').toLowerCase().includes(q) ||
         (slip.tutorRequest?.subject || '').toLowerCase().includes(q) ||
-        (slip.reason || '').toLowerCase().includes(q) ||
-        (slip.transferRefCode || '').toLowerCase().includes(q);
+        (slip.reasonNote || slip.reason || '').toLowerCase().includes(q) ||
+        (slip.transferTxCode || slip.transferRefCode || '').toLowerCase().includes(q);
       return matchStatus && matchSearch;
     });
   }, [refundSlips, slipSearch, slipStatusFilter]);
@@ -411,10 +417,22 @@ export default function TutorTransactions({
 
   const getDepositStatusBadge = (status: string) => {
     switch (status) {
+      case 'PENDING_REVIEW':
+        return (
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 whitespace-nowrap">
+            <Clock size={11} /> Chờ duyệt bill cọc
+          </span>
+        );
       case 'HELD':
         return (
           <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
             <Clock size={11} /> Đang giữ cọc
+          </span>
+        );
+      case 'FEE_CONFIRMED':
+        return (
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
+            <ShieldCheck size={11} /> Phí môi giới đã chốt
           </span>
         );
       case 'REFUNDED_FULL':
@@ -425,7 +443,7 @@ export default function TutorTransactions({
         );
       case 'REFUNDED_PARTIAL':
         return (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200 whitespace-nowrap">
             <CheckCircle size={11} /> Hoàn một phần
           </span>
         );
@@ -512,7 +530,10 @@ export default function TutorTransactions({
           </div>
           <button
             type="button"
-            onClick={fetchData}
+            onClick={() => {
+              fetchData();
+              fetchMonthlySummary(selectedMonth);
+            }}
             disabled={loading}
             className="px-3.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-60 self-start sm:self-center"
           >
@@ -643,7 +664,7 @@ export default function TutorTransactions({
                 <div>
                   <h3 className="text-sm font-bold text-slate-800">Danh sách tiền cọc nhận lớp</h3>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Tính theo số buổi/tuần (250.000đ/buổi). Nộp cọc để mở khóa số điện thoại và địa chỉ phụ huynh.
+                    Tiền cọc bằng 40% học phí tháng đầu (4 tuần). Nộp cọc và được Admin xác nhận để mở khóa số điện thoại và địa chỉ phụ huynh.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -669,7 +690,9 @@ export default function TutorTransactions({
                     className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500"
                   >
                     <option value="ALL">Tất cả trạng thái</option>
+                    <option value="PENDING_REVIEW">Chờ duyệt bill cọc</option>
                     <option value="HELD">Đang giữ cọc</option>
+                    <option value="FEE_CONFIRMED">Phí môi giới đã chốt</option>
                     <option value="REFUNDED_FULL">Hoàn cọc 100%</option>
                     <option value="REFUNDED_PARTIAL">Hoàn một phần</option>
                     <option value="FORFEITED">Trung tâm giữ cọc</option>
@@ -730,8 +753,8 @@ export default function TutorTransactions({
                             </td>
                             <td className="px-4 py-3.5">
                               <div className="font-semibold text-slate-700">{item.parent?.fullName || 'Phụ huynh'}</div>
-                              <div className="text-[11px] text-emerald-600 font-mono mt-0.5">
-                                {item.parent?.user?.phone || 'Đã mở khóa'}
+                              <div className={`text-[11px] font-mono mt-0.5 ${item.parent?.user?.phone ? 'text-emerald-600' : 'text-slate-400 italic'}`}>
+                                {item.parent?.user?.phone || (item.isContactUnlocked ? 'Đã mở khóa' : 'Ẩn / Chưa mở khóa')}
                               </div>
                             </td>
                             <td className="px-4 py-3.5 text-right font-bold font-mono text-slate-800 whitespace-nowrap">
@@ -879,7 +902,9 @@ export default function TutorTransactions({
                             </td>
                             <td className="px-4 py-3.5">
                               <div className="font-semibold text-slate-800">{slip.tutorRequest?.subject || 'Lớp gia sư'}</div>
-                              <div className="text-[11px] text-slate-500 max-w-xs mt-0.5">{slip.reason}</div>
+                              <div className="text-[11px] text-slate-500 max-w-xs mt-0.5">
+                                {slip.reasonNote || slip.reason || 'Hoàn cọc theo quyết định của Ban quản trị'}
+                              </div>
                             </td>
                             <td className="px-4 py-3.5 text-right font-mono font-bold text-emerald-600 whitespace-nowrap">
                               +{Number(slip.amount || 0).toLocaleString('vi-VN')} đ
@@ -898,20 +923,24 @@ export default function TutorTransactions({
                                   <div className="text-slate-700 font-semibold">
                                     Đã chuyển khoản
                                   </div>
+                                  {(slip.transferTxCode || slip.transferRefCode) && (
+                                    <div className="text-[11px] font-mono text-indigo-600 mt-0.5">
+                                      Mã GD: {slip.transferTxCode || slip.transferRefCode}
+                                    </div>
+                                  )}
                                   {slip.transferredAt && (
                                     <div className="text-[10px] text-slate-400 mt-0.5">
                                       {formatDateTime(slip.transferredAt)}
                                     </div>
                                   )}
                                   {(slip.receiptImageUrl || slip.receiptUrl) && (
-                                    <a
-                                      href={slip.receiptImageUrl || slip.receiptUrl}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="inline-flex items-center gap-1 text-[11px] text-indigo-600 mt-1 hover:underline font-semibold"
+                                    <button
+                                      type="button"
+                                      onClick={() => setPreviewReceiptUrl(slip.receiptImageUrl || slip.receiptUrl)}
+                                      className="inline-flex items-center gap-1 text-[11px] text-indigo-600 mt-1 hover:underline font-semibold cursor-pointer"
                                     >
                                       <ExternalLink size={11} /> Xem biên lai
-                                    </a>
+                                    </button>
                                   )}
                                 </div>
                               ) : (
@@ -924,17 +953,19 @@ export default function TutorTransactions({
                                   <>
                                     <button
                                       type="button"
+                                      disabled={confirmingSlipId === slip.id}
                                       title="Xác nhận đã nhận đủ tiền hoàn cọc"
                                       onClick={() => setConfirmReceiptSlip(slip)}
-                                      className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 transition-colors cursor-pointer"
+                                      className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-emerald-50 hover:bg-emerald-600 disabled:opacity-50 text-emerald-700 hover:text-white border border-emerald-200 transition-colors cursor-pointer"
                                     >
                                       <Check size={15} />
                                     </button>
                                     <button
                                       type="button"
+                                      disabled={confirmingSlipId === slip.id}
                                       title="Báo chưa nhận được tiền / Khiếu nại"
                                       onClick={() => setDisputeModal({ isOpen: true, slipId: slip.id })}
-                                      className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 transition-colors cursor-pointer"
+                                      className="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-rose-50 hover:bg-rose-600 disabled:opacity-50 text-rose-600 hover:text-white border border-rose-200 transition-colors cursor-pointer"
                                     >
                                       <AlertCircle size={15} />
                                     </button>
@@ -1224,15 +1255,12 @@ export default function TutorTransactions({
           );
         })()}
 
-        {/* Tab 5: Đánh giá & Phản hồi từ Phụ huynh (tái sử dụng TutorReviewsContent) */}
-        {activeTab === 'reviews' && (
-          <TutorReviewsContent reviews={reviews} loading={loading} onRefresh={fetchData} />
-        )}
       </div>
 
       {/* ConfirmModal xác nhận đã nhận tiền hoàn cọc */}
       <ConfirmModal
         isOpen={Boolean(confirmReceiptSlip)}
+        loading={Boolean(confirmingSlipId)}
         title="Xác nhận đã nhận tiền hoàn cọc"
         message={
           confirmReceiptSlip
@@ -1241,12 +1269,12 @@ export default function TutorTransactions({
         }
         confirmText="Đã nhận đủ tiền"
         cancelText="Kiểm tra lại"
-        onConfirm={() => {
+        onConfirm={async () => {
           if (confirmReceiptSlip) {
-            handleConfirmReceived(confirmReceiptSlip.id);
+            await handleConfirmReceived(confirmReceiptSlip.id);
           }
         }}
-        onCancel={() => setConfirmReceiptSlip(null)}
+        onCancel={() => !confirmingSlipId && setConfirmReceiptSlip(null)}
       />
 
       {/* Modal Báo Chưa Nhận Tiền Hoàn Cọc */}
@@ -1396,6 +1424,39 @@ export default function TutorTransactions({
           </div>
         </div>
       )}
+
+      {/* Modal Xem Ảnh Biên Lai Chuyển Khoản (dùng SecureImage có JWT) */}
+      {previewReceiptUrl &&
+        createPortal(
+          <div
+            onClick={() => setPreviewReceiptUrl(null)}
+            className="fixed inset-0 z-[80] bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl max-w-2xl w-full p-4 space-y-3 shadow-2xl border border-slate-200"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <h4 className="text-sm font-bold text-slate-800">Biên lai chuyển khoản hoàn cọc</h4>
+                <button
+                  type="button"
+                  onClick={() => setPreviewReceiptUrl(null)}
+                  className="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="max-h-[75vh] flex items-center justify-center overflow-hidden bg-slate-50 rounded-xl p-2">
+                <SecureImage
+                  src={previewReceiptUrl}
+                  alt="Biên lai chuyển khoản hoàn cọc"
+                  className="max-h-[70vh] object-contain"
+                />
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </PageTemplate>
   );
 }

@@ -7,6 +7,7 @@ import {
   CreateUserDto,
   LockUserDto,
   RespondReviewDto,
+  ReviewTutorChangeRequestDto,
   ReviewTutorDto,
   UpdateDepositBankConfigDto,
   UpdateParentProfileDto,
@@ -345,7 +346,7 @@ export class CrmController {
     @CurrentUser('sub') adminUserId: string,
     @Param('id') tutorId: string,
     @Param('reqId') reqId: string,
-    @Body() body: { decision: 'APPROVED' | 'REJECTED'; note?: string },
+    @Body() body: ReviewTutorChangeRequestDto,
   ) {
     return this.crmService.reviewTutorChangeRequest(
       tutorId,

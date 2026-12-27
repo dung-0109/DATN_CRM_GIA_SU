@@ -20,7 +20,7 @@ import {
 import toast from 'react-hot-toast';
 import PageTemplate from '../../components/PageTemplate';
 import ConfirmModal from '../../components/ConfirmModal';
-import { formatDate } from '../../utils/date';
+import { formatDate, toLocalDateKey } from '../../utils/date';
 import DateInput from '../../components/DateInput';
 
 interface Student {
@@ -150,11 +150,11 @@ export default function MyChildren() {
     return age;
   }, []);
 
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => toLocalDateKey(new Date()), []);
   const minDateStr = useMemo(() => {
     const d = new Date();
     d.setFullYear(d.getFullYear() - 30);
-    return d.toISOString().split('T')[0];
+    return toLocalDateKey(d);
   }, []);
 
   // Dirty check: kiểm tra form có thay đổi so với lúc mở modal
@@ -237,8 +237,8 @@ export default function MyChildren() {
   const handleGradeChange = (gradeVal: string) => {
     const matched = GRADE_OPTIONS.find((g) => g.value === gradeVal);
     let newDob = form.dateOfBirth;
-    if (matched) {
-      // Tự động suy ra năm sinh theo độ tuổi chuẩn của khối lớp
+    // Chỉ tự gợi ý năm sinh khi người dùng chưa nhập ngày sinh (tránh ghi đè ngày sinh thực tế của con)
+    if (matched && !form.dateOfBirth) {
       const birthYear = new Date().getFullYear() - matched.age;
       newDob = `${birthYear}-01-01`;
     }

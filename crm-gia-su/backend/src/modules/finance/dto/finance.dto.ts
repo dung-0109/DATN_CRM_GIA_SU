@@ -114,9 +114,8 @@ export class DisputeRefundSlipDto {
 }
 
 export class ResolveRefundDisputeDto {
-  @IsString()
-  @IsNotEmpty()
-  resolution: string;
+  @IsIn(['RESOLVED', 'RETRY'], { message: 'Hướng xử lý khiếu nại chỉ chấp nhận RESOLVED hoặc RETRY' })
+  resolution: 'RESOLVED' | 'RETRY';
 
   @IsOptional()
   @IsString()
