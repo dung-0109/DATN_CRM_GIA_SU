@@ -1,0 +1,58 @@
+<mxfile host="app.diagrams.net" modified="2026-12-27T16:15:00.000Z" agent="Antigravity" version="24.7.17">
+  <diagram name="Cap2_02_03_QL_Tai_Khoan" id="uc-cap2-02-03">
+    <mxGraphModel dx="1175" dy="605" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1135" pageHeight="565" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sys_boundary" value="CẤP 2 (02.3): QUẢN LÝ TÀI KHOẢN NGƯỜI DÙNG" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=top;fontFamily=Times New Roman;fontSize=15;fontStyle=1;spacingTop=12;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="235" y="25" width="865" height="503" as="geometry" />
+        </mxCell>
+        <mxCell id="act_main" value="Quản trị viên" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontFamily=Times New Roman;fontSize=13;fontStyle=1;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="95" y="248" width="40" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="u1" value="Xem danh sách người dùng" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=12;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.2;fontColor=#000000;spacingLeft=10;spacingRight=10;" vertex="1" parent="1">
+          <mxGeometry x="275" y="82" width="325" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="u2" value="Tạo tài khoản người dùng mới" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=12;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.2;fontColor=#000000;spacingLeft=10;spacingRight=10;" vertex="1" parent="1">
+          <mxGeometry x="275" y="170" width="325" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="u3" value="Cập nhật thông tin tài khoản" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=12;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.2;fontColor=#000000;spacingLeft=10;spacingRight=10;" vertex="1" parent="1">
+          <mxGeometry x="275" y="258" width="325" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="u4" value="Khóa tài khoản người dùng" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=12;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.2;fontColor=#000000;spacingLeft=10;spacingRight=10;" vertex="1" parent="1">
+          <mxGeometry x="275" y="346" width="325" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="u5" value="Mở khóa tài khoản người dùng" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=12;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.2;fontColor=#000000;spacingLeft=10;spacingRight=10;" vertex="1" parent="1">
+          <mxGeometry x="275" y="434" width="325" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="u6" value="Tìm kiếm và lọc theo vai trò, trạng thái" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=12;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.2;fontColor=#000000;spacingLeft=10;spacingRight=10;" vertex="1" parent="1">
+          <mxGeometry x="745" y="82" width="315" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="u7" value="Nhập lý do khóa và đồng bộ trạng thái gia sư" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=12;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.2;fontColor=#000000;spacingLeft=10;spacingRight=10;" vertex="1" parent="1">
+          <mxGeometry x="745" y="346" width="315" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="e_u1" style="endArrow=none;html=1;strokeColor=#000000;strokeWidth=1.1;rounded=0;exitX=1;exitY=0.25;entryX=0;entryY=0.5;" edge="1" parent="1" source="act_main" target="u1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_u2" style="endArrow=none;html=1;strokeColor=#000000;strokeWidth=1.1;rounded=0;exitX=1;exitY=0.38;entryX=0;entryY=0.5;" edge="1" parent="1" source="act_main" target="u2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_u3" style="endArrow=none;html=1;strokeColor=#000000;strokeWidth=1.1;rounded=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="act_main" target="u3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_u4" style="endArrow=none;html=1;strokeColor=#000000;strokeWidth=1.1;rounded=0;exitX=1;exitY=0.62;entryX=0;entryY=0.5;" edge="1" parent="1" source="act_main" target="u4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_u5" style="endArrow=none;html=1;strokeColor=#000000;strokeWidth=1.1;rounded=0;exitX=1;exitY=0.75;entryX=0;entryY=0.5;" edge="1" parent="1" source="act_main" target="u5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_0_u6_u1" value="«extend»" style="endArrow=open;dashed=1;endSize=10;html=1;strokeColor=#000000;strokeWidth=1.1;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="u6" target="u1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_1_u4_u7" value="«include»" style="endArrow=open;dashed=1;endSize=10;html=1;strokeColor=#000000;strokeWidth=1.1;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="u4" target="u7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
