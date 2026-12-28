@@ -1,0 +1,1307 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mxfile host="app.diagrams.net" modified="2026-12-28T13:25:00.000Z" agent="Antigravity Crow's Foot ERD Generator" version="24.7.17">
+  <diagram id="erd-03-matching" name="ERD_03_Ghep_Lop_Day_Thu">
+    <mxGraphModel dx="1299" dy="2207" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1259" pageHeight="2167" math="0" shadow="0" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="erd_frame" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="18" y="18" width="1223" height="2131" as="geometry" />
+        </mxCell>
+        <mxCell id="erd_banner" value="&lt;b&gt;SƠ ĐỒ ERD CỤM 2: TUYỂN CHỌN, GHÉP LỚP SMART MATCHING VÀ DẠY THỬ (7 BẢNG)&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.5;fontFamily=Times New Roman;fontSize=13;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="18" y="18" width="1223" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.5;container=1;collapsible=0;recursiveResize=0;" vertex="1" parent="1">
+          <mxGeometry x="72" y="118" width="314" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_hdr" value="&lt;b&gt;parents&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11.5;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="0" y="0" width="314" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_k_0" value="PK,FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="1" y="30" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_n_0" value="&lt;b&gt;&lt;u&gt;id&lt;/u&gt;&lt;/b&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="47" y="30" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_t_0" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="209" y="30" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_k_1" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="1" y="52" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_n_1" value="full_name" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="47" y="52" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_t_1" value="VARCHAR(100)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="209" y="52" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_k_2" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="1" y="74" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_n_2" value="address" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="47" y="74" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_t_2" value="VARCHAR(255)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="209" y="74" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_k_3" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="1" y="96" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_n_3" value="district" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="47" y="96" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_t_3" value="VARCHAR(50)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="209" y="96" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_k_4" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="1" y="118" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_n_4" value="province" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="47" y="118" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_t_4" value="VARCHAR(50)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="209" y="118" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_k_5" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="1" y="140" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_n_5" value="occupation" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="47" y="140" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_t_5" value="VARCHAR(100)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="209" y="140" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_k_6" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="1" y="162" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_n_6" value="contact_time_pref" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="47" y="162" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_t_6" value="VARCHAR(50)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="209" y="162" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_k_7" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="1" y="184" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_n_7" value="preferred_contact_method" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="47" y="184" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_t_7" value="VARCHAR(50)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="209" y="184" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_k_8" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="1" y="206" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_n_8" value="family_notes" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="47" y="206" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Parent_t_8" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Parent" connectable="0">
+          <mxGeometry x="209" y="206" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.5;container=1;collapsible=0;recursiveResize=0;" vertex="1" parent="1">
+          <mxGeometry x="465" y="118" width="314" height="1022" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_hdr" value="&lt;b&gt;tutor_requests&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11.5;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="0" y="0" width="314" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_0" value="PK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="30" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_0" value="&lt;b&gt;&lt;u&gt;id&lt;/u&gt;&lt;/b&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="30" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_0" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="30" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_1" value="FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="52" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_1" value="&lt;i&gt;parent_id&lt;/i&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="52" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_1" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="52" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_2" value="FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="74" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_2" value="&lt;i&gt;student_id&lt;/i&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="74" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_2" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="74" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_3" value="FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="96" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_3" value="&lt;i&gt;proposed_tutor_id&lt;/i&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="96" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_3" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="96" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_4" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="118" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_4" value="client_approved_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="118" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_4" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="118" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_5" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="140" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_5" value="subject" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="140" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_5" value="VARCHAR(100)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="140" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_6" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="162" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_6" value="grade" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="162" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_6" value="VARCHAR(20)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="162" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_7" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="184" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_7" value="schedule_notes" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="184" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_7" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="184" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_8" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="206" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_8" value="sessions_per_week" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="206" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_8" value="INT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="206" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_9" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="228" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_9" value="budget_per_session" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="228" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_9" value="DECIMAL(10,2)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="228" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_10" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="250" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_10" value="deposit_amount" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="250" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_10" value="DECIMAL(10,2)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="250" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_11" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="272" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_11" value="deposit_paid" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="272" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_11" value="BOOLEAN" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="272" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_12" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="294" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_12" value="deposit_paid_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="294" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_12" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="294" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_13" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="316" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_13" value="deposit_receipt_url" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="316" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_13" value="VARCHAR(500)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="316" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_14" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="338" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_14" value="deposit_submitted_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="338" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_14" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="338" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_15" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="360" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_15" value="deposit_reject_reason" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="360" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_15" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="360" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_16" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="382" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_16" value="tutor_gender_pref" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="382" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_16" value="VARCHAR(10)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="382" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_17" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="404" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_17" value="learning_mode" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="404" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_17" value="VARCHAR(20)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="404" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_18" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="426" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_18" value="province" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="426" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_18" value="VARCHAR(50)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="426" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_19" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="448" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_19" value="district" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="448" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_19" value="VARCHAR(50)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="448" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_20" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="470" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_20" value="address" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="470" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_20" value="VARCHAR(255)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="470" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_21" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="492" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_21" value="tutor_type_pref" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="492" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_21" value="VARCHAR(20)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="492" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_22" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="514" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_22" value="requirements" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="514" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_22" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="514" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_23" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="536" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_23" value="trial_schedule_client" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="536" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_23" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="536" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_24" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="558" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_24" value="trial_schedule_tutor" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="558" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_24" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="558" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_25" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="580" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_25" value="trial_date" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="580" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_25" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="580" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_26" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="602" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_26" value="trial_start_time" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="602" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_26" value="VARCHAR(10)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="602" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_27" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="624" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_27" value="trial_end_time" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="624" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_27" value="VARCHAR(10)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="624" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_28" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="646" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_28" value="trial_completed" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="646" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_28" value="BOOLEAN" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="646" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_29" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="668" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_29" value="trial_completed_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="668" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_29" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="668" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_30" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="690" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_30" value="tutor_trial_notes" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="690" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_30" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="690" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_31" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="712" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_31" value="client_trial_passed" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="712" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_31" value="BOOLEAN" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="712" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_32" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="734" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_32" value="client_trial_feedback" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="734" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_32" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="734" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_33" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="756" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_33" value="proposed_official_schedules" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="756" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_33" value="JSONB" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="756" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_34" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="778" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_34" value="proposed_start_date" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="778" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_34" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="778" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_35" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="800" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_35" value="tutor_official_accepted" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="800" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_35" value="BOOLEAN" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="800" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_36" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="822" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_36" value="tutor_official_note" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="822" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_36" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="822" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_37" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="844" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_37" value="published_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="844" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_37" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="844" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_38" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="866" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_38" value="admin_trial_verdict" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="866" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_38" value="VARCHAR(30)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="866" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_39" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="888" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_39" value="admin_trial_note" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="888" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_39" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="888" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_40" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="910" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_40" value="final_sessions_per_week" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="910" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_40" value="INT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="910" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_41" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="932" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_41" value="status" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="932" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_41" value="ENUM(RequestStatus)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="932" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_42" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="954" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_42" value="created_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="954" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_42" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="954" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_43" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="976" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_43" value="updated_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="976" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_43" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="976" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_k_44" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="1" y="998" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_n_44" value="deleted_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="47" y="998" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TutorRequest_t_44" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TutorRequest" connectable="0">
+          <mxGeometry x="209" y="998" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.5;container=1;collapsible=0;recursiveResize=0;" vertex="1" parent="1">
+          <mxGeometry x="873" y="118" width="314" height="406" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_hdr" value="&lt;b&gt;students&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11.5;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="0" y="0" width="314" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_0" value="PK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="30" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_0" value="&lt;b&gt;&lt;u&gt;id&lt;/u&gt;&lt;/b&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="30" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_0" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="30" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_1" value="FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="52" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_1" value="&lt;i&gt;parent_id&lt;/i&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="52" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_1" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="52" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_2" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="74" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_2" value="full_name" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="74" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_2" value="VARCHAR(100)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="74" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_3" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="96" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_3" value="gender" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="96" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_3" value="VARCHAR(10)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="96" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_4" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="118" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_4" value="date_of_birth" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="118" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_4" value="DATE" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="118" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_5" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="140" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_5" value="school" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="140" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_5" value="VARCHAR(150)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="140" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_6" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="162" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_6" value="grade" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="162" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_6" value="VARCHAR(20)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="162" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_7" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="184" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_7" value="subjects_needed" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="184" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_7" value="VARCHAR(255)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="184" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_8" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="206" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_8" value="learning_style" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="206" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_8" value="VARCHAR(255)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="206" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_9" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="228" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_9" value="academic_level" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="228" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_9" value="VARCHAR(50)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="228" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_10" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="250" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_10" value="target_goal" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="250" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_10" value="VARCHAR(255)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="250" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_11" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="272" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_11" value="personality_traits" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="272" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_11" value="VARCHAR(255)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="272" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_12" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="294" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_12" value="notes" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="294" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_12" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="294" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_13" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="316" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_13" value="created_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="316" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_13" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="316" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_14" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="338" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_14" value="updated_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="338" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_14" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="338" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_15" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="360" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_15" value="deleted_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="360" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_15" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="360" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_k_16" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="1" y="382" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_n_16" value="deleted_by" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="47" y="382" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Student_t_16" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Student" connectable="0">
+          <mxGeometry x="209" y="382" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.5;container=1;collapsible=0;recursiveResize=0;" vertex="1" parent="1">
+          <mxGeometry x="72" y="1234" width="314" height="252" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_hdr" value="&lt;b&gt;class_applications&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11.5;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="0" y="0" width="314" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_k_0" value="PK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="1" y="30" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_n_0" value="&lt;b&gt;&lt;u&gt;id&lt;/u&gt;&lt;/b&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="47" y="30" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_t_0" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="209" y="30" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_k_1" value="FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="1" y="52" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_n_1" value="&lt;i&gt;tutor_request_id&lt;/i&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="47" y="52" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_t_1" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="209" y="52" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_k_2" value="FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="1" y="74" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_n_2" value="&lt;i&gt;tutor_id&lt;/i&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="47" y="74" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_t_2" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="209" y="74" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_k_3" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="1" y="96" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_n_3" value="cover_letter" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="47" y="96" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_t_3" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="209" y="96" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_k_4" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="1" y="118" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_n_4" value="status" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="47" y="118" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_t_4" value="ENUM(ApplicationStatus)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="209" y="118" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_k_5" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="1" y="140" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_n_5" value="note" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="47" y="140" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_t_5" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="209" y="140" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_k_6" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="1" y="162" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_n_6" value="applied_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="47" y="162" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_t_6" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="209" y="162" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_k_7" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="1" y="184" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_n_7" value="created_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="47" y="184" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_t_7" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="209" y="184" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_k_8" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="1" y="206" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_n_8" value="updated_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="47" y="206" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_t_8" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="209" y="206" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_k_9" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="1" y="228" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_n_9" value="deleted_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="47" y="228" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_ClassApplication_t_9" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_ClassApplication" connectable="0">
+          <mxGeometry x="209" y="228" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.5;container=1;collapsible=0;recursiveResize=0;" vertex="1" parent="1">
+          <mxGeometry x="465" y="1234" width="314" height="362" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_hdr" value="&lt;b&gt;trial_assignments&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11.5;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="0" y="0" width="314" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_0" value="PK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="30" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_0" value="&lt;b&gt;&lt;u&gt;id&lt;/u&gt;&lt;/b&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="30" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_0" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="30" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_1" value="FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="52" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_1" value="&lt;i&gt;tutor_request_id&lt;/i&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="52" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_1" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="52" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_2" value="FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="74" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_2" value="&lt;i&gt;tutor_id&lt;/i&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="74" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_2" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="74" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_3" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="96" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_3" value="deposit_amount" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="96" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_3" value="DECIMAL(10,2)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="96" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_4" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="118" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_4" value="deposit_paid" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="118" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_4" value="BOOLEAN" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="118" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_5" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="140" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_5" value="deposit_paid_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="140" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_5" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="140" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_6" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="162" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_6" value="trial_date" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="162" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_6" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="162" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_7" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="184" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_7" value="trial_completed" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="184" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_7" value="BOOLEAN" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="184" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_8" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="206" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_8" value="client_passed" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="206" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_8" value="BOOLEAN" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="206" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_9" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="228" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_9" value="client_feedback" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="228" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_9" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="228" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_10" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="250" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_10" value="tutor_notes" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="250" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_10" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="250" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_11" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="272" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_11" value="admin_verdict" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="272" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_11" value="VARCHAR(30)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="272" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_12" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="294" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_12" value="admin_note" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="294" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_12" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="294" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_13" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="316" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_13" value="created_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="316" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_13" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="316" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_k_14" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="1" y="338" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_n_14" value="updated_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="47" y="338" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_TrialAssignment_t_14" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_TrialAssignment" connectable="0">
+          <mxGeometry x="209" y="338" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.5;container=1;collapsible=0;recursiveResize=0;" vertex="1" parent="1">
+          <mxGeometry x="873" y="1234" width="314" height="318" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_hdr" value="&lt;b&gt;classes&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11.5;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="0" y="0" width="314" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_0" value="PK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="30" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_0" value="&lt;b&gt;&lt;u&gt;id&lt;/u&gt;&lt;/b&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="30" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_0" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="30" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_1" value="FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="52" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_1" value="&lt;i&gt;tutor_request_id&lt;/i&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="52" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_1" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="52" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_2" value="FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="74" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_2" value="&lt;i&gt;tutor_id&lt;/i&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="74" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_2" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="74" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_3" value="FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="96" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_3" value="&lt;i&gt;parent_id&lt;/i&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="96" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_3" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="96" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_4" value="FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="118" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_4" value="&lt;i&gt;student_id&lt;/i&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="118" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_4" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="118" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_5" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="140" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_5" value="hourly_rate" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="140" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_5" value="DECIMAL(10,2)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="140" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_6" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="162" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_6" value="tutor_wage_rate" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="162" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_6" value="DECIMAL(10,2)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="162" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_7" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="184" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_7" value="remaining_sessions" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="184" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_7" value="INT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="184" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_8" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="206" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_8" value="status" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="206" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_8" value="ENUM(ClassStatus)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="206" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_9" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="228" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_9" value="cancel_reason" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="228" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_9" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="228" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_10" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="250" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_10" value="created_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="250" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_10" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="250" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_11" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="272" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_11" value="updated_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="272" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_11" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="272" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_k_12" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="1" y="294" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_n_12" value="deleted_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="47" y="294" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Class_t_12" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Class" connectable="0">
+          <mxGeometry x="209" y="294" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.5;container=1;collapsible=0;recursiveResize=0;" vertex="1" parent="1">
+          <mxGeometry x="465" y="1645" width="314" height="450" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_hdr" value="&lt;b&gt;tutors&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11.5;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="0" y="0" width="314" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_0" value="PK,FK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="30" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_0" value="&lt;b&gt;&lt;u&gt;id&lt;/u&gt;&lt;/b&gt;" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="30" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_0" value="UUID" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="30" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_1" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="52" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_1" value="full_name" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="52" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_1" value="VARCHAR(100)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="52" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_2" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="74" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_2" value="gender" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="74" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_2" value="VARCHAR(10)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="74" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_3" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="96" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_3" value="date_of_birth" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="96" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_3" value="DATE" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="96" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_4" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="118" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_4" value="identity_number" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="118" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_4" value="VARCHAR(255)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="118" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_5" value="UK" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="140" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_5" value="identity_number_hash" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="140" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_5" value="VARCHAR(64)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="140" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_6" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="162" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_6" value="occupation" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="162" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_6" value="VARCHAR(100)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="162" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_7" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="184" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_7" value="qualification" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="184" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_7" value="VARCHAR(255)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="184" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_8" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="206" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_8" value="certificates_json" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="206" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_8" value="JSONB" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="206" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_9" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="228" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_9" value="public_profile" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="228" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_9" value="JSONB" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="228" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_10" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="250" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_10" value="rating_avg" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="250" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_10" value="DECIMAL(3,2)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="250" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_11" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="272" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_11" value="status" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="272" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_11" value="ENUM(TutorStatus)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="272" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_12" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="294" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_12" value="approval_status" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="294" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_12" value="ENUM(ApprovalStatus)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="294" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_13" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="316" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_13" value="approval_notes" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="316" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_13" value="TEXT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="316" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_14" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="338" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_14" value="karma_score" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="338" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_14" value="INT" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="338" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_15" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="360" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_15" value="tutor_type" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="360" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_15" value="ENUM(TutorType)" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="360" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_16" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="382" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_16" value="created_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="382" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_16" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="382" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_17" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="404" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_17" value="updated_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="404" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_17" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="404" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_k_18" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontStyle=1;fontColor=#000000;align=center;verticalAlign=middle;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="1" y="426" width="46" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_n_18" value="deleted_at" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=10;fontColor=#000000;align=left;verticalAlign=middle;spacingLeft=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="47" y="426" width="162" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tbl_Tutor_t_18" value="TIMESTAMP" style="rounded=0;whiteSpace=nowrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=0.5;fontFamily=Times New Roman;fontSize=9;fontColor=#000000;align=right;verticalAlign=middle;spacingRight=5;" vertex="1" parent="tbl_Tutor" connectable="0">
+          <mxGeometry x="209" y="426" width="104" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="fk_0_TutorRequest_Class_tutor_request_id" value="tutor_request_id" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=ERmandOne;startFill=0;startSize=10;endArrow=ERzeroToMany;endFill=0;endSize=10;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1.0;exitY=0.462;exitDx=0;exitDy=0;entryX=0.0;entryY=0.138;entryDx=0;entryDy=0;" edge="1" parent="1" source="tbl_TutorRequest" target="tbl_Class">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="804" y="590" />
+              <mxPoint x="804" y="1278" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk_1_Tutor_Class_tutor_id" value="tutor_id" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=ERzeroToOne;startFill=0;startSize=10;endArrow=ERzeroToMany;endFill=0;endSize=10;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1.0;exitY=0.88;exitDx=0;exitDy=0;entryX=0.0;entryY=0.881;entryDx=0;entryDy=0;" edge="1" parent="1" source="tbl_Tutor" target="tbl_Class">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="818" y="2041" />
+              <mxPoint x="818" y="1514" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk_2_Parent_Class_parent_id" value="parent_id" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=ERmandOne;startFill=0;startSize=10;endArrow=ERzeroToMany;endFill=0;endSize=10;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.14;exitY=1.0;exitDx=0;exitDy=0;entryX=0.14;entryY=0.0;entryDx=0;entryDy=0;" edge="1" parent="1" source="tbl_Parent" target="tbl_Class">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="116" y="1164" />
+              <mxPoint x="917" y="1164" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk_3_Student_Class_student_id" value="student_id" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=ERmandOne;startFill=0;startSize=10;endArrow=ERzeroToMany;endFill=0;endSize=10;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.898;exitY=1.0;exitDx=0;exitDy=0;entryX=0.86;entryY=0.0;entryDx=0;entryDy=0;" edge="1" parent="1" source="tbl_Student" target="tbl_Class">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1155" y="1180" />
+              <mxPoint x="1143" y="1180" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk_4_TutorRequest_ClassApplication_tutor_request_id" value="tutor_request_id" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=ERmandOne;startFill=0;startSize=10;endArrow=ERzeroToMany;endFill=0;endSize=10;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.0;exitY=0.889;exitDx=0;exitDy=0;entryX=1.0;entryY=0.214;entryDx=0;entryDy=0;" edge="1" parent="1" source="tbl_TutorRequest" target="tbl_ClassApplication">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="410" y="1027" />
+              <mxPoint x="410" y="1288" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk_5_Tutor_ClassApplication_tutor_id" value="tutor_id" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=ERmandOne;startFill=0;startSize=10;endArrow=ERzeroToMany;endFill=0;endSize=10;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.0;exitY=0.489;exitDx=0;exitDy=0;entryX=1.0;entryY=0.881;entryDx=0;entryDy=0;" edge="1" parent="1" source="tbl_Tutor" target="tbl_ClassApplication">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="426" y="1865" />
+              <mxPoint x="426" y="1456" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk_6_Parent_Student_parent_id" value="parent_id" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=ERmandOne;startFill=0;startSize=10;endArrow=ERzeroToMany;endFill=0;endSize=10;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.86;exitY=1.0;exitDx=0;exitDy=0;entryX=0.178;entryY=1.0;entryDx=0;entryDy=0;" edge="1" parent="1" source="tbl_Parent" target="tbl_Student">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="342" y="1194" />
+              <mxPoint x="929" y="1194" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk_7_TutorRequest_TrialAssignment_tutor_request_id" value="tutor_request_id" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=ERmandOne;startFill=0;startSize=10;endArrow=ERzeroToMany;endFill=0;endSize=10;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.538;entryY=0.0;entryDx=0;entryDy=0;" edge="1" parent="1" source="tbl_TutorRequest" target="tbl_TrialAssignment">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="622" y="1210" />
+              <mxPoint x="634" y="1210" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk_8_Tutor_TrialAssignment_tutor_id" value="tutor_id" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=ERmandOne;startFill=0;startSize=10;endArrow=ERzeroToMany;endFill=0;endSize=10;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.462;exitY=0.0;exitDx=0;exitDy=0;entryX=0.576;entryY=1.0;entryDx=0;entryDy=0;" edge="1" parent="1" source="tbl_Tutor" target="tbl_TrialAssignment">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="610" y="1620" />
+              <mxPoint x="646" y="1620" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk_9_Parent_TutorRequest_parent_id" value="parent_id" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=ERmandOne;startFill=0;startSize=10;endArrow=ERzeroToMany;endFill=0;endSize=10;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1.0;exitY=0.535;exitDx=0;exitDy=0;entryX=0.0;entryY=0.053;entryDx=0;entryDy=0;" edge="1" parent="1" source="tbl_Parent" target="tbl_TutorRequest">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="440" y="241" />
+              <mxPoint x="440" y="172" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk_10_Student_TutorRequest_student_id" value="student_id" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=ERmandOne;startFill=0;startSize=10;endArrow=ERzeroToMany;endFill=0;endSize=10;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.0;exitY=0.495;exitDx=0;exitDy=0;entryX=1.0;entryY=0.043;entryDx=0;entryDy=0;" edge="1" parent="1" source="tbl_Student" target="tbl_TutorRequest">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="834" y="319" />
+              <mxPoint x="834" y="162" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fk_11_Tutor_TutorRequest_proposed_tutor_id" value="proposed_tutor_id" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=ERzeroToOne;startFill=0;startSize=10;endArrow=ERzeroToMany;endFill=0;endSize=10;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1.0;exitY=0.098;exitDx=0;exitDy=0;entryX=1.0;entryY=0.88;entryDx=0;entryDy=0;" edge="1" parent="1" source="tbl_Tutor" target="tbl_TutorRequest">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="848" y="1689" />
+              <mxPoint x="848" y="1017" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

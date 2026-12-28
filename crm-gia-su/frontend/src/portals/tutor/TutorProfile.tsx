@@ -302,7 +302,6 @@ export default function TutorProfile() {
             id: `draft:${s.subject}||${s.grade}`,
             subject: s.subject,
             grade: s.grade,
-            isVerified: false,
           })),
         );
       } else {

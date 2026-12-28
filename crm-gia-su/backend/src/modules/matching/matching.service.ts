@@ -918,7 +918,7 @@ export class MatchingService {
             ratingAvg: true,
             approvalStatus: true,
             user: { select: { phone: true, email: true } },
-            tutorSubjects: { where: { deletedAt: null }, select: { subject: true, grade: true, isVerified: true } },
+            tutorSubjects: { where: { deletedAt: null }, select: { subject: true, grade: true } },
             tutorSchedules: {
               where: { deletedAt: null, isActive: true },
               select: { dayOfWeek: true, slotStart: true, slotEnd: true },

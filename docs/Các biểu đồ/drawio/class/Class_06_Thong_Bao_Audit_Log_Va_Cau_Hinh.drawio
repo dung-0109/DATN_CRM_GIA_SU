@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mxfile host="app.diagrams.net" modified="2026-12-28T15:55:00.000Z" agent="Antigravity UML Class Diagram Generator" version="24.7.17">
+  <diagram id="class-06-system" name="Class_06_Thong_Bao_Audit">
+    <mxGraphModel dx="1136" dy="1194" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1096" pageHeight="1154" math="0" shadow="0" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="SƠ ĐỒ LỚP THIẾT KẾ CỤM 5: THÔNG BÁO, NHẬT KÝ KIỂM TOÁN, CẤU HÌNH VÀ TẦNG DỮ LIỆU" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;fontFamily=Times New Roman;fontSize=15;fontStyle=1;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="20" y="18" width="1056" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_NotificationsController" value="&lt;i&gt;«Controller»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;NotificationsController&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="44" y="108" width="292" height="118" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_NotificationsController_attrs" value="- notificationsService: NotificationsService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_NotificationsController">
+          <mxGeometry y="38" width="292" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_NotificationsController_meths" value="+ getMyNotifications(userId)&lt;br/&gt;+ markAsRead(id, userId)&lt;br/&gt;+ markAllAsRead(userId)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_NotificationsController">
+          <mxGeometry y="63" width="292" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuditLogController" value="&lt;i&gt;«Controller»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;AuditLogController&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="384" y="108" width="292" height="88" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuditLogController_attrs" value="- auditLogService: AuditLogService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_AuditLogController">
+          <mxGeometry y="38" width="292" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuditLogController_meths" value="+ findRecent(query)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_AuditLogController">
+          <mxGeometry y="63" width="292" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_CrmController" value="&lt;i&gt;«Controller»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;CrmController&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="740" y="108" width="292" height="178" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_CrmController_attrs" value="- crmService: CrmService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_CrmController">
+          <mxGeometry y="38" width="292" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_CrmController_meths" value="+ getUsers() / createUser() / updateUser()&lt;br/&gt;+ lockUser() / unlockUser()&lt;br/&gt;+ getPendingTutors() / reviewTutor()&lt;br/&gt;+ reviewTutorChangeRequest()&lt;br/&gt;+ updateTutorProfile() / addBankAccount()&lt;br/&gt;+ updateParentProfile() / createParentReview()&lt;br/&gt;+ getDepositBankConfig() / updateDepositBankConfig()" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_CrmController">
+          <mxGeometry y="63" width="292" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_NotificationsService" value="&lt;i&gt;«Service»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;NotificationsService&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="44" y="348" width="292" height="133" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_NotificationsService_attrs" value="- prisma: PrismaService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_NotificationsService">
+          <mxGeometry y="38" width="292" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_NotificationsService_meths" value="+ getMyNotifications(userId)&lt;br/&gt;+ markAsRead(id, userId)&lt;br/&gt;+ markAllAsRead(userId)&lt;br/&gt;+ createSafe(dto)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_NotificationsService">
+          <mxGeometry y="63" width="292" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuditLogService" value="&lt;i&gt;«Service»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;AuditLogService&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="384" y="348" width="292" height="103" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuditLogService_attrs" value="- prisma: PrismaService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_AuditLogService">
+          <mxGeometry y="38" width="292" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuditLogService_meths" value="+ log(input): AuditLog&lt;br/&gt;+ findRecent(filters): AuditLog[]" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_AuditLogService">
+          <mxGeometry y="63" width="292" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PrismaService" value="&lt;i&gt;«Repository»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;PrismaService&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="740" y="348" width="292" height="118" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PrismaService_attrs" value="- client: PrismaClient" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_PrismaService">
+          <mxGeometry y="38" width="292" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PrismaService_meths" value="+ onModuleInit(): Promise&amp;lt;void&amp;gt;&lt;br/&gt;+ onModuleDestroy(): Promise&amp;lt;void&amp;gt;&lt;br/&gt;+ $transaction(fn): Promise&amp;lt;T&amp;gt;" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_PrismaService">
+          <mxGeometry y="63" width="292" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_Notification" value="&lt;i&gt;«Entity»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;Notification&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="44" y="559" width="292" height="223" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_Notification_attrs" value="- id: UUID&lt;br/&gt;- userId: UUID&lt;br/&gt;- type: NotificationType&lt;br/&gt;- title: String&lt;br/&gt;- content: String&lt;br/&gt;- isRead: Boolean&lt;br/&gt;- deepLink: String&lt;br/&gt;  ... (+1 thuộc tính khác)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_Notification">
+          <mxGeometry y="38" width="292" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_Notification_meths" value="+ createSafe(userId, type, title): void&lt;br/&gt;+ markAsRead(id): void&lt;br/&gt;+ markAllAsRead(userId): void" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_Notification">
+          <mxGeometry y="168" width="292" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuditLog" value="&lt;i&gt;«Entity»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;AuditLog&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="384" y="559" width="292" height="208" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuditLog_attrs" value="- id: UUID&lt;br/&gt;- userId: UUID&lt;br/&gt;- action: String&lt;br/&gt;- entityType: String&lt;br/&gt;- entityId: UUID&lt;br/&gt;- oldValue: Json&lt;br/&gt;- newValue: Json&lt;br/&gt;  ... (+2 thuộc tính khác)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_AuditLog">
+          <mxGeometry y="38" width="292" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuditLog_meths" value="+ log(actorId, action, entity, diff): void&lt;br/&gt;+ findRecent(filters): AuditLog[]" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_AuditLog">
+          <mxGeometry y="168" width="292" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_SystemSetting" value="&lt;i&gt;«Entity»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;SystemSetting&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="740" y="559" width="292" height="133" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_SystemSetting_attrs" value="- key: String&lt;br/&gt;- value: Json&lt;br/&gt;  ... (+1 thuộc tính khác)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_SystemSetting">
+          <mxGeometry y="38" width="292" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_SystemSetting_meths" value="+ getDepositBankConfig(): Json&lt;br/&gt;+ updateDepositBankConfig(dto): void" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_SystemSetting">
+          <mxGeometry y="93" width="292" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_User" value="&lt;i&gt;«Entity»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;User&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="384" y="844" width="292" height="238" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_User_attrs" value="- id: UUID&lt;br/&gt;- phone: String&lt;br/&gt;- email: String&lt;br/&gt;- fullName: String&lt;br/&gt;- passwordHash: String&lt;br/&gt;- role: UserRole&lt;br/&gt;- isActive: Boolean&lt;br/&gt;  ... (+5 thuộc tính khác)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_User">
+          <mxGeometry y="38" width="292" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_User_meths" value="+ login(identifier, password): AuthToken&lt;br/&gt;+ changePassword(oldPwd, newPwd): void&lt;br/&gt;+ lockAccount(reason): void&lt;br/&gt;+ unlockAccount(): void" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_User">
+          <mxGeometry y="168" width="292" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_0_User_Notification" value="1 : 0..*" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=none;endArrow=none;endFill=0;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.3533;exitY=0;exitDx=0;exitDy=0;entryX=1;entryY=0.53;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_User" target="cls_Notification">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="487" y="808" />
+              <mxPoint x="360" y="808" />
+              <mxPoint x="360" y="677" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_1_User_AuditLog" value="0..1 : 0..*" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=none;endArrow=none;endFill=0;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.5867;exitY=0;exitDx=0;exitDy=0;entryX=0.53;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_User" target="cls_AuditLog">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="555" y="818" />
+              <mxPoint x="539" y="818" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_2_NotificationsController_NotificationsService" value="«use»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.53;exitY=1;exitDx=0;exitDy=0;entryX=0.47;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_NotificationsController" target="cls_NotificationsService">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="199" y="312" />
+              <mxPoint x="181" y="312" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_3_AuditLogController_AuditLogService" value="«use»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.53;exitY=1;exitDx=0;exitDy=0;entryX=0.47;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_AuditLogController" target="cls_AuditLogService">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="539" y="322" />
+              <mxPoint x="521" y="322" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_4_NotificationsService_Notification" value="«manage»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.4133;exitY=1;exitDx=0;exitDy=0;entryX=0.47;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_NotificationsService" target="cls_Notification">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="165" y="508" />
+              <mxPoint x="181" y="508" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_5_NotificationsService_PrismaService" value="«query»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.6467;exitY=1;exitDx=0;exitDy=0;entryX=0.53;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_NotificationsService" target="cls_PrismaService">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="233" y="520" />
+              <mxPoint x="895" y="520" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_6_AuditLogService_AuditLog" value="«record»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.53;exitY=1;exitDx=0;exitDy=0;entryX=0.47;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_AuditLogService" target="cls_AuditLog">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="539" y="532" />
+              <mxPoint x="521" y="532" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_7_AuditLogService_PrismaService" value="«query»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.53;exitDx=0;exitDy=0;entryX=0;entryY=0.47;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_AuditLogService" target="cls_PrismaService">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="703" y="403" />
+              <mxPoint x="703" y="403" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_8_CrmController_SystemSetting" value="«config»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.47;exitDx=0;exitDy=0;entryX=0;entryY=0.47;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_CrmController" target="cls_SystemSetting">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="713" y="192" />
+              <mxPoint x="713" y="622" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

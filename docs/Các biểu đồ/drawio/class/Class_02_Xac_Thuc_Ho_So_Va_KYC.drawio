@@ -1,0 +1,335 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mxfile host="app.diagrams.net" modified="2026-12-28T15:55:00.000Z" agent="Antigravity UML Class Diagram Generator" version="24.7.17">
+  <diagram id="class-02-auth-kyc" name="Class_02_Xac_Thuc_KYC">
+    <mxGraphModel dx="1866" dy="1381" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1826" pageHeight="1341" math="0" shadow="0" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="SƠ ĐỒ LỚP THIẾT KẾ CỤM 1: XÁC THỰC, TÀI KHOẢN, HỒ SƠ VÀ THẨM ĐỊNH KYC" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=nowrap;fontFamily=Times New Roman;fontSize=15;fontStyle=1;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="20" y="18" width="1786" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuthController" value="&lt;i&gt;«Controller»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;AuthController&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="44" y="108" width="286" height="178" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuthController_attrs" value="- authService: AuthService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_AuthController">
+          <mxGeometry y="38" width="286" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuthController_meths" value="+ login(dto: LoginDto)&lt;br/&gt;+ sendRegisterOtp(dto)&lt;br/&gt;+ register(dto: RegisterDto)&lt;br/&gt;+ forgotPassword(dto)&lt;br/&gt;+ resetPassword(dto)&lt;br/&gt;+ changePassword(user, dto)&lt;br/&gt;+ profileSwitch(user, dto)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_AuthController">
+          <mxGeometry y="63" width="286" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_JwtAuthGuard" value="&lt;i&gt;«Guard»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;JwtAuthGuard&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="410" y="108" width="286" height="103" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_JwtAuthGuard_attrs" value="- jwtService: JwtService&lt;br/&gt;- prisma: PrismaService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_JwtAuthGuard">
+          <mxGeometry y="38" width="286" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_JwtAuthGuard_meths" value="+ canActivate(ctx): Boolean" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_JwtAuthGuard">
+          <mxGeometry y="78" width="286" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_RolesGuard" value="&lt;i&gt;«Guard»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;RolesGuard&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="760" y="108" width="286" height="88" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_RolesGuard_attrs" value="- reflector: Reflector" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_RolesGuard">
+          <mxGeometry y="38" width="286" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_RolesGuard_meths" value="+ canActivate(ctx): Boolean" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_RolesGuard">
+          <mxGeometry y="63" width="286" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_StudentsController" value="&lt;i&gt;«Controller»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;StudentsController&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1126" y="108" width="286" height="133" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_StudentsController_attrs" value="- studentsService: StudentsService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_StudentsController">
+          <mxGeometry y="38" width="286" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_StudentsController_meths" value="+ findAll(parentId)&lt;br/&gt;+ create(parentId, dto)&lt;br/&gt;+ update(parentId, id, dto)&lt;br/&gt;+ remove(parentId, id)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_StudentsController">
+          <mxGeometry y="63" width="286" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_CrmController" value="&lt;i&gt;«Controller»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;CrmController&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1476" y="108" width="286" height="178" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_CrmController_attrs" value="- crmService: CrmService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_CrmController">
+          <mxGeometry y="38" width="286" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_CrmController_meths" value="+ getUsers() / createUser() / updateUser()&lt;br/&gt;+ lockUser() / unlockUser()&lt;br/&gt;+ getPendingTutors() / reviewTutor()&lt;br/&gt;+ reviewTutorChangeRequest()&lt;br/&gt;+ updateTutorProfile() / addBankAccount()&lt;br/&gt;+ updateParentProfile() / createParentReview()&lt;br/&gt;+ getDepositBankConfig() / updateDepositBankConfig()" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_CrmController">
+          <mxGeometry y="63" width="286" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuthService" value="&lt;i&gt;«Service»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;AuthService&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="44" y="380" width="286" height="223" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuthService_attrs" value="- prisma: PrismaService&lt;br/&gt;- jwtService: JwtService&lt;br/&gt;- otpService: OtpService&lt;br/&gt;- mailService: MailService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_AuthService">
+          <mxGeometry y="38" width="286" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_AuthService_meths" value="+ login(dto): AuthResult&lt;br/&gt;+ sendRegisterOtp(dto)&lt;br/&gt;+ register(dto)&lt;br/&gt;+ forgotPassword(dto)&lt;br/&gt;+ resetPassword(dto)&lt;br/&gt;+ changePassword(userId, dto)&lt;br/&gt;+ profileSwitch(userId, dto)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_AuthService">
+          <mxGeometry y="108" width="286" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_OtpService" value="&lt;i&gt;«Service»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;OtpService&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="410" y="380" width="286" height="118" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_OtpService_attrs" value="- store: Map&amp;lt;String, OtpRecord&amp;gt;" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_OtpService">
+          <mxGeometry y="38" width="286" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_OtpService_meths" value="+ generateOtp(key, ttlSec): String&lt;br/&gt;+ verifyAndConsumeOtp(key, code): Boolean&lt;br/&gt;+ getCooldownRemainingSeconds(key): Int" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_OtpService">
+          <mxGeometry y="63" width="286" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_MailService" value="&lt;i&gt;«Service»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;MailService&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="760" y="380" width="286" height="103" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_MailService_attrs" value="- transporter: Transporter" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_MailService">
+          <mxGeometry y="38" width="286" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_MailService_meths" value="+ sendRegisterOtpEmail(email, otp)&lt;br/&gt;+ sendResetPasswordOtpEmail(email, otp)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_MailService">
+          <mxGeometry y="63" width="286" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_StudentsService" value="&lt;i&gt;«Service»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;StudentsService&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1126" y="380" width="286" height="133" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_StudentsService_attrs" value="- prisma: PrismaService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_StudentsService">
+          <mxGeometry y="38" width="286" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_StudentsService_meths" value="+ findAll(parentId): Student[]&lt;br/&gt;+ create(parentId, dto): Student&lt;br/&gt;+ update(parentId, id, dto): Student&lt;br/&gt;+ remove(parentId, id): void" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_StudentsService">
+          <mxGeometry y="63" width="286" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_CrmService" value="&lt;i&gt;«Service»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;CrmService&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1476" y="380" width="286" height="208" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_CrmService_attrs" value="- prisma: PrismaService&lt;br/&gt;- karma: KarmaService&lt;br/&gt;- audit: AuditLogService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_CrmService">
+          <mxGeometry y="38" width="286" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_CrmService_meths" value="+ getUsers() / createUser() / updateUser()&lt;br/&gt;+ lockUser() / unlockUser()&lt;br/&gt;+ reviewTutor() / reviewTutorChangeRequest()&lt;br/&gt;+ updateTutorProfile() / addTutorSubject()&lt;br/&gt;+ updateSchedules() / addBankAccount()&lt;br/&gt;+ createParentReview() / toggleReviewVisibility()&lt;br/&gt;+ getEscrowRevenueStats() / getDepositBankConfig()" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_CrmService">
+          <mxGeometry y="93" width="286" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_User" value="&lt;i&gt;«Entity»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;User&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="44" y="713" width="286" height="238" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_User_attrs" value="- id: UUID&lt;br/&gt;- phone: String&lt;br/&gt;- email: String&lt;br/&gt;- fullName: String&lt;br/&gt;- passwordHash: String&lt;br/&gt;- role: UserRole&lt;br/&gt;- isActive: Boolean&lt;br/&gt;  ... (+5 thuộc tính khác)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_User">
+          <mxGeometry y="38" width="286" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_User_meths" value="+ login(identifier, password): AuthToken&lt;br/&gt;+ changePassword(oldPwd, newPwd): void&lt;br/&gt;+ lockAccount(reason): void&lt;br/&gt;+ unlockAccount(): void" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_User">
+          <mxGeometry y="168" width="286" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_Parent" value="&lt;i&gt;«Entity»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;Parent&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="410" y="713" width="286" height="223" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_Parent_attrs" value="- id: UUID&lt;br/&gt;- fullName: String&lt;br/&gt;- address: String&lt;br/&gt;- district: String&lt;br/&gt;- province: String&lt;br/&gt;- occupation: String&lt;br/&gt;- contactTimePref: String&lt;br/&gt;  ... (+2 thuộc tính khác)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_Parent">
+          <mxGeometry y="38" width="286" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_Parent_meths" value="+ updateProfile(dto): Parent&lt;br/&gt;+ getStats(): ParentStats&lt;br/&gt;+ getMyClasses(): Class[]" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_Parent">
+          <mxGeometry y="168" width="286" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_Student" value="&lt;i&gt;«Entity»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;Student&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="760" y="713" width="286" height="223" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_Student_attrs" value="- id: UUID&lt;br/&gt;- parentId: UUID&lt;br/&gt;- fullName: String&lt;br/&gt;- gender: String&lt;br/&gt;- dateOfBirth: DateTime&lt;br/&gt;- school: String&lt;br/&gt;- grade: String&lt;br/&gt;  ... (+10 thuộc tính khác)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_Student">
+          <mxGeometry y="38" width="286" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_Student_meths" value="+ create(parentId, dto): Student&lt;br/&gt;+ update(dto): Student&lt;br/&gt;+ softDelete(parentId): void" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_Student">
+          <mxGeometry y="168" width="286" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_Tutor" value="&lt;i&gt;«Entity»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;Tutor&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1126" y="713" width="286" height="238" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_Tutor_attrs" value="- id: UUID&lt;br/&gt;- fullName: String&lt;br/&gt;- gender: String&lt;br/&gt;- dateOfBirth: DateTime&lt;br/&gt;- identityNumber: String&lt;br/&gt;- identityNumberHash: String&lt;br/&gt;- occupation: String&lt;br/&gt;  ... (+12 thuộc tính khác)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_Tutor">
+          <mxGeometry y="38" width="286" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_Tutor_meths" value="+ updateProfile(dto): Tutor&lt;br/&gt;+ submitKycForReview(): void&lt;br/&gt;+ reviewKyc(status, notes): void&lt;br/&gt;+ recalculateRating(): Decimal" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_Tutor">
+          <mxGeometry y="168" width="286" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_TutorProfileChangeRequest" value="&lt;i&gt;«Entity»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;TutorProfileChangeRequest&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1476" y="713" width="286" height="238" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_TutorProfileChangeRequest_attrs" value="- id: UUID&lt;br/&gt;- tutorId: UUID&lt;br/&gt;- version: Int&lt;br/&gt;- status: ProfileChangeStatus&lt;br/&gt;- changedFields: String[]&lt;br/&gt;- oldSnapshot: Json&lt;br/&gt;- newSnapshot: Json&lt;br/&gt;  ... (+4 thuộc tính khác)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_TutorProfileChangeRequest">
+          <mxGeometry y="38" width="286" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_TutorProfileChangeRequest_meths" value="+ createDraft(snapshot): ChangeRequest&lt;br/&gt;+ submitForReview(): void&lt;br/&gt;+ withdraw(): void&lt;br/&gt;+ review(approved, note): void" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_TutorProfileChangeRequest">
+          <mxGeometry y="168" width="286" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_UploadsController" value="&lt;i&gt;«Controller»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;UploadsController&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="44" y="1061" width="286" height="148" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_UploadsController_attrs" value="- prisma: PrismaService" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_UploadsController">
+          <mxGeometry y="38" width="286" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_UploadsController_meths" value="+ uploadKyc(file)&lt;br/&gt;+ uploadReceipt(file)&lt;br/&gt;+ uploadDepositReceipt(file)&lt;br/&gt;+ getKycFile(filename, user)&lt;br/&gt;+ getReceiptFile(filename, user)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_UploadsController">
+          <mxGeometry y="63" width="286" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_TutorBankAccount" value="&lt;i&gt;«Entity»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;TutorBankAccount&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="410" y="1061" width="286" height="208" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_TutorBankAccount_attrs" value="- id: UUID&lt;br/&gt;- tutorId: UUID&lt;br/&gt;- bankName: String&lt;br/&gt;- accountHolder: String&lt;br/&gt;- accountNumberEncrypted: String&lt;br/&gt;- isDefault: Boolean&lt;br/&gt;  ... (+4 thuộc tính khác)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_TutorBankAccount">
+          <mxGeometry y="38" width="286" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_TutorBankAccount_meths" value="+ addAccount(dto): TutorBankAccount&lt;br/&gt;+ softDelete(tutorId): void&lt;br/&gt;+ decryptAccountNumber(): String" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_TutorBankAccount">
+          <mxGeometry y="153" width="286" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_TutorSubject" value="&lt;i&gt;«Entity»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;TutorSubject&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="760" y="1061" width="286" height="163" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_TutorSubject_attrs" value="- id: UUID&lt;br/&gt;- tutorId: UUID&lt;br/&gt;- subject: String&lt;br/&gt;- grade: String&lt;br/&gt;  ... (+3 thuộc tính khác)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_TutorSubject">
+          <mxGeometry y="38" width="286" height="85" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_TutorSubject_meths" value="+ addSubject(subject, grade): TutorSubject&lt;br/&gt;+ removeSubject(id): void" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_TutorSubject">
+          <mxGeometry y="123" width="286" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_TutorSchedule" value="&lt;i&gt;«Entity»&lt;/i&gt;&lt;br/&gt;&lt;b&gt;TutorSchedule&lt;/b&gt;" style="swimlane;fontStyle=0;align=center;verticalAlign=middle;childLayout=stackLayout;horizontal=1;startSize=38;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.4;fontFamily=Times New Roman;fontSize=11;fontColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1126" y="1061" width="286" height="193" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_TutorSchedule_attrs" value="- id: UUID&lt;br/&gt;- tutorId: UUID&lt;br/&gt;- dayOfWeek: Int&lt;br/&gt;- slotStart: String&lt;br/&gt;- slotEnd: String&lt;br/&gt;- isActive: Boolean&lt;br/&gt;  ... (+3 thuộc tính khác)" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_TutorSchedule">
+          <mxGeometry y="38" width="286" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_TutorSchedule_meths" value="+ replaceSchedules(slots[]): void&lt;br/&gt;+ checkConflict(slot): Boolean" style="text;strokeColor=#000000;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=4;spacingTop=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;strokeWidth=0.8;" vertex="1" parent="cls_TutorSchedule">
+          <mxGeometry y="153" width="286" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_0_User_Parent" value="1 : 0..1" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=none;endArrow=none;endFill=0;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.6467;exitDx=0;exitDy=0;entryX=0;entryY=0.47;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_User" target="cls_Parent">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="358" y="867" />
+              <mxPoint x="358" y="818" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_1_Parent_Student" value="1 : 0..*" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=diamond;startFill=1;startSize=10;endArrow=none;endFill=0;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.53;exitDx=0;exitDy=0;entryX=0;entryY=0.47;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_Parent" target="cls_Student">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="723" y="831" />
+              <mxPoint x="723" y="818" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_2_User_Tutor" value="1 : 0..1" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=none;endArrow=none;endFill=0;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.53;exitY=1;exitDx=0;exitDy=0;entryX=0.32;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_User" target="cls_Tutor">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="196" y="980" />
+              <mxPoint x="1218" y="980" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_3_Tutor_TutorProfileChangeRequest" value="1 : 0..*" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=diamond;startFill=1;startSize=10;endArrow=none;endFill=0;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.6467;exitDx=0;exitDy=0;entryX=0;entryY=0.47;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_Tutor" target="cls_TutorProfileChangeRequest">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1439" y="867" />
+              <mxPoint x="1439" y="825" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_4_Tutor_TutorBankAccount" value="1 : 0..*" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=diamond;startFill=1;startSize=10;endArrow=none;endFill=0;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.46;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.53;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_Tutor" target="cls_TutorBankAccount">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1258" y="993" />
+              <mxPoint x="733" y="993" />
+              <mxPoint x="733" y="1171" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_5_Tutor_TutorSubject" value="1 : 0..*" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=diamond;startFill=1;startSize=10;endArrow=none;endFill=0;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.6;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.53;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_Tutor" target="cls_TutorSubject">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1298" y="1006" />
+              <mxPoint x="1074" y="1006" />
+              <mxPoint x="1074" y="1147" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_6_Tutor_TutorSchedule" value="1 : 0..*" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;startArrow=diamond;startFill=1;startSize=10;endArrow=none;endFill=0;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.74;exitY=1;exitDx=0;exitDy=0;entryX=0.47;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_Tutor" target="cls_TutorSchedule">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1338" y="1019" />
+              <mxPoint x="1260" y="1019" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_7_AuthController_AuthService" value="«use»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.53;exitY=1;exitDx=0;exitDy=0;entryX=0.47;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_AuthController" target="cls_AuthService">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="196" y="314" />
+              <mxPoint x="178" y="314" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_8_AuthService_OtpService" value="«use»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.53;exitDx=0;exitDy=0;entryX=0;entryY=0.47;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_AuthService" target="cls_OtpService">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="370" y="498" />
+              <mxPoint x="370" y="435" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_9_AuthService_MailService" value="«use»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.6467;exitY=1;exitDx=0;exitDy=0;entryX=0.53;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_AuthService" target="cls_MailService">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="229" y="632" />
+              <mxPoint x="912" y="632" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_10_AuthService_User" value="«manage»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.4133;exitY=1;exitDx=0;exitDy=0;entryX=0.47;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_AuthService" target="cls_User">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="162" y="645" />
+              <mxPoint x="178" y="645" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_11_JwtAuthGuard_User" value="«verify»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.53;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.4133;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_JwtAuthGuard" target="cls_User">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="562" y="327" />
+              <mxPoint x="382" y="327" />
+              <mxPoint x="382" y="811" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_12_StudentsController_StudentsService" value="«use»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.53;exitY=1;exitDx=0;exitDy=0;entryX=0.47;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_StudentsController" target="cls_StudentsService">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1278" y="339" />
+              <mxPoint x="1260" y="339" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_13_StudentsService_Student" value="«manage»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.53;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.53;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_StudentsService" target="cls_Student">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1278" y="658" />
+              <mxPoint x="1086" y="658" />
+              <mxPoint x="1086" y="831" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_14_CrmController_CrmService" value="«use»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.53;exitY=1;exitDx=0;exitDy=0;entryX=0.47;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_CrmController" target="cls_CrmService">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1628" y="352" />
+              <mxPoint x="1610" y="352" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_15_CrmService_Tutor" value="«manage»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.4133;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.4133;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_CrmService" target="cls_Tutor">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1594" y="671" />
+              <mxPoint x="1449" y="671" />
+              <mxPoint x="1449" y="811" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_16_CrmService_TutorProfileChangeRequest" value="«review»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.6467;exitY=1;exitDx=0;exitDy=0;entryX=0.47;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_CrmService" target="cls_TutorProfileChangeRequest">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1661" y="684" />
+              <mxPoint x="1610" y="684" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_17_UploadsController_Tutor" value="«attach»" style="edgeStyle=none;rounded=0;jumpStyle=arc;jumpSize=7;html=1;strokeColor=#000000;strokeWidth=1.15;dashed=1;dashPattern=6 4;startArrow=none;endArrow=open;endFill=0;endSize=9;fontFamily=Times New Roman;fontSize=9.5;fontColor=#000000;labelBackgroundColor=#FFFFFF;exitX=0.47;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.47;entryDx=0;entryDy=0;" edge="1" parent="1" source="cls_UploadsController" target="cls_Tutor">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="178" y="1032" />
+              <mxPoint x="1098" y="1032" />
+              <mxPoint x="1098" y="825" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

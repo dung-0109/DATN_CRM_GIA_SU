@@ -39,7 +39,6 @@ const DAY_SHORT: Record<number, string> = {
 
 const CLASS_STATUS_META: Record<string, { label: string; cls: string }> = {
   TEACHING: { label: 'Đang học', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  OPEN: { label: 'Đang học', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   DEPOSIT: { label: 'Chờ gia sư cọc', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   TRIAL: { label: 'Đang dạy thử', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   CLOSED: { label: 'Đã kết thúc', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
@@ -105,14 +104,14 @@ export default function ParentClasses() {
       const revList = Array.isArray(revRes.data) ? revRes.data : [];
       const revMap: Record<string, any> = {};
       revList.forEach((r: any) => {
-        if (!r.isComplaint && r.classId && !revMap[r.classId]) {
+        if (r.classId && !revMap[r.classId]) {
           revMap[r.classId] = r;
         }
       });
       setReviewByClassId(revMap);
       setReviewedClassIds(new Set(Object.keys(revMap)));
 
-      const activeClasses = list.filter((c: any) => c.status === 'TEACHING' || c.status === 'OPEN');
+      const activeClasses = list.filter((c: any) => c.status === 'TEACHING');
       if (activeClasses.length > 0) {
         const results = await Promise.allSettled(
           activeClasses.map((c: any) =>
@@ -158,7 +157,7 @@ export default function ParentClasses() {
     const q = searchQuery.trim().toLowerCase();
     return classes.filter((cls) => {
       if (studentFilter !== 'ALL' && cls.student?.id !== studentFilter) return false;
-      if (statusFilter === 'TEACHING' && cls.status !== 'TEACHING' && cls.status !== 'OPEN') return false;
+      if (statusFilter === 'TEACHING' && cls.status !== 'TEACHING') return false;
       if (statusFilter === 'CLOSED' && cls.status !== 'CLOSED' && cls.status !== 'CANCELLED') return false;
       if (!q) return true;
       return (
@@ -397,7 +396,7 @@ export default function ParentClasses() {
                       const remainSessions = cls.remainingSessions ?? 0;
                       const fee = Number(cls.hourlyRate || cls.tutorWageRate || 0);
                       const phone = cls.tutor?.user?.phone;
-                      const isTeaching = cls.status === 'TEACHING' || cls.status === 'OPEN';
+                      const isTeaching = cls.status === 'TEACHING';
                       const isClosed = cls.status === 'CLOSED' || cls.status === 'CANCELLED';
                       const canReview = isTeaching || (isClosed && taughtCount > 0 && !reviewedClassIds.has(cls.id));
 

@@ -233,9 +233,9 @@ export default function ParentClassDetails() {
     );
   }
 
-  const isTeaching = classData.status === 'TEACHING' || classData.status === 'OPEN';
+  const isTeaching = classData.status === 'TEACHING';
   const isClosed = classData.status === 'CLOSED' || classData.status === 'CANCELLED';
-  const hasReviewed = classReviews.some((r) => !r.isComplaint);
+  const hasReviewed = classReviews.length > 0;
   const canReview = isTeaching || (isClosed && stats.taught > 0 && !hasReviewed);
   const statusMeta = CLASS_STATUS_META[classData.status] || {
     label: classData.status,
@@ -278,7 +278,7 @@ export default function ParentClassDetails() {
               </Link>
             )}
             {canReview && (() => {
-              const existingRev = classReviews.find((r) => !r.isComplaint);
+              const existingRev = classReviews[0];
               return (
                 <button
                   type="button"
@@ -661,27 +661,19 @@ export default function ParentClassDetails() {
                   {classReviews.map((rev) => (
                     <div
                       key={rev.id}
-                      className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
-                        rev.isComplaint ? 'bg-rose-50/50 border-rose-200' : 'bg-slate-50/70 border-slate-200'
-                      }`}
+                      className="p-3.5 rounded-xl border text-xs space-y-1.5 bg-slate-50/70 border-slate-200"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
-                          {rev.isComplaint ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
-                              Khiếu nại
-                            </span>
-                          ) : (
-                            <div className="flex items-center gap-0.5">
-                              {[1, 2, 3, 4, 5].map((n) => (
-                                <Star
-                                  key={n}
-                                  size={12}
-                                  className={n <= Number(rev.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-slate-200'}
-                                />
-                              ))}
-                            </div>
-                          )}
+                          <div className="flex items-center gap-0.5">
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <Star
+                                key={n}
+                                size={12}
+                                className={n <= Number(rev.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-slate-200'}
+                              />
+                            ))}
+                          </div>
                         </div>
                         <span className="text-[11px] text-slate-400">
                           {rev.createdAt ? formatDate(rev.createdAt) : ''}
@@ -695,16 +687,6 @@ export default function ParentClassDetails() {
                           </div>
                           <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
                             {rev.adminResponse}
-                          </p>
-                        </div>
-                      )}
-                      {rev.isComplaint && rev.complaintResolution && (
-                        <div className="mt-2 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-0.5">
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                            Kết quả xử lý khiếu nại
-                          </div>
-                          <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
-                            {rev.complaintResolution}
                           </p>
                         </div>
                       )}

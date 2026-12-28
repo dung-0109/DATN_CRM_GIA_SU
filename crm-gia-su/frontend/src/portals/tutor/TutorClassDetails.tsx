@@ -210,7 +210,7 @@ export default function TutorClassDetails() {
   const parent = classData.parent;
   const parentPhone = parent?.user?.phone;
   const schedules = Array.isArray(classData.classSchedules) ? classData.classSchedules : [];
-  const isTeaching = classData.status === 'TEACHING' || classData.status === 'OPEN';
+  const isTeaching = classData.status === 'TEACHING';
   const isClosed = classData.status === 'CLOSED' || classData.status === 'CANCELLED';
   const statusMeta = CLASS_STATUS_META[classData.status] || {
     label: classData.status,

@@ -36,7 +36,6 @@ export class AuthService {
       include: {
         parentProfile: true,
         tutorProfile: true,
-        staffProfile: true,
       },
     });
 
@@ -73,7 +72,7 @@ export class AuthService {
     const profiles = await this.buildProfilesPayload(user);
 
     // Tạo token kèm profileId mặc định theo vai trò để có thể truy cập ngay các cổng
-    const defaultProfileId = user.tutorProfile?.id || user.parentProfile?.id || user.staffProfile?.id || user.id;
+    const defaultProfileId = user.tutorProfile?.id || user.parentProfile?.id || user.id;
     const payload = { 
       sub: user.id, 
       role: user.role, 
@@ -111,10 +110,10 @@ export class AuthService {
         name: user.tutorProfile.fullName + ' (Gia sư)',
         type: UserRole.TUTOR,
       });
-    } else if (user.staffProfile) {
+    } else if (user.role === UserRole.ADMIN) {
       profiles.push({
-        id: user.staffProfile.id,
-        name: user.staffProfile.fullName,
+        id: user.id,
+        name: user.fullName || 'Quản trị viên',
         type: user.role,
       });
     }
@@ -439,18 +438,14 @@ export class AuthService {
         throw new ForbiddenException('Tài khoản này không có quyền truy cập vai trò Quản trị viên');
       }
 
-      const staff = await this.prisma.staff.findUnique({
-        where: { id: dto.profileId },
-      });
-
-      if (!staff || staff.id !== userId) {
-        throw new ForbiddenException('Profile Nhân viên không hợp lệ hoặc không thuộc về bạn');
+      if (dto.profileId !== userId) {
+        throw new ForbiddenException('Profile Quản trị viên không hợp lệ hoặc không thuộc về bạn');
       }
 
       const payload = {
         sub: user.id,
         role: user.role,
-        profileId: staff.id,
+        profileId: user.id,
         profileType: dto.profileType,
       };
 
@@ -459,8 +454,8 @@ export class AuthService {
         message: `Chuyển sang vai trò ${dto.profileType} thành công`,
         accessToken: token,
         profile: {
-          id: staff.id,
-          name: staff.fullName,
+          id: user.id,
+          name: user.fullName || 'Quản trị viên',
           type: dto.profileType,
         },
       };

@@ -89,10 +89,6 @@ export class ClassesService {
     // Lọc bỏ PII nhạy cảm theo đúng vai trò người gọi (tránh rò rỉ dữ liệu chéo giữa Phụ huynh & Gia sư)
     if (user.role === UserRole.TUTOR) {
       const sanitized: any = { ...cls };
-      if (sanitized.student && typeof sanitized.student === 'object') {
-        const { studentPin: _pin, studentEmail: _email, ...safeStudent } = sanitized.student;
-        sanitized.student = safeStudent;
-      }
       if (cls.status === ClassStatus.DEPOSIT) {
         if (sanitized.parent && typeof sanitized.parent === 'object') {
           sanitized.parent = {

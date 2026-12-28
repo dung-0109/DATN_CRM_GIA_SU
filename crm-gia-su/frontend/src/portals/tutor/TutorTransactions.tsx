@@ -79,21 +79,6 @@ const TXN_TYPE_META: Record<string, { label: string; isPositive: boolean; badgeC
     isPositive: false,
     badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
   },
-  TUTOR_SALARY: {
-    label: 'Thù lao giảng dạy',
-    isPositive: true,
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  },
-  SALARY_WITHDRAWAL: {
-    label: 'Rút thù lao',
-    isPositive: false,
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
-  },
-  REFUND: {
-    label: 'Hoàn tiền',
-    isPositive: true,
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  },
 };
 
 const TXN_STATUS_META: Record<string, { label: string; badgeClass: string }> = {
@@ -1136,7 +1121,6 @@ export default function TutorTransactions({
                     <option value="DEPOSIT_REFUNDED">Hoàn tiền cọc</option>
                     <option value="FEE_CONFIRMED">Xác nhận phí môi giới</option>
                     <option value="FORFEITED">Tịch thu cọc</option>
-                    <option value="REFUND">Hoàn tiền</option>
                   </select>
                   {hasFilter && (
                     <button

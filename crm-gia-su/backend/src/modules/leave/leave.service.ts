@@ -374,7 +374,6 @@ export class LeaveService {
           requestTime,
           reason: dto.reason,
           status: LeaveStatus.PENDING,
-          parentApproved: true,
           parentApprovedAt: requestTime,
           isLateLeave,
           rescheduledTo: makeupDate,

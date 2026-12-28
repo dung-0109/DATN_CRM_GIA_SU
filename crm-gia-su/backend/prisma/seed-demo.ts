@@ -34,7 +34,6 @@ async function main() {
   await prisma.warrantyClaim.deleteMany();
   await prisma.refundSlip.deleteMany();
   await prisma.review.deleteMany();
-  await prisma.disputeEvidence.deleteMany();
   await prisma.studentLeave.deleteMany();
   await prisma.tutorLeave.deleteMany();
   await prisma.transaction.deleteMany();
@@ -51,7 +50,6 @@ async function main() {
   await prisma.auditLog.deleteMany();
   await prisma.parent.deleteMany();
   await prisma.tutor.deleteMany();
-  await prisma.staff.deleteMany();
   await prisma.user.deleteMany();
 
   const passwordHash = await bcrypt.hash('admin123', 10);
@@ -65,14 +63,6 @@ async function main() {
       passwordHash,
       role: UserRole.ADMIN,
       isActive: true,
-      staffProfile: {
-        create: {
-          fullName: 'Trần Văn Quyết (Admin CRM)',
-          department: 'ADMIN',
-          branch: 'Hà Nội',
-          isActive: true,
-        },
-      },
     },
   });
 
@@ -218,10 +208,10 @@ async function main() {
           karmaScore: 100,
           tutorSubjects: {
             create: [
-              { subject: 'Toán', grade: 'Lớp 8', isVerified: true },
-              { subject: 'Toán', grade: 'Lớp 9', isVerified: true },
-              { subject: 'Vật Lý', grade: 'Lớp 10', isVerified: true },
-              { subject: 'Hóa Học', grade: 'Lớp 10', isVerified: true },
+              { subject: 'Toán', grade: 'Lớp 8' },
+              { subject: 'Toán', grade: 'Lớp 9' },
+              { subject: 'Vật Lý', grade: 'Lớp 10' },
+              { subject: 'Hóa Học', grade: 'Lớp 10' },
             ],
           },
           tutorSchedules: {
@@ -271,9 +261,9 @@ async function main() {
           karmaScore: 100,
           tutorSubjects: {
             create: [
-              { subject: 'Tiếng Anh', grade: 'Lớp 5', isVerified: true },
-              { subject: 'Tiếng Anh', grade: 'Lớp 8', isVerified: true },
-              { subject: 'Tiếng Anh', grade: 'Lớp 9', isVerified: true },
+              { subject: 'Tiếng Anh', grade: 'Lớp 5' },
+              { subject: 'Tiếng Anh', grade: 'Lớp 8' },
+              { subject: 'Tiếng Anh', grade: 'Lớp 9' },
             ],
           },
           tutorSchedules: {
@@ -322,8 +312,8 @@ async function main() {
           karmaScore: 100,
           tutorSubjects: {
             create: [
-              { subject: 'Toán', grade: 'Lớp 5', isVerified: true },
-              { subject: 'Toán', grade: 'Lớp 8', isVerified: true },
+              { subject: 'Toán', grade: 'Lớp 5' },
+              { subject: 'Toán', grade: 'Lớp 8' },
             ],
           },
           tutorBankAccounts: {
@@ -364,8 +354,8 @@ async function main() {
           ratingAvg: 5.0,
           tutorSubjects: {
             create: [
-              { subject: 'Tiếng Anh', grade: 'Lớp 9', isVerified: false },
-              { subject: 'Ngữ Văn', grade: 'Lớp 5', isVerified: false },
+              { subject: 'Tiếng Anh', grade: 'Lớp 9' },
+              { subject: 'Ngữ Văn', grade: 'Lớp 5' },
             ],
           },
         },
@@ -544,8 +534,6 @@ async function main() {
       comment: 'Gia sư Minh Tuấn dạy nhiệt tình, con tự tin hơn hẳn môn Hình học.',
       status: 'VISIBLE',
       adminResponse: 'Cảm ơn chị Minh Anh đã tin tưởng đồng hành cùng trung tâm!',
-      isComplaint: false,
-      complaintStatus: 'NONE',
     },
   });
 

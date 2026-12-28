@@ -14,7 +14,6 @@ async function main() {
   await prisma.warrantyClaim.deleteMany();
   await prisma.refundSlip.deleteMany();
   await prisma.review.deleteMany();
-  await prisma.disputeEvidence.deleteMany();
   await prisma.studentLeave.deleteMany();
   await prisma.tutorLeave.deleteMany();
   await prisma.transaction.deleteMany();
@@ -35,16 +34,12 @@ async function main() {
   await prisma.parent.deleteMany();
   await prisma.tutor.deleteMany();
 
-  // 3. Xóa Staff không phải Admin
-  await prisma.staff.deleteMany({ where: { user: { phone: { not: ADMIN_PHONE } } } });
-
-  // 4. Xóa tất cả người dùng không phải Admin
+  // 3. Xóa tất cả người dùng không phải Admin
   console.log('3. Xóa tất cả tài khoản người dùng cũ...');
   await prisma.user.deleteMany({ where: { phone: { not: ADMIN_PHONE } } });
 
-  // 5. Thiết lập lại tài khoản Admin duy nhất
+  // 4. Thiết lập lại tài khoản Admin duy nhất
   console.log('4. Cấu hình tài khoản Quản trị viên (Admin CRM)...');
-  await prisma.staff.deleteMany({ where: { user: { phone: ADMIN_PHONE } } });
   await prisma.user.deleteMany({ where: { phone: ADMIN_PHONE } });
 
   const adminPasswordHash = await bcrypt.hash('admin123', 10);
@@ -56,13 +51,6 @@ async function main() {
       passwordHash: adminPasswordHash,
       role: UserRole.ADMIN,
       isActive: true,
-      staffProfile: {
-        create: {
-          fullName: 'Trần Văn Quyết (Admin CRM)',
-          department: 'ADMIN',
-          isActive: true,
-        },
-      },
     },
   });
 

@@ -71,8 +71,6 @@ export class StudentsService {
         academicLevel: dto.academicLevel || null,
         targetGoal: dto.targetGoal?.trim() || null,
         personalityTraits: dto.personalityTraits?.trim() || null,
-        studentEmail: dto.studentEmail?.trim() || null,
-        studentPin: dto.studentPin?.trim() || null,
         notes: dto.notes?.trim() || null,
       },
     });
@@ -108,8 +106,6 @@ export class StudentsService {
         ...(dto.academicLevel !== undefined && { academicLevel: dto.academicLevel || null }),
         ...(dto.targetGoal !== undefined && { targetGoal: dto.targetGoal?.trim() || null }),
         ...(dto.personalityTraits !== undefined && { personalityTraits: dto.personalityTraits?.trim() || null }),
-        ...(dto.studentEmail !== undefined && { studentEmail: dto.studentEmail?.trim() || null }),
-        ...(dto.studentPin !== undefined && { studentPin: dto.studentPin?.trim() || null }),
         ...(dto.notes !== undefined && { notes: dto.notes?.trim() || null }),
       },
     });

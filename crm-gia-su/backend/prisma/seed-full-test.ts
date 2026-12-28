@@ -8,7 +8,6 @@ import {
   ApprovalStatus,
   ProfileChangeStatus,
   ReviewStatus,
-  ComplaintStatus,
   WarrantyStatus,
   SessionStatus,
   LeaveStatus,
@@ -49,27 +48,12 @@ async function main() {
         passwordHash: defaultPassHash,
         role: UserRole.ADMIN,
         isActive: true,
-        staffProfile: {
-          create: {
-            fullName: 'Trần Văn Quyết (Admin CRM)',
-            department: 'ADMIN',
-            branch: 'Hà Nội',
-            isActive: true,
-          },
-        },
       },
     });
   } else {
-    await prisma.staff.upsert({
+    await prisma.user.update({
       where: { id: adminUser.id },
-      update: { isActive: true },
-      create: {
-        id: adminUser.id,
-        fullName: adminUser.fullName || 'Trần Văn Quyết (Admin CRM)',
-        department: 'ADMIN',
-        branch: 'Hà Nội',
-        isActive: true,
-      },
+      data: { isActive: true, deletedAt: null },
     });
   }
 
@@ -193,7 +177,6 @@ async function main() {
 
   // 2. Dọn sạch dữ liệu nghiệp vụ cũ (nhưng GIỮ NGUYÊN 3 user chính, hồ sơ & môn/lịch của Lê Gia Sư, học sinh chính của Lê Phụ Huynh)
   console.log('1. Dọn dữ liệu nghiệp vụ cũ để seed mới sạch sẽ...');
-  await prisma.disputeEvidence.deleteMany();
   await prisma.studentLeave.deleteMany();
   await prisma.tutorLeave.deleteMany();
   await prisma.karmaLog.deleteMany();
@@ -225,7 +208,6 @@ async function main() {
     await prisma.student.deleteMany({ where: { parentId: { in: oldAuxIds } } });
     await prisma.parent.deleteMany({ where: { id: { in: oldAuxIds } } });
     await prisma.tutor.deleteMany({ where: { id: { in: oldAuxIds } } });
-    await prisma.staff.deleteMany({ where: { id: { in: oldAuxIds } } });
     await prisma.user.deleteMany({ where: { id: { in: oldAuxIds } } });
   }
 
@@ -396,10 +378,10 @@ async function main() {
           },
           tutorSubjects: {
             create: [
-              { subject: 'Toán', grade: 'Lớp 5', isVerified: true },
-              { subject: 'Toán', grade: 'Lớp 9', isVerified: true },
-              { subject: 'Hóa Học', grade: 'Lớp 9', isVerified: true },
-              { subject: 'Hóa Học', grade: 'Lớp 10', isVerified: true },
+              { subject: 'Toán', grade: 'Lớp 5' },
+              { subject: 'Toán', grade: 'Lớp 9' },
+              { subject: 'Hóa Học', grade: 'Lớp 9' },
+              { subject: 'Hóa Học', grade: 'Lớp 10' },
             ],
           },
           tutorSchedules: {
@@ -459,8 +441,8 @@ async function main() {
           },
           tutorSubjects: {
             create: [
-              { subject: 'Tiếng Anh', grade: 'Lớp 5', isVerified: true },
-              { subject: 'Tiếng Anh', grade: 'Lớp 9', isVerified: true },
+              { subject: 'Tiếng Anh', grade: 'Lớp 5' },
+              { subject: 'Tiếng Anh', grade: 'Lớp 9' },
             ],
           },
           tutorSchedules: {
@@ -535,9 +517,9 @@ async function main() {
           },
           tutorSubjects: {
             create: [
-              { subject: 'Toán', grade: 'Lớp 9', isVerified: false },
-              { subject: 'Vật Lý', grade: 'Lớp 9', isVerified: false },
-              { subject: 'Tin Học', grade: 'Lớp 8', isVerified: false },
+              { subject: 'Toán', grade: 'Lớp 9' },
+              { subject: 'Vật Lý', grade: 'Lớp 9' },
+              { subject: 'Tin Học', grade: 'Lớp 8' },
             ],
           },
           tutorSchedules: {
@@ -1087,8 +1069,6 @@ async function main() {
       rating: 5,
       comment: 'Cô Lê Gia Sư rất tận tâm, chuẩn bị bài giảng chu đáo. Bé Thúy Dung tự tin nói tiếng Anh hơn hẳn sau 3 tuần học.',
       status: ReviewStatus.VISIBLE,
-      isComplaint: false,
-      complaintStatus: ComplaintStatus.NONE,
       createdAt: makeDate(2026, 12, 16, 20, 0),
     },
   });
@@ -1190,7 +1170,6 @@ async function main() {
       requestTime: makeDate(2026, 12, 26, 11, 30),
       reason: 'Bé Minh Khôi có lịch ôn thi học kỳ ở trường tối Thứ 2, gia đình xin dời sang tối Thứ 4 (30/12) lúc 18:00 ạ.',
       status: LeaveStatus.PENDING,
-      parentApproved: true,
       parentApprovedAt: makeDate(2026, 12, 26, 11, 30),
       rescheduledTo: makeDate(2026, 12, 30, 18, 0),
       isLateLeave: false,
@@ -1403,8 +1382,6 @@ async function main() {
       comment: 'Cô giảng bài kỹ, gửi bài tập về nhà đều đặn. Nếu tăng thêm ví dụ thực tế thì càng tuyệt vời.',
       status: ReviewStatus.VISIBLE,
       adminResponse: 'Cảm ơn chị Lê Phụ Huynh đã phản hồi, trung tâm đã trao đổi thêm cùng gia sư để nâng cao chất lượng bài giảng.',
-      isComplaint: false,
-      complaintStatus: ComplaintStatus.NONE,
       createdAt: makeDate(2026, 12, 18, 21, 0),
     },
   });
@@ -1483,7 +1460,6 @@ async function main() {
     data: [
       {
         tutorId: t1Id,
-        parentId: p1Id,
         classId: cls1.id,
         type: TransactionType.DEPOSIT_HELD,
         amount: 480000,
@@ -1493,7 +1469,6 @@ async function main() {
       },
       {
         tutorId: t1Id,
-        parentId: p1Id,
         classId: cls1.id,
         type: TransactionType.FEE_CONFIRMED,
         amount: 480000,
@@ -1503,7 +1478,6 @@ async function main() {
       },
       {
         tutorId: t1Id,
-        parentId: p1Id,
         classId: cls2.id,
         type: TransactionType.DEPOSIT_HELD,
         amount: 600000,
@@ -1513,7 +1487,6 @@ async function main() {
       },
       {
         tutorId: t1Id,
-        parentId: p1Id,
         classId: cls1.id,
         type: TransactionType.DEPOSIT_REFUNDED,
         amount: 300000,
@@ -1531,7 +1504,6 @@ async function main() {
       },
       {
         tutorId: t2Id,
-        parentId: p2Id,
         classId: cls3.id,
         type: TransactionType.DEPOSIT_HELD,
         amount: 576000,

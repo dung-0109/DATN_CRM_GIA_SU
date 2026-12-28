@@ -44,7 +44,6 @@ import { calculateDepositAmount } from '../../utils/deposit';
 interface TutorSubjectItem {
   subject: string;
   grade: string;
-  isVerified: boolean;
 }
 
 interface ProposedTutor {

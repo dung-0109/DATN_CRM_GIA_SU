@@ -46,9 +46,6 @@ const TXN_META: Record<string, { label: string; cls: string; sign: '+' | '-' | '
   FEE_CONFIRMED: { label: 'Chốt phí kết nối', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200', sign: '+' },
   FORFEITED: { label: 'Giữ cọc (Lỗi GS)', cls: 'bg-purple-50 text-purple-700 border-purple-200', sign: '+' },
   DEPOSIT_REFUNDED: { label: 'Hoàn cọc gia sư', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', sign: '-' },
-  REFUND: { label: 'Hoàn tiền', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', sign: '-' },
-  TUTOR_SALARY: { label: 'Học phí / Thù lao', cls: 'bg-sky-50 text-sky-700 border-sky-200', sign: '' },
-  SALARY_WITHDRAWAL: { label: 'Rút tiền', cls: 'bg-slate-100 text-slate-600 border-slate-200', sign: '-' },
 };
 
 const getReasonMeta = (type?: string) =>

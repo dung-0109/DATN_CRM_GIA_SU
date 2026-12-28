@@ -32,7 +32,6 @@ const DAY_SHORT: Record<number, string> = {
 
 const CLASS_STATUS_META: Record<string, { label: string; cls: string }> = {
   TEACHING: { label: 'Đang giảng dạy', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  OPEN: { label: 'Đang hoạt động', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   DEPOSIT: { label: 'Chờ nộp cọc', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   CLOSED: { label: 'Đã kết thúc', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
   CANCELLED: { label: 'Đã hủy', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
@@ -60,7 +59,7 @@ export default function TutorClasses() {
       const list = Array.isArray(res.data) ? res.data : [];
       setClasses(list);
 
-      const activeClasses = list.filter((c: any) => c.status === 'TEACHING' || c.status === 'OPEN');
+      const activeClasses = list.filter((c: any) => c.status === 'TEACHING');
       if (activeClasses.length > 0) {
         const statusResults = await Promise.allSettled(
           activeClasses.map((c: any) =>
@@ -95,7 +94,7 @@ export default function TutorClasses() {
   const filteredClasses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return classes.filter((cls) => {
-      if (statusFilter === 'TEACHING' && cls.status !== 'TEACHING' && cls.status !== 'OPEN') return false;
+      if (statusFilter === 'TEACHING' && cls.status !== 'TEACHING') return false;
       if (statusFilter === 'DEPOSIT' && cls.status !== 'DEPOSIT') return false;
       if (statusFilter === 'CLOSED' && cls.status !== 'CLOSED' && cls.status !== 'CANCELLED') return false;
 
@@ -379,7 +378,7 @@ export default function TutorClasses() {
                               >
                                 <Eye size={15} />
                               </Link>
-                              {(cls.status === 'TEACHING' || cls.status === 'OPEN') && (
+                              {cls.status === 'TEACHING' && (
                                 <Link
                                   to={`/tutor/attendance?classId=${cls.id}`}
                                   title="Xem lịch dạy & điểm danh lớp này"

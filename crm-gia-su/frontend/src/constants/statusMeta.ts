@@ -5,7 +5,6 @@ export interface StatusBadgeMeta {
 
 export const CLASS_STATUS_META: Record<string, StatusBadgeMeta> = {
   TEACHING: { label: 'Đang giảng dạy', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  OPEN: { label: 'Đang giảng dạy', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   TRIAL: { label: 'Đang dạy thử', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   DEPOSIT: { label: 'Chờ nộp cọc', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   PAUSED: { label: 'Tạm ngưng', cls: 'bg-amber-50 text-amber-800 border-amber-200' },

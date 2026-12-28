@@ -132,7 +132,6 @@ describe('Day 1 Auth Security Checks', () => {
             isActive: true,
             parentProfile: { id: 'u1', fullName: 'Phụ huynh A' },
             tutorProfile: null,
-            staffProfile: null,
           }),
           update: jest.fn().mockResolvedValue({}),
         },

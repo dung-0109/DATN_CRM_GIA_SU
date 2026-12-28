@@ -1066,7 +1066,6 @@ export class CrmService {
         tutorId,
         subject: subject.trim(),
         grade: grade.trim(),
-        isVerified: false,
         draftSaved: true,
         draftChangeRequest: draft,
       };
@@ -1509,7 +1508,7 @@ export class CrmService {
 
   private async recalculateTutorRating(client: any, tutorId: string) {
     const agg = await client.review.aggregate({
-      where: { tutorId, isComplaint: false, status: ReviewStatus.VISIBLE },
+      where: { tutorId, status: ReviewStatus.VISIBLE },
       _avg: { rating: true },
     });
     const nextRating = agg._avg.rating !== null ? Number(agg._avg.rating.toFixed(2)) : 5.0;
@@ -1543,7 +1542,7 @@ export class CrmService {
     const isClosed = targetClass.status === ClassStatus.CLOSED;
     const existingReview = this.prisma.review?.findFirst
       ? await this.prisma.review.findFirst({
-          where: { classId: targetClass.id, parentId, isComplaint: false },
+          where: { classId: targetClass.id, parentId },
           orderBy: { createdAt: 'desc' },
         })
       : null;
@@ -1576,7 +1575,6 @@ export class CrmService {
           where: {
             classId: targetClass.id,
             parentId,
-            isComplaint: false,
             rating: 5,
           },
         });
@@ -1643,8 +1641,6 @@ export class CrmService {
               rating: ratingNum,
               comment: nextComment,
               status: ReviewStatus.VISIBLE,
-              isComplaint: false,
-              complaintStatus: 'NONE',
             },
           });
 
@@ -1718,7 +1714,7 @@ export class CrmService {
 
   async getTutorReviews(tutorId: string) {
     return this.prisma.review.findMany({
-      where: { tutorId, isComplaint: false, status: ReviewStatus.VISIBLE },
+      where: { tutorId, status: ReviewStatus.VISIBLE },
       include: {
         parent: { select: { fullName: true } },
         class: {
@@ -1785,14 +1781,6 @@ export class CrmService {
               ratingAvg: true,
               identityNumber: true,
               _count: { select: { classes: true, reviews: true } },
-            },
-          },
-          staffProfile: {
-            select: {
-              id: true,
-              fullName: true,
-              department: true,
-              branch: true,
             },
           },
         },
@@ -1890,14 +1878,6 @@ export class CrmService {
             approvalStatus: ApprovalStatus.NEED_UPDATE,
           },
         });
-      } else if (data.role === UserRole.ADMIN) {
-        await tx.staff.create({
-          data: {
-            id: created.id,
-            fullName: data.fullName.trim(),
-            department: 'ADMIN',
-          },
-        });
       }
 
       return created;
@@ -1922,7 +1902,7 @@ export class CrmService {
   }) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      include: { parentProfile: true, tutorProfile: true, staffProfile: true },
+      include: { parentProfile: true, tutorProfile: true },
     });
     if (!user) {
       throw new NotFoundException('Không tìm thấy tài khoản người dùng');
@@ -1988,12 +1968,6 @@ export class CrmService {
             ...(data.qualification !== undefined ? { qualification: data.qualification.trim() } : {}),
             ...(data.occupation !== undefined ? { occupation: data.occupation.trim() } : {}),
           },
-        });
-      }
-      if (user.staffProfile && cleanFullName !== undefined) {
-        await tx.staff.update({
-          where: { id: userId },
-          data: { fullName: cleanFullName },
         });
       }
       return updated;
@@ -2334,13 +2308,11 @@ export class CrmService {
     return targetClass;
   }
 
-  // 4. Quản lý đánh giá chất lượng (chỉ lấy đánh giá, tách riêng khiếu nại)
+  // 4. Quản lý đánh giá chất lượng
   async getAllReviews(pagination?: PaginationParams) {
     const { hasPagination, page, limit, skip, take } = resolvePagination(pagination);
-    const where = { isComplaint: false };
     const [list, total] = await Promise.all([
       this.prisma.review.findMany({
-        where,
         include: {
           parent: { select: { fullName: true } },
           tutor: { select: { fullName: true } },
@@ -2355,7 +2327,7 @@ export class CrmService {
         orderBy: { createdAt: 'desc' },
         ...(hasPagination ? { skip, take } : {}),
       }),
-      hasPagination ? this.prisma.review.count({ where }) : Promise.resolve(0),
+      hasPagination ? this.prisma.review.count() : Promise.resolve(0),
     ]);
     return hasPagination ? buildPaginatedResponse(list, total, page, limit) : list;
   }
@@ -2365,7 +2337,6 @@ export class CrmService {
     return this.prisma.review.findMany({
       where: {
         status: ReviewStatus.VISIBLE,
-        isComplaint: false,
         isFeatured: true,
       },
       select: {
@@ -2402,9 +2373,7 @@ export class CrmService {
           ...(nextStatus === ReviewStatus.HIDDEN ? { isFeatured: false } : {}),
         },
       });
-      if (!review.isComplaint) {
-        await this.recalculateTutorRating(tx, review.tutorId);
-      }
+      await this.recalculateTutorRating(tx, review.tutorId);
       return updated;
     });
   }
@@ -2473,12 +2442,6 @@ export class CrmService {
             id: true,
             fullName: true,
             user: { select: { phone: true } },
-          },
-        },
-        parent: {
-          select: {
-            id: true,
-            fullName: true,
           },
         },
         class: {
