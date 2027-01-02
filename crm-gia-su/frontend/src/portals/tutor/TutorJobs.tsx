@@ -1937,9 +1937,23 @@ export default function TutorJobs({
                   <p className="flex items-start gap-1.5">
                     <span className="text-gray-400 shrink-0">Địa chỉ:</span>
                     <span className="font-medium text-[#566a7f]">
-                      {isPaid
-                        ? detailReq.parent?.address || `${detailReq.parent?.district || ''}, ${detailReq.parent?.province || ''}`
-                        : `${detailReq.parent?.district || ''}, ${detailReq.parent?.province || ''} ***`}
+                      {(() => {
+                        if (detailReq.learningMode === 'ONLINE') {
+                          return 'Học trực tuyến (Online)';
+                        }
+                        const clean = (v?: string | null) => {
+                          const s = (v || '').trim();
+                          return s && s.toLowerCase() !== 'chưa cập nhật' ? s : '';
+                        };
+                        const reqAddr = clean(detailReq.address) || clean(detailReq.parent?.address);
+                        const dist = clean(detailReq.district) || clean(detailReq.parent?.district);
+                        const prov = clean(detailReq.province) || clean(detailReq.parent?.province);
+                        const areaStr = [dist, prov].filter(Boolean).join(', ');
+                        if (isPaid) {
+                          return [reqAddr, areaStr].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ cụ thể';
+                        }
+                        return areaStr ? `${areaStr} ***` : 'Chưa cập nhật khu vực ***';
+                      })()}
                     </span>
                   </p>
                 </div>

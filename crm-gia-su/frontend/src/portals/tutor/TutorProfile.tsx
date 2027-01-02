@@ -615,7 +615,7 @@ export default function TutorProfile() {
 
   const handleDeleteSubject = async (id: string) => {
     try {
-      await api.delete(`/api/v1/crm/tutor/subjects/${id}`);
+      await api.delete(`/api/v1/crm/tutor/subjects/${encodeURIComponent(id)}`);
       setSubjects((prev) => prev.filter((s) => s.id !== id));
       toast.success('Đã xóa môn dạy');
       await fetchChangeRequests();
@@ -1442,10 +1442,31 @@ export default function TutorProfile() {
                     )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <FieldView label="Khu vực dạy (Tỉnh / Thành phố)" value={formA.province} />
-                    <div className="sm:col-span-2">
-                      <FieldView label="Địa chỉ hiện tại" value={formA.currentAddress} />
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <FieldView label="Khu vực dạy (Tỉnh / Thành phố)" value={formA.province} />
+                      <div className="sm:col-span-2">
+                        <FieldView label="Địa chỉ hiện tại" value={formA.currentAddress} />
+                      </div>
+                    </div>
+                    <div className="pt-2 border-t border-slate-100">
+                      <div className="text-[11px] text-slate-400 font-medium mb-1.5">
+                        Quận / Huyện ưu tiên nhận dạy tại nhà
+                      </div>
+                      {formA.teachingAreas.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {formA.teachingAreas.map((dist) => (
+                            <span
+                              key={dist}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200/80 text-indigo-700 text-xs font-semibold"
+                            >
+                              {dist}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-xs text-slate-400 italic">Chưa chọn quận/huyện ưu tiên</div>
+                      )}
                     </div>
                   </div>
                 )}

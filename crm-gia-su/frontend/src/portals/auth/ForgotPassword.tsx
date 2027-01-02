@@ -45,6 +45,13 @@ export default function ForgotPassword() {
     return validatePhone(phone);
   };
 
+  const normalizeIdentifier = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (trimmed.includes('@')) return trimmed.toLowerCase();
+    const digits = trimmed.replace(/\D/g, '');
+    return digits.startsWith('84') && digits.length === 11 ? `0${digits.slice(2)}` : digits;
+  };
+
   const requestResetOtp = async () => {
     const idErr = validateIdentifierInput(identifier);
     if (idErr) {
@@ -54,8 +61,8 @@ export default function ForgotPassword() {
     setError(null);
     setLoading(true);
     try {
-      const trimmed = identifier.trim();
-      const res = await api.post('/api/v1/auth/forgot-password', { identifier: trimmed });
+      const normalized = normalizeIdentifier(identifier);
+      const res = await api.post('/api/v1/auth/forgot-password', { identifier: normalized });
       setOtpNotice(
         res.data?.message ||
           'Nếu tài khoản tồn tại và đã liên kết Email, mã OTP 6 chữ số đã được gửi về hộp thư (hiệu lực 5 phút).',
@@ -94,7 +101,7 @@ export default function ForgotPassword() {
     setLoading(true);
     try {
       const res = await api.post('/api/v1/auth/reset-password', {
-        identifier: identifier.trim(),
+        identifier: normalizeIdentifier(identifier),
         otp: otpCode.trim(),
         newPassword,
       });

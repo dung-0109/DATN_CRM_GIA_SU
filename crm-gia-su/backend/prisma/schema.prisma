@@ -612,6 +612,7 @@ model Review {
   tutor  Tutor  @relation(fields: [tutorId], references: [id])
   parent Parent @relation(fields: [parentId], references: [id])
 
+  @@unique([classId, parentId])
   @@index([tutorId, status])
   @@index([classId])
   @@map("reviews")

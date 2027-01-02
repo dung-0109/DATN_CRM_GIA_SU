@@ -506,7 +506,7 @@ export default function AdminTutorDetail({
         >
           <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
         </button>
-        {tutor && tutor.approvalStatus !== 'REJECTED' && (
+        {tutor && tutor.approvalStatus !== 'APPROVED' && tutor.approvalStatus !== 'REJECTED' && (
           <button
             type="button"
             onClick={() => setReviewModal({ isOpen: true, status: 'REJECTED', reason: '', sections: [] })}
@@ -515,7 +515,7 @@ export default function AdminTutorDetail({
             <XCircle size={14} /> Từ chối
           </button>
         )}
-        {tutor && tutor.approvalStatus !== 'REJECTED' && (
+        {tutor && tutor.approvalStatus !== 'APPROVED' && tutor.approvalStatus !== 'REJECTED' && (
           <button
             type="button"
             onClick={() => setReviewModal({ isOpen: true, status: 'NEED_UPDATE', reason: '', sections: [] })}

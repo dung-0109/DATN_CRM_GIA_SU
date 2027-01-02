@@ -318,10 +318,12 @@ export default function RequestTutor() {
     setSelectedSlots((prev) => sortSlotsByWeekday(Array.from(new Set([...prev, ...weekendSlots]))));
   };
 
-  const computeEndTime = (startHM: string, durationMins: number) => {
+  const computeEndTime = (startHM: string, durationMins: number): string | null => {
     const [h, m] = (startHM || '17:00').split(':').map(Number);
-    const total = (isNaN(h) ? 17 : h) * 60 + (isNaN(m) ? 0 : m) + durationMins;
-    const endH = Math.floor(total / 60) % 24;
+    const startTotal = (isNaN(h) ? 17 : h) * 60 + (isNaN(m) ? 0 : m);
+    const total = startTotal + durationMins;
+    if (total > 23 * 60 + 59) return null;
+    const endH = Math.floor(total / 60);
     const endM = total % 60;
     return `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
   };
@@ -335,6 +337,11 @@ export default function RequestTutor() {
   const addCustomTimeSlots = () => {
     if (customDays.length === 0 || !customStartTime) return;
     const endTime = computeEndTime(customStartTime, sessionDurationMinutes);
+    if (!endTime) {
+      setError(`Khung giờ bắt đầu ${customStartTime} với thời lượng ${sessionDurationMinutes} phút vượt quá 23:59 trong ngày. Vui lòng chọn giờ bắt đầu sớm hơn.`);
+      return;
+    }
+    setError(null);
     const newSlots = customDays.map((d) => `${d} (${customStartTime} - ${endTime})`);
     setSelectedSlots((prev) => sortSlotsByWeekday(Array.from(new Set([...prev, ...newSlots]))));
     setCustomDays([]);
@@ -979,20 +986,27 @@ export default function RequestTutor() {
                               onChange={(e) => setCustomStartTime(e.target.value)}
                               className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
                             />
-                            <span className="text-xs font-semibold text-slate-500">
-                              &rarr; Đến:{' '}
-                              <strong className="text-indigo-700">
-                                {computeEndTime(customStartTime, sessionDurationMinutes)}
-                              </strong>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={addCustomTimeSlots}
-                              disabled={customDays.length === 0}
-                              className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold rounded-lg transition-all cursor-pointer"
-                            >
-                              + Thêm vào lịch
-                            </button>
+                            {(() => {
+                              const endPreview = computeEndTime(customStartTime, sessionDurationMinutes);
+                              return (
+                                <>
+                                  <span className="text-xs font-semibold text-slate-500">
+                                    &rarr; Đến:{' '}
+                                    <strong className={endPreview ? 'text-indigo-700' : 'text-rose-600'}>
+                                      {endPreview || 'Vượt 23:59'}
+                                    </strong>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={addCustomTimeSlots}
+                                    disabled={customDays.length === 0 || !endPreview}
+                                    className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold rounded-lg transition-all cursor-pointer"
+                                  >
+                                    + Thêm vào lịch
+                                  </button>
+                                </>
+                              );
+                            })()}
                           </div>
                         </div>
 

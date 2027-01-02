@@ -259,7 +259,7 @@ export default function AdminRequestDetail({
                 {r?.tutorOfficialAccepted === false ? 'Phân xử cọc (GS từ chối lớp)' : 'Phân xử dạy thử'}
               </button>
             )}
-            {r && r.status !== 'MATCHED' && r.status !== 'CANCELLED' && activeApps.length > 0 && (
+            {r && r.status !== 'MATCHED' && r.status !== 'CANCELLED' && !r.clientApprovedAt && !r.depositPaid && !r.depositReceiptUrl && activeApps.length > 0 && (
               <button
                 type="button"
                 onClick={() => navigate(`/admin/requests/${r.id}/candidates`)}
@@ -524,7 +524,7 @@ export default function AdminRequestDetail({
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                 <Users size={14} className="text-indigo-500" /> Gia sư đã ứng tuyển ({activeApps.length}/{apps.length})
               </h2>
-              {r.status !== 'MATCHED' && r.status !== 'CANCELLED' && activeApps.length > 0 && (
+              {r.status !== 'MATCHED' && r.status !== 'CANCELLED' && !r.clientApprovedAt && !r.depositPaid && !r.depositReceiptUrl && activeApps.length > 0 && (
                 <button
                   type="button"
                   onClick={() => navigate(`/admin/requests/${r.id}/candidates`)}
@@ -616,14 +616,18 @@ export default function AdminRequestDetail({
                       </button>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                          ta.adminVerdict === 'FAILED_TUTOR_FAULT'
-                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                            : 'bg-sky-50 text-sky-700 border-sky-200'
+                          ta.clientPassed === true && !ta.adminVerdict
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : ta.adminVerdict === 'FAILED_TUTOR_FAULT'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-sky-50 text-sky-700 border-sky-200'
                         }`}
                       >
-                        {ta.adminVerdict === 'FAILED_TUTOR_FAULT'
-                          ? 'Lỗi gia sư (Giữ cọc, -15 Karma)'
-                          : 'Không lỗi gia sư (Hoàn 100% cọc)'}
+                        {ta.clientPassed === true && !ta.adminVerdict
+                          ? 'Dạy thử đạt — Đã chốt lớp'
+                          : ta.adminVerdict === 'FAILED_TUTOR_FAULT'
+                            ? 'Lỗi gia sư (Giữ cọc, -15 Karma)'
+                            : 'Không lỗi gia sư (Hoàn 100% cọc)'}
                       </span>
                     </div>
                     {ta.clientFeedback && <div className="text-slate-600 italic">NX phụ huynh: “{ta.clientFeedback}”</div>}

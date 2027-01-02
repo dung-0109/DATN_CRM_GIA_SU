@@ -283,41 +283,92 @@ export default function TutorAttendance() {
     return null;
   };
 
-  // Chỉ cho phép điểm danh khi đã đến trước giờ bắt đầu tối đa 30 phút (khớp backend)
-  const getAttendanceWindow = (session: any): { canAttend: boolean; reason: string } => {
+  const getSessionDurationMinutes = (session: any, cls?: any): number => {
+    if (session?.actualStart && session?.actualEnd) {
+      const dur = Math.round(
+        (new Date(session.actualEnd).getTime() - new Date(session.actualStart).getTime()) / 60000,
+      );
+      if (dur >= 30 && dur <= 360) return dur;
+    }
+    const raw = session?.scheduledTime || session?.sessionDate;
+    const d = raw ? new Date(raw) : null;
+    const targetCls = cls || session?.classInfo || classes.find((c: any) => c.id === session?.classId);
+    const isMakeupSession = Boolean(
+      session?.isMakeup ||
+        session?.status === 'MAKEUP' ||
+        session?.tutorNotes?.includes('Dạy bù') ||
+        session?.lessonSummary?.includes('Dạy bù'),
+    );
+    if (!isMakeupSession && d && !isNaN(d.getTime()) && targetCls?.classSchedules?.length > 0) {
+      const dayOfWeek = d.getDay();
+      const dHM = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const matchedSch =
+        targetCls.classSchedules.find((cs: any) => {
+          const dayMatch = cs.dayOfWeek === 8 || cs.dayOfWeek === 0 ? dayOfWeek === 0 : cs.dayOfWeek === dayOfWeek + 1;
+          return dayMatch && cs.slotStart === dHM;
+        }) ||
+        targetCls.classSchedules.find((cs: any) =>
+          cs.dayOfWeek === 8 || cs.dayOfWeek === 0 ? dayOfWeek === 0 : cs.dayOfWeek === dayOfWeek + 1,
+        );
+      if (matchedSch?.slotStart && matchedSch?.slotEnd) {
+        const [sh, sm] = matchedSch.slotStart.split(':').map(Number);
+        const [eh, em] = matchedSch.slotEnd.split(':').map(Number);
+        const dur = eh * 60 + em - (sh * 60 + sm);
+        if (dur >= 30 && dur <= 360) return dur;
+      }
+    }
+    return 90;
+  };
+
+  // Khớp chính xác cửa sổ điểm danh backend: mở từ (giờ kết thúc - 30 phút) đến tối đa 48 giờ sau giờ kết thúc
+  const getAttendanceWindow = (session: any, cls?: any): { canAttend: boolean; reason: string } => {
     const raw = session?.scheduledTime || session?.sessionDate;
     if (!raw) return { canAttend: true, reason: '' };
     const startMs = new Date(raw).getTime();
     if (isNaN(startMs)) return { canAttend: true, reason: '' };
-    const openAtMs = startMs - 30 * 60 * 1000;
-    if (Date.now() < openAtMs) {
+    const durMins = getSessionDurationMinutes(session, cls);
+    const endMs = startMs + durMins * 60 * 1000;
+    const openAtMs = endMs - 30 * 60 * 1000;
+    const closeAtMs = endMs + 48 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    if (nowMs < openAtMs) {
       const openDate = new Date(openAtMs);
       const hh = String(openDate.getHours()).padStart(2, '0');
       const mm = String(openDate.getMinutes()).padStart(2, '0');
       const dd = String(openDate.getDate()).padStart(2, '0');
       const mo = String(openDate.getMonth() + 1).padStart(2, '0');
-      return { canAttend: false, reason: `Chưa đến giờ học — mở điểm danh từ ${hh}:${mm} ngày ${dd}/${mo}` };
+      return {
+        canAttend: false,
+        reason: `Chưa đến giờ xác nhận hoàn thành — mở điểm danh từ ${hh}:${mm} ngày ${dd}/${mo}`,
+      };
+    }
+    if (nowMs > closeAtMs) {
+      return {
+        canAttend: false,
+        reason: 'Đã quá hạn 48 giờ điểm danh bổ sung kể từ khi buổi học kết thúc',
+      };
     }
     return { canAttend: true, reason: '' };
   };
 
   const openQuickAttendModal = (session: any | null, classObj: any | null) => {
+    const cls = classObj || session?.classInfo || classes[0];
     if (session) {
-      const win = getAttendanceWindow(session);
+      const win = getAttendanceWindow(session, cls);
       if (!win.canAttend) {
         toast.error(win.reason);
         return;
       }
     }
-    const cls = classObj || session?.classInfo || classes[0];
     if (!cls) return;
     const raw = session?.scheduledTime || session?.sessionDate;
     const d = raw ? new Date(raw) : new Date();
     const dateIso = toLocalDateKey(d);
+    const durMins = session ? getSessionDurationMinutes(session, cls) : 90;
     const startHM = session
       ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
       : '19:30';
-    const endD = new Date(d.getTime() + 90 * 60 * 1000);
+    const endD = new Date(d.getTime() + durMins * 60 * 1000);
     const endHM = session
       ? `${String(endD.getHours()).padStart(2, '0')}:${String(endD.getMinutes()).padStart(2, '0')}`
       : '21:00';
@@ -667,7 +718,7 @@ export default function TutorAttendance() {
                       {formatSessionTimeSlot(detailSession, detailClass)}
                     </span>
                     <span className="text-slate-500 text-[10px] block font-medium">
-                      Thời lượng cố định: 90 phút (1 ca)
+                      Thời lượng buổi học: {getSessionDurationMinutes(detailSession, detailClass)} phút (1 ca)
                     </span>
                   </div>
 

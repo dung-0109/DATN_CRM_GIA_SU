@@ -286,6 +286,11 @@ export class ClassesService {
     const mmStr = String(month).padStart(2, '0');
 
     const createdCount = await this.prisma.$transaction(async (tx) => {
+      // Khóa dòng Class trong transaction để chặn 2 request sinh lịch đồng thời tạo 2× Session trùng
+      if (typeof (tx as any).$queryRaw === 'function') {
+        await (tx as any).$queryRaw`SELECT id FROM "classes" WHERE id = ${classId} FOR UPDATE`;
+      }
+
       const existingSessions = await tx.session.findMany({
         where: {
           classId,

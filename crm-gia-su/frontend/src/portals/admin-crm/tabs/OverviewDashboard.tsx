@@ -164,6 +164,8 @@ interface OverviewDashboardProps {
   newRequestsCount: number;
   onNavigateTab: (tab: any) => void;
   onOpenRefundSlips?: () => void;
+  onOpenWarrantyRequests?: () => void;
+  onOpenSessionDisputes?: () => void;
   onOpenRequestDetail?: (requestId: string) => void;
   onOpenClassDetail: (classId: string) => void;
   onOpenTutorDetail: (tutor: any) => void;
@@ -187,6 +189,8 @@ export default function OverviewDashboard({
   newRequestsCount,
   onNavigateTab,
   onOpenRefundSlips,
+  onOpenWarrantyRequests,
+  onOpenSessionDisputes,
   onOpenRequestDetail,
   onOpenClassDetail,
   onOpenTutorDetail,
@@ -204,7 +208,10 @@ export default function OverviewDashboard({
         stats?.totalRevenue ??
         0,
     );
-    const totalHolding = Math.max(0, totalCollected - totalRefunded - totalCenterRev);
+    const totalHolding =
+      escrowStats?.totalHoldingDeposit !== undefined && escrowStats?.totalHoldingDeposit !== null
+        ? Math.max(0, Number(escrowStats.totalHoldingDeposit))
+        : Math.max(0, totalCollected - totalRefunded - totalCenterRev);
 
     const approvedTutors = tutors.filter((t) => t.approvalStatus === 'APPROVED').length;
     const teachingClasses = classes.filter((c) => c.status === 'TEACHING').length;
@@ -492,6 +499,12 @@ export default function OverviewDashboard({
             else if (metrics.pendingRefunds > 0) {
               if (onOpenRefundSlips) onOpenRefundSlips();
               else onNavigateTab('reports');
+            } else if (metrics.pendingWarranty > 0) {
+              if (onOpenWarrantyRequests) onOpenWarrantyRequests();
+              else onNavigateTab('classes');
+            } else if (metrics.pendingDisputes > 0) {
+              if (onOpenSessionDisputes) onOpenSessionDisputes();
+              else onNavigateTab('disputes');
             } else onNavigateTab('disputes');
           }}
           className={`text-left p-4 rounded-2xl border shadow-xs transition-all cursor-pointer flex flex-col justify-between gap-2 ${

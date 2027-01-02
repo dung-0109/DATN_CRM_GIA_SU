@@ -30,13 +30,21 @@ export class KarmaService {
 
   async adjustKarma(input: AdjustKarmaInput, txClient?: any) {
     const execute = async (db: any) => {
-      const tutor = await db.tutor.findUnique({
-        where: { id: input.tutorId },
-        select: { karmaScore: true },
-      });
-      if (!tutor) return null;
+      let prevScore: number | null = null;
+      if (typeof db.$queryRaw === 'function') {
+        const rows: Array<{ karma_score: number | null }> =
+          await db.$queryRaw`SELECT karma_score FROM "tutors" WHERE id = ${input.tutorId} FOR UPDATE`;
+        if (!rows || rows.length === 0) return null;
+        prevScore = Number(rows[0].karma_score ?? 100);
+      } else {
+        const tutor = await db.tutor.findUnique({
+          where: { id: input.tutorId },
+          select: { karmaScore: true },
+        });
+        if (!tutor) return null;
+        prevScore = Number(tutor.karmaScore ?? 100);
+      }
 
-      const prevScore = Number(tutor.karmaScore ?? 100);
       const nextScore = Math.min(150, Math.max(0, prevScore + input.delta));
       const actualDelta = nextScore - prevScore;
 

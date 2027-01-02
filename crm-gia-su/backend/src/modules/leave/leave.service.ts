@@ -247,7 +247,7 @@ export class LeaveService {
         });
       }
 
-      // 3. Tự động tạo buổi dạy bù mới ở trạng thái SCHEDULED
+      // 3. Tự động tạo buổi dạy bù mới ở trạng thái SCHEDULED (hoặc giảm remainingSessions nếu nghỉ không bù)
       if (leave.rescheduleSuggested) {
         await tx.session.create({
           data: {
@@ -256,6 +256,11 @@ export class LeaveService {
             status: SessionStatus.SCHEDULED,
             tutorNotes: `Dạy bù cho buổi học ngày ${this.formatVnDate(leave.session.scheduledTime)} bị huỷ do Gia sư nghỉ`,
           },
+        });
+      } else if (tx.class?.updateMany) {
+        await tx.class.updateMany({
+          where: { id: leave.session.classId, remainingSessions: { gt: 0 } },
+          data: { remainingSessions: { decrement: 1 } },
         });
       }
 
@@ -458,7 +463,7 @@ export class LeaveService {
         });
       }
 
-      // 3. Tự động tạo buổi dạy bù mới ở trạng thái SCHEDULED
+      // 3. Tự động tạo buổi dạy bù mới ở trạng thái SCHEDULED (hoặc giảm remainingSessions nếu nghỉ không bù)
       if (leave.rescheduledTo) {
         await tx.session.create({
           data: {
@@ -467,6 +472,11 @@ export class LeaveService {
             status: SessionStatus.SCHEDULED,
             tutorNotes: `Dạy bù cho buổi học ngày ${this.formatVnDate(leave.session.scheduledTime)} bị huỷ do Học sinh nghỉ`,
           },
+        });
+      } else if (tx.class?.updateMany) {
+        await tx.class.updateMany({
+          where: { id: leave.session.classId, remainingSessions: { gt: 0 } },
+          data: { remainingSessions: { decrement: 1 } },
         });
       }
 

@@ -11,6 +11,7 @@ export interface TutorSnapshot {
   hometown?: string;
   voiceAccent?: string;
   province?: string;
+  teachingAreas?: string[];
   currentAddress?: string;
   experience?: string;
   achievements?: string;
@@ -91,6 +92,11 @@ const TEXT_FIELDS: Array<{ key: keyof TutorSnapshot; label: string; format?: (v:
   { key: 'hometown', label: 'Quê quán' },
   { key: 'voiceAccent', label: 'Giọng nói' },
   { key: 'province', label: 'Khu vực dạy (Tỉnh / TP)' },
+  {
+    key: 'teachingAreas',
+    label: 'Quận / Huyện ưu tiên dạy',
+    format: (v) => (Array.isArray(v) && v.length > 0 ? v.join(', ') : '—'),
+  },
   { key: 'currentAddress', label: 'Địa chỉ hiện tại' },
   { key: 'experience', label: 'Kinh nghiệm gia sư & dạy học' },
   { key: 'achievements', label: 'Thành tích học tập & dạy học' },

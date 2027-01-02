@@ -245,6 +245,7 @@ describe('Concurrency, State Machine & Đối soát học phí tháng', () => {
             .mockResolvedValueOnce({
               id: 'req-1',
               subject: 'Toán',
+              studentId: 'stu-1',
               sessionsPerWeek: 2,
               status: RequestStatus.CONSULTING,
               proposedTutorId: 'tutor-1',
@@ -252,8 +253,11 @@ describe('Concurrency, State Machine & Đối soát học phí tháng', () => {
               trialCompleted: false,
               trialScheduleTutor: 'Đồng ý',
               trialDate: pastDate,
+              clientTrialPassed: null,
+              tutorOfficialAccepted: null,
             }),
         },
+        classSchedule: { findMany: jest.fn().mockResolvedValue([]) },
         $transaction: jest.fn((cb: any) => cb(txMock)),
       };
       const service = new MatchingService(prismaMock);
@@ -268,7 +272,14 @@ describe('Concurrency, State Machine & Đối soát học phí tháng', () => {
         service.evaluateTrialClient('parent-1', 'req-1', { passed: true }),
       ).rejects.toThrow(/Chưa qua giờ dạy thử/);
 
-      const result = await service.evaluateTrialClient('parent-1', 'req-1', { passed: true });
+      const result = await service.evaluateTrialClient('parent-1', 'req-1', {
+        passed: true,
+        finalSessionsPerWeek: 2,
+        schedules: [
+          { dayOfWeek: 2, slotStart: '19:00', slotEnd: '20:30' },
+          { dayOfWeek: 4, slotStart: '19:00', slotEnd: '20:30' },
+        ],
+      });
       expect(result.pendingTutorConfirmation).toBe(true);
       expect(txMock.tutorRequest.update).toHaveBeenCalledWith(
         expect.objectContaining({

@@ -383,7 +383,7 @@ export default function MatchingTab(props: MatchingTabProps) {
                             </button>
                           )}
 
-                          {isOpen && appliedCount > 0 && (
+                          {isOpen && appliedCount > 0 && !req.clientApprovedAt && !req.depositPaid && !req.depositReceiptUrl && (
                             <button
                               type="button"
                               onClick={() => onNavigateCandidates(req.id)}

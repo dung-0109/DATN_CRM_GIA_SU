@@ -339,6 +339,7 @@ export class FinanceService {
     classId: string,
     ratePerSession: number,
     tutorRequest?: { depositAmount?: any; sessionsPerWeek?: number | null; finalSessionsPerWeek?: number | null; budgetPerSession?: any } | null,
+    tutorId?: string | null,
   ) {
     const sessions = await this.prisma.session.findMany({
       where: { classId, deletedAt: null },
@@ -356,10 +357,21 @@ export class FinanceService {
     const sessionsPerWeek = Number(tutorRequest?.finalSessionsPerWeek || tutorRequest?.sessionsPerWeek || 2);
     const firstMonthTargetSessions = Math.max(1, sessionsPerWeek * 4);
     const taughtCount = confirmedCount + attendedCount;
-    const baseDeposit = Number(
+    const rawDeposit = Number(
       tutorRequest?.depositAmount ??
         calculateDepositAmount(Number(tutorRequest?.budgetPerSession || cleanRate), sessionsPerWeek),
     );
+    const priorRefundAgg = this.prisma.refundSlip?.aggregate
+      ? await this.prisma.refundSlip.aggregate({
+          _sum: { amount: true },
+          where: {
+            classId,
+            ...(tutorId ? { tutorId } : {}),
+          },
+        })
+      : null;
+    const priorRefundedAmount = Number(priorRefundAgg?._sum?.amount ?? 0);
+    const baseDeposit = Math.max(0, rawDeposit - priorRefundedAmount);
     const isWithinFirstMonthQuota = taughtCount < firstMonthTargetSessions && baseDeposit > 0;
     const suggestedRefundAmount = isWithinFirstMonthQuota
       ? Math.round((baseDeposit * (firstMonthTargetSessions - taughtCount)) / firstMonthTargetSessions)
@@ -374,6 +386,7 @@ export class FinanceService {
       firstMonthTargetSessions,
       taughtCount,
       baseDeposit,
+      priorRefundedAmount,
       isWithinFirstMonthQuota,
       suggestedRefundAmount,
     };
@@ -423,9 +436,25 @@ export class FinanceService {
 
     if (params.createRefundSlip && Number(params.refundAmount || 0) > 0) {
       const cleanAmount = Math.round(Number(params.refundAmount));
-      if (params.maxDepositAmount && params.maxDepositAmount > 0 && cleanAmount > params.maxDepositAmount) {
+      const priorRefundAgg = tx.refundSlip?.aggregate
+        ? await tx.refundSlip.aggregate({
+            _sum: { amount: true },
+            where: {
+              classId: params.classId,
+              tutorId: params.tutorId,
+            },
+          })
+        : null;
+      const priorRefunded = Number(priorRefundAgg?._sum?.amount ?? 0);
+      const effectiveMaxDeposit =
+        params.maxDepositAmount && params.maxDepositAmount > 0
+          ? Math.max(0, Math.round(params.maxDepositAmount - priorRefunded))
+          : 0;
+      if (params.maxDepositAmount && params.maxDepositAmount > 0 && cleanAmount > effectiveMaxDeposit) {
         throw new BadRequestException(
-          `Số tiền hoàn cọc (${cleanAmount.toLocaleString('vi-VN')} đ) không được vượt quá tiền cọc gốc (${params.maxDepositAmount.toLocaleString('vi-VN')} đ)`,
+          priorRefunded > 0
+            ? `Số tiền hoàn cọc (${cleanAmount.toLocaleString('vi-VN')} đ) vượt quá phần cọc còn lại có thể hoàn (${effectiveMaxDeposit.toLocaleString('vi-VN')} đ; đã hoàn trước đó ${priorRefunded.toLocaleString('vi-VN')} đ)`
+            : `Số tiền hoàn cọc (${cleanAmount.toLocaleString('vi-VN')} đ) không được vượt quá tiền cọc gốc (${effectiveMaxDeposit.toLocaleString('vi-VN')} đ)`,
         );
       }
       const defaultBank = await tx.tutorBankAccount.findFirst({
@@ -747,6 +776,7 @@ export class FinanceService {
       classId,
       Number(targetClass.tutorWageRate || targetClass.hourlyRate || 0),
       targetClass.tutorRequest,
+      targetClass.tutorId,
     );
 
     if (!pending) {
@@ -950,6 +980,7 @@ export class FinanceService {
           claim.classId,
           Number(claim.class.tutorWageRate || claim.class.hourlyRate || 0),
           claim.class.tutorRequest,
+          claim.class.tutorId,
         );
         return {
           ...claim.class,
@@ -1604,49 +1635,69 @@ export class FinanceService {
   // Cron 72h: Tự động hoàn tất phiếu hoàn cọc quá hạn xác nhận nếu gia sư không khiếu nại
   async autoCompleteTransferredRefundSlips() {
     const now = new Date();
-    const overdueSlips = this.prisma.refundSlip.findMany
-      ? await this.prisma.refundSlip.findMany({
-          where: {
-            status: RefundStatus.TRANSFERRED,
-            autoCompleteDeadline: { lte: now },
-          },
-          select: { id: true, tutorId: true, amount: true, classId: true, tutorRequestId: true },
-        })
-      : [];
+    if (!this.prisma.refundSlip.findMany) {
+      const res = await this.prisma.refundSlip.updateMany({
+        where: {
+          status: RefundStatus.TRANSFERRED,
+          autoCompleteDeadline: { lte: now },
+        },
+        data: {
+          status: RefundStatus.COMPLETED,
+          confirmedAt: now,
+        },
+      });
+      return {
+        completedCount: res.count,
+        message:
+          res.count > 0
+            ? `Đã tự động hoàn tất ${res.count} phiếu hoàn cọc quá hạn 72h.`
+            : 'Không có phiếu hoàn cọc nào quá hạn 72h cần tự hoàn tất.',
+      };
+    }
 
-    const res = await this.prisma.refundSlip.updateMany({
+    const overdueSlips = await this.prisma.refundSlip.findMany({
       where: {
         status: RefundStatus.TRANSFERRED,
         autoCompleteDeadline: { lte: now },
       },
-      data: {
-        status: RefundStatus.COMPLETED,
-        confirmedAt: now,
-      },
+      select: { id: true, tutorId: true, amount: true, classId: true, tutorRequestId: true },
     });
 
-    if (overdueSlips.length > 0 && res.count > 0) {
-      for (const slip of overdueSlips) {
-        await this.markRefundTransactionSuccessful(this.prisma, slip);
-        if (this.prisma.notification?.create) {
-          await this.prisma.notification.create({
-            data: {
-              userId: slip.tutorId,
-              type: NotificationType.WALLET_UPDATE,
-              title: `Tự động hoàn tất phiếu hoàn cọc #${slip.id.slice(0, 8).toUpperCase()}`,
-              content: `Sau 72 giờ kể từ khi trung tâm chuyển khoản hoàn cọc ${Number(slip.amount).toLocaleString('vi-VN')} đ không có khiếu nại, phiếu đã tự động chuyển sang Hoàn tất.`,
-              deepLink: '/tutor/refund-slips',
-            },
-          });
-        }
+    let completedCount = 0;
+    for (const slip of overdueSlips) {
+      const singleRes = await this.prisma.refundSlip.updateMany({
+        where: {
+          id: slip.id,
+          status: RefundStatus.TRANSFERRED,
+          autoCompleteDeadline: { lte: now },
+        },
+        data: {
+          status: RefundStatus.COMPLETED,
+          confirmedAt: now,
+        },
+      });
+      if (singleRes.count === 0) continue;
+
+      completedCount++;
+      await this.markRefundTransactionSuccessful(this.prisma, slip);
+      if (this.prisma.notification?.create) {
+        await this.prisma.notification.create({
+          data: {
+            userId: slip.tutorId,
+            type: NotificationType.WALLET_UPDATE,
+            title: `Tự động hoàn tất phiếu hoàn cọc #${slip.id.slice(0, 8).toUpperCase()}`,
+            content: `Sau 72 giờ kể từ khi trung tâm chuyển khoản hoàn cọc ${Number(slip.amount).toLocaleString('vi-VN')} đ không có khiếu nại, phiếu đã tự động chuyển sang Hoàn tất.`,
+            deepLink: '/tutor/refund-slips',
+          },
+        });
       }
     }
 
     return {
-      completedCount: res.count,
+      completedCount,
       message:
-        res.count > 0
-          ? `Đã tự động hoàn tất ${res.count} phiếu hoàn cọc quá hạn 72h.`
+        completedCount > 0
+          ? `Đã tự động hoàn tất ${completedCount} phiếu hoàn cọc quá hạn 72h.`
           : 'Không có phiếu hoàn cọc nào quá hạn 72h cần tự hoàn tất.',
     };
   }

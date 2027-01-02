@@ -405,7 +405,10 @@ describe('Wave 1-4 Critical Fixes Verification Suite', () => {
       const karmaMock: any = { adjustKarma: jest.fn().mockResolvedValue({}) };
       const txMock: any = {
         classApplication: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-        tutorRequest: { update: jest.fn().mockResolvedValue({ id: 'req-1', status: RequestStatus.PUBLISHED }) },
+        tutorRequest: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          findUnique: jest.fn().mockResolvedValue({ id: 'req-1', status: RequestStatus.PUBLISHED }),
+        },
         notification: { create: jest.fn().mockResolvedValue({}) },
       };
       const prismaMock: any = {

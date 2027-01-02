@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   RefreshCw,
   Search,
@@ -18,6 +18,10 @@ const REASON_META: Record<string, { label: string; badge: string }> = {
   TRIAL_FAIL_NO_FAULT: {
     label: 'Dạy thử không đạt',
     badge: 'bg-violet-50 text-violet-700 border-violet-200',
+  },
+  OFFICIAL_REJECT_NO_FAULT: {
+    label: 'GS từ chối chốt lớp',
+    badge: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
   },
   REDUCE_SESSIONS: {
     label: 'Giảm số buổi',
@@ -46,6 +50,12 @@ const TXN_META: Record<string, { label: string; cls: string; sign: '+' | '-' | '
   FEE_CONFIRMED: { label: 'Chốt phí kết nối', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200', sign: '+' },
   FORFEITED: { label: 'Giữ cọc (Lỗi GS)', cls: 'bg-purple-50 text-purple-700 border-purple-200', sign: '+' },
   DEPOSIT_REFUNDED: { label: 'Hoàn cọc gia sư', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', sign: '-' },
+};
+
+const TXN_STATUS_META: Record<string, { label: string; cls: string }> = {
+  SUCCESSFUL: { label: 'Thành công', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  PENDING: { label: 'Đang chờ', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  FAILED: { label: 'Thất bại / Hủy', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
 };
 
 const getReasonMeta = (type?: string) =>
@@ -110,6 +120,7 @@ export interface FinanceTabProps {
 }
 
 export default function FinanceTab(props: FinanceTabProps) {
+  const [txnStatusFilter, setTxnStatusFilter] = useState<'ALL' | 'SUCCESSFUL' | 'PENDING' | 'FAILED'>('ALL');
   const {
     loading,
     financeSubTab,
@@ -226,6 +237,7 @@ export default function FinanceTab(props: FinanceTabProps) {
           >
             <option value="ALL">Tất cả lý do hoàn</option>
             <option value="TRIAL_FAIL_NO_FAULT">Dạy thử không đạt</option>
+            <option value="OFFICIAL_REJECT_NO_FAULT">GS từ chối chốt lớp</option>
             <option value="REDUCE_SESSIONS">Giảm số buổi</option>
             <option value="PARENT_CANCELLED_AFTER_DEPOSIT">PH hủy yêu cầu</option>
             <option value="EARLY_CLASS_END_NO_FAULT">Hủy / Đổi GS sớm</option>
@@ -435,7 +447,10 @@ export default function FinanceTab(props: FinanceTabProps) {
       0,
   );
   const totalRefunded = Number(escrowStats?.totalDepositRefunded ?? escrowStats?.totalRefundedDeposit ?? 0);
-  const totalHolding = Math.max(0, totalCollected - totalRevenue - totalRefunded);
+  const totalHolding =
+    escrowStats?.totalHoldingDeposit !== undefined && escrowStats?.totalHoldingDeposit !== null
+      ? Math.max(0, Number(escrowStats.totalHoldingDeposit))
+      : Math.max(0, totalCollected - totalRevenue - totalRefunded);
   const pendingRefundAmt = refundSlips
     .filter((s) => s.status === 'PENDING_TRANSFER' || s.status === 'TRANSFERRED' || s.status === 'DISPUTED')
     .reduce((sum, s) => sum + Number(s.amount || 0), 0);
@@ -448,6 +463,7 @@ export default function FinanceTab(props: FinanceTabProps) {
   const q = txnSearch.trim().toLowerCase();
   const filteredTxns = adminTransactions.filter((t) => {
     if (txnTypeFilter !== 'ALL' && t.type !== txnTypeFilter) return false;
+    if (txnStatusFilter !== 'ALL' && (t.status || 'SUCCESSFUL') !== txnStatusFilter) return false;
     if (txnMonthFilter && t.createdAt) {
       const d = new Date(t.createdAt);
       const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -467,7 +483,8 @@ export default function FinanceTab(props: FinanceTabProps) {
   const totalTxnPages = Math.max(1, Math.ceil(filteredTxns.length / pageSize));
   const safeTxnPage = Math.min(txnPage, totalTxnPages);
   const pagedTxns = filteredTxns.slice((safeTxnPage - 1) * pageSize, safeTxnPage * pageSize);
-  const hasTxnFilter = txnSearch.trim() !== '' || txnTypeFilter !== 'ALL' || txnMonthFilter !== '';
+  const hasTxnFilter =
+    txnSearch.trim() !== '' || txnTypeFilter !== 'ALL' || txnStatusFilter !== 'ALL' || txnMonthFilter !== '';
 
   return (
     <div className="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-6 space-y-6 text-left">
@@ -638,6 +655,21 @@ export default function FinanceTab(props: FinanceTabProps) {
             <option value="FORFEITED">Giữ cọc (Lỗi GS)</option>
           </select>
 
+          <select
+            aria-label="Lọc theo trạng thái giao dịch"
+            value={txnStatusFilter}
+            onChange={(e) => {
+              setTxnStatusFilter(e.target.value as any);
+              setTxnPage(1);
+            }}
+            className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
+          >
+            <option value="ALL">Mọi trạng thái</option>
+            <option value="SUCCESSFUL">Thành công</option>
+            <option value="PENDING">Đang chờ</option>
+            <option value="FAILED">Thất bại / Hủy</option>
+          </select>
+
           {txnMonthFilter ? (
             <div className="inline-flex items-center gap-1.5">
               <MonthInput
@@ -679,6 +711,7 @@ export default function FinanceTab(props: FinanceTabProps) {
               onClick={() => {
                 setTxnSearch('');
                 setTxnTypeFilter('ALL');
+                setTxnStatusFilter('ALL');
                 setTxnMonthFilter('');
                 setTxnPage(1);
               }}
@@ -703,6 +736,7 @@ export default function FinanceTab(props: FinanceTabProps) {
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
                     <th className="px-3.5 py-3 whitespace-nowrap">Thời gian</th>
                     <th className="px-3 py-3 whitespace-nowrap">Loại giao dịch</th>
+                    <th className="px-3 py-3 whitespace-nowrap">Trạng thái</th>
                     <th className="px-3 py-3 whitespace-nowrap">Gia sư</th>
                     <th className="px-3 py-3 whitespace-nowrap">Lớp / Môn học</th>
                     <th className="px-3 py-3 min-w-[200px]">Diễn giải</th>
@@ -716,17 +750,29 @@ export default function FinanceTab(props: FinanceTabProps) {
                       cls: 'bg-slate-100 text-slate-600 border-slate-200',
                       sign: '' as const,
                     };
+                    const statusKey = txn.status || 'SUCCESSFUL';
+                    const statusMeta = TXN_STATUS_META[statusKey] || {
+                      label: statusKey,
+                      cls: 'bg-slate-100 text-slate-600 border-slate-200',
+                    };
+                    const isFailed = statusKey === 'FAILED';
+                    const isPending = statusKey === 'PENDING';
                     const isOut = meta.sign === '-';
                     const subject = txn.class?.tutorRequest?.subject;
                     const grade = txn.class?.tutorRequest?.grade;
                     return (
-                      <tr key={txn.id} className="hover:bg-slate-50/80 transition-colors">
+                      <tr key={txn.id} className={`hover:bg-slate-50/80 transition-colors ${isFailed ? 'opacity-60' : ''}`}>
                         <td className="px-3.5 py-3 whitespace-nowrap text-slate-600 font-medium">
                           {txn.createdAt ? formatDateTime(txn.createdAt) : '—'}
                         </td>
                         <td className="px-3 py-3 whitespace-nowrap">
                           <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${meta.cls}`}>
                             {meta.label}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusMeta.cls}`}>
+                            {statusMeta.label}
                           </span>
                         </td>
                         <td className="px-3 py-3 whitespace-nowrap">
@@ -763,10 +809,16 @@ export default function FinanceTab(props: FinanceTabProps) {
                         </td>
                         <td
                           className={`px-3.5 py-3 text-right font-mono font-bold whitespace-nowrap ${
-                            isOut ? 'text-emerald-600' : 'text-slate-800'
+                            isFailed
+                              ? 'text-slate-400 line-through'
+                              : isPending
+                                ? 'text-amber-700'
+                                : isOut
+                                  ? 'text-emerald-600'
+                                  : 'text-slate-800'
                           }`}
                         >
-                          {meta.sign}
+                          {isFailed ? '' : meta.sign}
                           {Number(txn.amount || 0).toLocaleString('vi-VN')} đ
                         </td>
                       </tr>

@@ -102,7 +102,9 @@ export default function AdminCRM() {
   );
   const [classesMenuOpen, setClassesMenuOpen] = useState<boolean>(() => queryAdminTab === 'classes');
   const [disputeSubTab, setDisputeSubTabState] = useState<'reviews' | 'disputes'>(() =>
-    queryAdminTab === 'disputes' && queryAdminSub === 'disputes' ? 'disputes' : 'reviews',
+    queryAdminTab === 'disputes' && (queryAdminSub === 'disputes' || queryAdminSub === 'session-disputes')
+      ? 'disputes'
+      : 'reviews',
   );
   const [disputesMenuOpen, setDisputesMenuOpen] = useState<boolean>(() => queryAdminTab === 'disputes');
   const [financeSubTab, setFinanceSubTabState] = useState<'overview' | 'refund-slips'>(() =>
@@ -111,6 +113,30 @@ export default function AdminCRM() {
       : 'overview',
   );
   const [financeMenuOpen, setFinanceMenuOpen] = useState<boolean>(() => queryAdminTab === 'reports');
+
+  // Đồng bộ toàn bộ sub-tab & trạng thái mở submenu khi URL (?tab=...&sub=...) thay đổi
+  useEffect(() => {
+    if (routeTutorId || routeRequestId) return;
+    const resolvedTab = resolveAdminTab(queryAdminTab);
+    if (resolvedTab === 'users') {
+      setUserSubTabState(
+        queryAdminSub === 'tutors' || queryAdminSub === 'parents' || queryAdminSub === 'staff'
+          ? queryAdminSub
+          : 'all',
+      );
+    } else if (resolvedTab === 'classes') {
+      setClassSubTabState(queryAdminSub === 'requests' ? 'requests' : 'list');
+      setClassesMenuOpen(true);
+    } else if (resolvedTab === 'disputes') {
+      setDisputeSubTabState(
+        queryAdminSub === 'disputes' || queryAdminSub === 'session-disputes' ? 'disputes' : 'reviews',
+      );
+      setDisputesMenuOpen(true);
+    } else if (resolvedTab === 'reports') {
+      setFinanceSubTabState(queryAdminSub === 'refund-slips' ? 'refund-slips' : 'overview');
+      setFinanceMenuOpen(true);
+    }
+  }, [queryAdminTab, queryAdminSub, routeTutorId, routeRequestId]);
 
   const setUserSubTab = (sub: 'all' | 'tutors' | 'parents' | 'staff') => {
     setUserSubTabState(sub);
@@ -561,8 +587,19 @@ export default function AdminCRM() {
     const createdMs = r.createdAt ? new Date(r.createdAt).getTime() : nowMs;
     const approvedMs = r.clientApprovedAt ? new Date(r.clientApprovedAt).getTime() : null;
     const isNewOver24h = r.status === 'NEW' && !r.proposedTutorId && nowMs - createdMs > 24 * 3600 * 1000;
-    const isDepositOver24h = Boolean(approvedMs) && !r.depositPaid && r.status !== 'CANCELLED' && nowMs - (approvedMs || nowMs) > 24 * 3600 * 1000;
-    const hasApplicants = (r.classApplications?.length || 0) > 0 && !r.proposedTutorId;
+    const isDepositOver24h =
+      Boolean(approvedMs) &&
+      !r.depositPaid &&
+      !r.depositReceiptUrl &&
+      r.status !== 'CANCELLED' &&
+      r.status !== 'MATCHED' &&
+      nowMs - (approvedMs || nowMs) > 24 * 3600 * 1000;
+    const activeAppCount = (r.classApplications || []).filter((a: any) => a.status !== 'REJECTED').length;
+    const hasApplicants =
+      activeAppCount > 0 &&
+      !r.proposedTutorId &&
+      r.status !== 'CANCELLED' &&
+      r.status !== 'MATCHED';
     const pendingVerdict = Boolean(
       r.depositPaid && (r.clientTrialPassed === false || r.tutorOfficialAccepted === false) && !r.adminTrialVerdict,
     );
@@ -586,18 +623,24 @@ export default function AdminCRM() {
     return matchSearch && matchStatus;
   });
 
-  // Paginated Data
-  const paginatedUsers = filteredUsers.slice((userPage - 1) * pageSize, userPage * pageSize);
-  const paginatedTutors = filteredTutors.slice((tutorPage - 1) * pageSize, tutorPage * pageSize);
-  const paginatedParents = filteredParents.slice((parentPage - 1) * pageSize, parentPage * pageSize);
-  const paginatedRequests = filteredRequests.slice((requestPage - 1) * pageSize, requestPage * pageSize);
-  const paginatedClasses = filteredClasses.slice((classPage - 1) * pageSize, classPage * pageSize);
-
+  // Paginated Data (luôn clamp page theo totalPages để không kẹt trang trắng khi lọc/khóa mục cuối)
   const totalUserPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
   const totalTutorPages = Math.max(1, Math.ceil(filteredTutors.length / pageSize));
   const totalParentPages = Math.max(1, Math.ceil(filteredParents.length / pageSize));
   const totalRequestPages = Math.max(1, Math.ceil(filteredRequests.length / pageSize));
   const totalClassPages = Math.max(1, Math.ceil(filteredClasses.length / pageSize));
+
+  const safeUserPage = Math.min(userPage, totalUserPages);
+  const safeTutorPage = Math.min(tutorPage, totalTutorPages);
+  const safeParentPage = Math.min(parentPage, totalParentPages);
+  const safeRequestPage = Math.min(requestPage, totalRequestPages);
+  const safeClassPage = Math.min(classPage, totalClassPages);
+
+  const paginatedUsers = filteredUsers.slice((safeUserPage - 1) * pageSize, safeUserPage * pageSize);
+  const paginatedTutors = filteredTutors.slice((safeTutorPage - 1) * pageSize, safeTutorPage * pageSize);
+  const paginatedParents = filteredParents.slice((safeParentPage - 1) * pageSize, safeParentPage * pageSize);
+  const paginatedRequests = filteredRequests.slice((safeRequestPage - 1) * pageSize, safeRequestPage * pageSize);
+  const paginatedClasses = filteredClasses.slice((safeClassPage - 1) * pageSize, safeClassPage * pageSize);
 
   const handleTabClick = (tab: typeof activeTab) => {
     handleSearchChange('');
@@ -676,11 +719,23 @@ export default function AdminCRM() {
     }
   };
 
+  const fetchOverviewPendingTutors = async () => {
+    try {
+      const res = await api.get('/api/v1/crm/tutors/pending?status=PENDING_REVIEW');
+      setOverviewPendingTutors(res.data || []);
+    } catch (err) {
+      console.error('Lỗi tải danh sách hồ sơ chờ duyệt KYC', err);
+    }
+  };
+
   const fetchPendingTutors = async (status = kycStatusFilter) => {
     setLoading(true);
     try {
       const res = await api.get(`/api/v1/crm/tutors/pending?status=${status}`);
       setPendingTutors(res.data || []);
+      if (status === 'PENDING_REVIEW') {
+        setOverviewPendingTutors(res.data || []);
+      }
     } catch (err) {
       console.error('Lỗi tải danh sách hồ sơ gia sư KYC', err);
     } finally {
@@ -739,16 +794,24 @@ export default function AdminCRM() {
   const fetchDisputesAndReviews = async () => {
     setLoading(true);
     try {
-      const [dispRes, revRes, warRes] = await Promise.all([
-        api.get('/api/v1/sessions/disputes').catch(() => ({ data: [] })),
-        api.get('/api/v1/crm/reviews').catch(() => ({ data: [] })),
-        api.get('/api/v1/finance/warranty-requests').catch(() => ({ data: [] })),
+      const [dispRes, revRes, warRes] = await Promise.allSettled([
+        api.get('/api/v1/sessions/disputes'),
+        api.get('/api/v1/crm/reviews'),
+        api.get('/api/v1/finance/warranty-requests'),
       ]);
-      setDisputesList(dispRes.data || []);
-      setReviewsList(revRes.data || []);
-      setWarrantyRequests(warRes.data || []);
+      let hadError = false;
+      if (dispRes.status === 'fulfilled') setDisputesList(dispRes.value.data || []);
+      else hadError = true;
+      if (revRes.status === 'fulfilled') setReviewsList(revRes.value.data || []);
+      else hadError = true;
+      if (warRes.status === 'fulfilled') setWarrantyRequests(warRes.value.data || []);
+      else hadError = true;
+      if (hadError) {
+        toast.error('Không thể tải đầy đủ dữ liệu khiếu nại / đánh giá từ máy chủ');
+      }
     } catch (err) {
       console.error('Lỗi tải khiếu nại & đánh giá', err);
+      toast.error('Lỗi kết nối khi tải khiếu nại & đánh giá');
     } finally {
       setLoading(false);
     }
@@ -848,7 +911,7 @@ export default function AdminCRM() {
       await api.put(`/api/v1/crm/users/${targetId}`, {
         fullName: editUserModal.fullName.trim(),
         phone: editUserModal.phone.trim(),
-        email: editUserModal.email?.trim() || undefined,
+        email: editUserModal.email.trim(),
         address: editUserModal.address?.trim() || undefined,
         qualification: editUserModal.qualification?.trim() || undefined,
         occupation: editUserModal.occupation?.trim() || undefined,
@@ -948,6 +1011,7 @@ export default function AdminCRM() {
       );
       setReviewTutorModal({ isOpen: false, tutor: null, status: 'APPROVED', reason: '', sections: [], submitting: false });
       fetchPendingTutors();
+      fetchOverviewPendingTutors();
       fetchTutors();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Thao tác duyệt hồ sơ thất bại');
@@ -1055,6 +1119,7 @@ export default function AdminCRM() {
       toast.success('Đã giải quyết khiếu nại phiếu hoàn cọc!');
       setDisputeModal({ isOpen: false, slip: null, resolutionNote: '', action: 'RESOLVED_SUCCESS', submitting: false });
       fetchRefundSlips();
+      fetchStats();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Xử lý khiếu nại thất bại');
       setDisputeModal((prev) => ({ ...prev, submitting: false }));
@@ -1361,7 +1426,7 @@ export default function AdminCRM() {
     }
     if (faultType === 'NO_TUTOR_FAULT' && createRefundSlip) {
       const cleanRefund = Math.round(Number(refundAmount || 0));
-      const baseDeposit = Number(cls.reconciliation?.baseDeposit || 0);
+      const baseDeposit = Number(verdictClassModal.reconciliation?.baseDeposit ?? cls.reconciliation?.baseDeposit ?? 0);
       if (cleanRefund <= 0) {
         toast.error('Số tiền hoàn cọc phải lớn hơn 0 đ (hoặc bỏ tích nếu không hoàn cọc)');
         return;
@@ -1440,7 +1505,10 @@ export default function AdminCRM() {
     const totalCollected = Number(escrowStats?.totalDepositCollected || 0);
     const totalCenterRev = Number(escrowStats?.totalCenterRevenue ?? stats?.totalRevenue ?? 0);
     const totalRefunded = Number(escrowStats?.totalDepositRefunded || 0);
-    const totalHolding = Math.max(0, totalCollected - totalCenterRev - totalRefunded);
+    const totalHolding =
+      escrowStats?.totalHoldingDeposit !== undefined && escrowStats?.totalHoldingDeposit !== null
+        ? Math.max(0, Number(escrowStats.totalHoldingDeposit))
+        : Math.max(0, totalCollected - totalCenterRev - totalRefunded);
 
     const csvRows = [
       ['BÁO CÁO THỐNG KÊ TỔNG HỢP HỆ THỐNG CRM GIA SƯ', ''],
@@ -1475,9 +1543,8 @@ export default function AdminCRM() {
   };
 
   // --- SIDEBAR NAVIGATION (CHUẨN HÓA 6 PHÂN HỆ CỐT LÕI) ---
-  const kycWaitingCount = tutors.filter(
-    (t) => t.approvalStatus === 'PENDING_REVIEW' || t.approvalStatus === 'NEED_UPDATE',
-  ).length;
+  // Thống nhất nguồn đếm hồ sơ KYC chờ duyệt (gồm cả hồ sơ mới chờ duyệt & Maker-Checker của gia sư đã duyệt)
+  const kycWaitingCount = overviewPendingTutors.length;
   const newRequestsCount = tutorRequests.filter((r) => r.status === 'NEW').length;
   const pendingRefundsCount = refundSlips.filter((s) => s.status === 'PENDING_TRANSFER' || s.status === 'DISPUTED').length;
 
@@ -2027,11 +2094,11 @@ export default function AdminCRM() {
             <ThemeToggle />
             {(() => {
               const adminNotifs: Array<{ id: string; title: string; desc: string; onClick: () => void }> = [];
-              if (pendingTutors.length > 0) {
+              if (overviewPendingTutors.length > 0) {
                 adminNotifs.push({
                   id: 'kyc',
-                  title: `${pendingTutors.length} hồ sơ gia sư chờ duyệt KYC`,
-                  desc: 'Kiểm tra ảnh CCCD/bằng cấp và phê duyệt',
+                  title: `${overviewPendingTutors.length} hồ sơ gia sư chờ duyệt KYC`,
+                  desc: 'Kiểm tra ảnh CCCD/bằng cấp hoặc yêu cầu chỉnh sửa và phê duyệt',
                   onClick: () => { setActiveTab('pending-tutors'); setAdminNotifOpen(false); },
                 });
               }
@@ -2226,6 +2293,7 @@ export default function AdminCRM() {
                 onBack={() => navigate('/admin?tab=pending-tutors')}
                 onChanged={() => {
                   fetchPendingTutors(kycStatusFilter);
+                  fetchOverviewPendingTutors();
                   fetchTutors();
                 }}
               />
@@ -2240,7 +2308,11 @@ export default function AdminCRM() {
                 <AdminRequestDetail
                   requestId={routeRequestId}
                   onBack={() => navigate('/admin?tab=matching')}
-                  onChanged={() => fetchTutorRequests()}
+                  onChanged={() => {
+                    fetchTutorRequests();
+                    fetchRefundSlips();
+                    fetchStats();
+                  }}
                 />
               )
             ) : isDashboard ? (
@@ -2267,6 +2339,16 @@ export default function AdminCRM() {
                       setFinanceMenuOpen(true);
                       setActiveTab('reports');
                       setFinanceSubTab('refund-slips');
+                    }}
+                    onOpenWarrantyRequests={() => {
+                      setClassesMenuOpen(true);
+                      setActiveTab('classes');
+                      setClassSubTab('requests');
+                    }}
+                    onOpenSessionDisputes={() => {
+                      setDisputesMenuOpen(true);
+                      setActiveTab('disputes');
+                      setDisputeSubTab('disputes');
                     }}
                     onOpenRequestDetail={(reqId) => navigate(`/admin/requests/${reqId}`)}
                     onOpenClassDetail={handleOpenClassDetail}
@@ -2934,6 +3016,11 @@ export default function AdminCRM() {
             desc: 'Hoàn 100% cọc do buổi dạy thử không đạt và không phải lỗi gia sư',
             badge: 'bg-violet-50 text-violet-700 border-violet-200',
           },
+          OFFICIAL_REJECT_NO_FAULT: {
+            label: 'GS từ chối chốt lớp',
+            desc: 'Hoàn 100% cọc do gia sư không thể tiếp nhận lớp chính thức (không lỗi gia sư)',
+            badge: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
+          },
           REDUCE_SESSIONS: {
             label: 'Giảm số buổi/tuần',
             desc: 'Hoàn phần cọc chênh lệch khi phụ huynh chốt ít buổi hơn ban đầu',
@@ -3237,8 +3324,8 @@ export default function AdminCRM() {
                   </div>
                 </div>
 
-                {/* 6. Ảnh biên lai chuyển khoản */}
-                {(receiptSrc || slip.transferredAt) && (
+                {/* 6. Ảnh biên lai & Mã giao dịch chuyển khoản */}
+                {(receiptSrc || slip.transferredAt || slip.transferTxCode) && (
                   <div className="rounded-xl border border-indigo-200/80 overflow-hidden">
                     <div className="px-4 py-2.5 bg-indigo-50/60 border-b border-indigo-200/70 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-800">Biên lai chuyển khoản</span>
@@ -3248,7 +3335,13 @@ export default function AdminCRM() {
                         </span>
                       )}
                     </div>
-                    <div className="p-4 bg-white">
+                    <div className="p-4 bg-white space-y-3">
+                      {slip.transferTxCode && (
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 text-xs">
+                          <span className="text-slate-500">Mã giao dịch (FT / Ref)</span>
+                          <strong className="font-mono text-indigo-700">{slip.transferTxCode}</strong>
+                        </div>
+                      )}
                       {receiptSrc ? (
                         <button
                           type="button"
@@ -3264,7 +3357,9 @@ export default function AdminCRM() {
                           <SecureImage src={receiptSrc} alt="Biên lai chuyển khoản hoàn cọc" className="w-full max-h-64 object-contain" />
                         </button>
                       ) : (
-                        <div className="text-slate-400 italic text-center py-3">Chưa đính kèm ảnh biên lai chuyển khoản.</div>
+                        <div className="text-slate-400 italic text-center py-2">
+                          {slip.transferTxCode ? 'Đã ghi nhận mã giao dịch (không đính kèm ảnh biên lai).' : 'Chưa đính kèm ảnh biên lai chuyển khoản.'}
+                        </div>
                       )}
                     </div>
                   </div>

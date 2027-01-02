@@ -981,9 +981,13 @@ export default function LeavesManager() {
                         </div>
                       )}
 
-                      {detailLeave.parentApprovedAt && isApproved && (
+                      {isApproved && (isTutorSender ? detailLeave.parentApprovedAt : detailLeave.updatedAt) && (
                         <div className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200/80 rounded-xl px-3.5 py-2">
-                          Đã được phê duyệt vào lúc <strong>{formatDateTime(detailLeave.parentApprovedAt)}</strong>.
+                          Đã được phê duyệt vào lúc{' '}
+                          <strong>
+                            {formatDateTime(isTutorSender ? detailLeave.parentApprovedAt : detailLeave.updatedAt)}
+                          </strong>
+                          .
                         </div>
                       )}
                     </div>

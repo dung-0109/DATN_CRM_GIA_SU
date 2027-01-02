@@ -356,7 +356,15 @@ export default function ClientPortal() {
     return tutorRequests.filter((r) => r.status !== 'CANCELLED' && r.status !== 'MATCHED');
   }, [tutorRequests]);
 
-  const isAddressMissing = profileInfo && (!profileInfo.address || !profileInfo.district || !profileInfo.province);
+  const isMissingField = (v?: string | null) => {
+    const s = (v || '').trim();
+    return !s || s.toLowerCase() === 'chưa cập nhật';
+  };
+  const isAddressMissing =
+    profileInfo &&
+    (isMissingField(profileInfo.address) ||
+      isMissingField(profileInfo.district) ||
+      isMissingField(profileInfo.province));
 
   const getMiniStageText = (req: any) => {
     if (req.proposedTutorId && req.trialCompleted && req.clientTrialPassed === false) return 'Chờ đổi gia sư mới';
@@ -396,7 +404,7 @@ export default function ClientPortal() {
               <span>•</span>
               <span className="inline-flex items-center gap-1">
                 <MapPin size={12} />
-                {profileInfo?.district && profileInfo?.province
+                {!isMissingField(profileInfo?.district) && !isMissingField(profileInfo?.province)
                   ? `${profileInfo.district}, ${profileInfo.province}`
                   : 'Chưa cập nhật địa chỉ khu vực'}
               </span>

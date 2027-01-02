@@ -166,7 +166,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
               items.push({ id: `prop-${r.id}`, title: `Duyệt gia sư môn ${r.subject}`, desc: `GS ${r.proposedTutor?.fullName || ''} đang chờ bạn duyệt`, link: '/client/requests', tone: 'amber' });
             } else if (r.proposedTutorId && r.depositPaid && !r.trialScheduleClient && r.status !== 'CANCELLED') {
               items.push({ id: `sched-${r.id}`, title: `Chọn lịch dạy thử ${r.subject}`, desc: 'Gia sư đã xác nhận nhận lớp, mời bạn đề xuất lịch thử', link: '/client/requests', tone: 'indigo' });
-            } else if (r.proposedTutorId && r.trialCompleted && r.clientTrialPassed === null) {
+            } else if (r.proposedTutorId && r.trialCompleted && r.clientTrialPassed === null && r.status !== 'CANCELLED' && r.status !== 'MATCHED') {
               items.push({ id: `eval-${r.id}`, title: `Đánh giá dạy thử ${r.subject}`, desc: 'Gia sư đã dạy thử xong, mời bạn đánh giá', link: '/client/requests', tone: 'emerald' });
             }
           });

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../../services/api';
-import { formatDate, formatDateTime } from '../../../utils/date';
+import { formatDate, formatDateTime, toLocalDateKey } from '../../../utils/date';
 import DateInput from '../../../components/DateInput';
 
 const ACTION_BADGE_MAP: Record<string, { label: string; cls: string }> = {
@@ -422,7 +422,7 @@ export default function AuditLogTab() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `nhat-ky-he-thong-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `nhat-ky-he-thong-${toLocalDateKey(new Date())}.csv`;
     link.click();
     URL.revokeObjectURL(url);
     toast.success(`Đã xuất ${filteredLogs.length} bản ghi nhật ký hệ thống`);

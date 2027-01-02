@@ -22,6 +22,18 @@ export class AuthService {
     private mailService?: MailService,
   ) {}
 
+  private normalizeVnPhone(raw: string): string {
+    const trimmed = String(raw || '').trim();
+    const digits = trimmed.replace(/\D/g, '');
+    if (digits.startsWith('84') && digits.length === 11) {
+      return `0${digits.slice(2)}`;
+    }
+    if (/^0\d{9}$/.test(digits)) {
+      return digits;
+    }
+    return trimmed;
+  }
+
   async login(loginDto: LoginDto) {
     const rawIdentifier = (loginDto.identifier || loginDto.phone || '').trim();
     if (!rawIdentifier) {
@@ -29,10 +41,11 @@ export class AuthService {
     }
 
     const isEmail = rawIdentifier.includes('@');
+    const normalizedPhone = isEmail ? rawIdentifier : this.normalizeVnPhone(rawIdentifier);
     const user = await this.prisma.user.findUnique({
       where: isEmail
         ? { email: rawIdentifier.toLowerCase() }
-        : { phone: rawIdentifier },
+        : { phone: normalizedPhone },
       include: {
         parentProfile: true,
         tutorProfile: true,
@@ -131,8 +144,9 @@ export class AuthService {
     }
 
     if (dto.phone) {
+      const normalizedPhone = this.normalizeVnPhone(dto.phone);
       const existingPhone = await this.prisma.user.findUnique({
-        where: { phone: dto.phone.trim() },
+        where: { phone: normalizedPhone },
       });
       if (existingPhone) {
         throw new BadRequestException('Số điện thoại này đã được đăng ký trong hệ thống');
@@ -171,8 +185,9 @@ export class AuthService {
       throw new BadRequestException('Chỉ được phép đăng ký tài khoản Phụ huynh hoặc Gia sư');
     }
 
+    const normalizedPhone = this.normalizeVnPhone(registerDto.phone);
     const existingUser = await this.prisma.user.findUnique({
-      where: { phone: registerDto.phone },
+      where: { phone: normalizedPhone },
     });
 
     if (existingUser) {
@@ -196,7 +211,7 @@ export class AuthService {
       const createdUser = await tx.user.create({
         data: {
           email: normalizedEmail,
-          phone: registerDto.phone,
+          phone: normalizedPhone,
           fullName: registerDto.fullName.trim(),
           passwordHash: hashedPassword,
           role: registerDto.role,
@@ -250,9 +265,7 @@ export class AuthService {
     }
 
     const isEmail = rawIdentifier.includes('@');
-    const normalizedPhone = !isEmail && /^84\d{9}$/.test(rawIdentifier)
-      ? `0${rawIdentifier.slice(2)}`
-      : rawIdentifier;
+    const normalizedPhone = isEmail ? rawIdentifier : this.normalizeVnPhone(rawIdentifier);
 
     const user = await this.prisma.user.findUnique({
       where: isEmail
@@ -304,9 +317,7 @@ export class AuthService {
     }
 
     const isEmail = rawIdentifier.includes('@');
-    const normalizedPhone = !isEmail && /^84\d{9}$/.test(rawIdentifier)
-      ? `0${rawIdentifier.slice(2)}`
-      : rawIdentifier;
+    const normalizedPhone = isEmail ? rawIdentifier : this.normalizeVnPhone(rawIdentifier);
 
     const user = await this.prisma.user.findUnique({
       where: isEmail

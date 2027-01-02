@@ -223,7 +223,13 @@ export class SessionService {
   ) {
     const targetClass = await this.prisma.class.findUnique({
       where: { id: dto.classId },
-      include: { tutorRequest: { select: { subject: true } } },
+      include: {
+        tutorRequest: { select: { subject: true } },
+        classSchedules: {
+          where: { deletedAt: null, isActive: true },
+          select: { dayOfWeek: true, slotStart: true, slotEnd: true },
+        },
+      },
     });
 
     if (!targetClass || targetClass.deletedAt) {
@@ -269,6 +275,26 @@ export class SessionService {
 
     const subjectLabel = targetClass.tutorRequest?.subject || 'Lớp học';
 
+    const getScheduledDurationMinutes = (scheduledTime: Date, schedules?: Array<{ dayOfWeek: number; slotStart: string; slotEnd: string }>): number => {
+      if (!schedules || schedules.length === 0) return 90;
+      const vn = new Date(scheduledTime.getTime() + 7 * 60 * 60 * 1000);
+      const jsDay = vn.getUTCDay();
+      const hh = String(vn.getUTCHours()).padStart(2, '0');
+      const mi = String(vn.getUTCMinutes()).padStart(2, '0');
+      const hm = `${hh}:${mi}`;
+      const matchDay = (d: number) => (d === 8 || d === 0 ? jsDay === 0 : d === jsDay + 1);
+      const matched =
+        schedules.find((s) => matchDay(s.dayOfWeek) && s.slotStart === hm) ||
+        schedules.find((s) => matchDay(s.dayOfWeek));
+      if (matched?.slotStart && matched?.slotEnd) {
+        const [sh, sm] = matched.slotStart.split(':').map(Number);
+        const [eh, em] = matched.slotEnd.split(':').map(Number);
+        const diff = eh * 60 + em - (sh * 60 + sm);
+        if (diff >= 30 && diff <= 360) return diff;
+      }
+      return 90;
+    };
+
     // Nếu điểm danh từ 1 ca SCHEDULED có sẵn -> atomic update tránh race với đơn nghỉ/điểm danh đúp
     if (dto.sessionId) {
       const existing = await this.prisma.session.findUnique({ where: { id: dto.sessionId } });
@@ -282,11 +308,26 @@ export class SessionService {
         throw new BadRequestException('Chưa đến giờ học (chỉ mở điểm danh trước giờ bắt đầu tối đa 30 phút)');
       }
 
+      const schedDurMins = getScheduledDurationMinutes(existing.scheduledTime, (targetClass as any).classSchedules);
+      const scheduledEndMs = existing.scheduledTime.getTime() + schedDurMins * 60 * 1000;
+      const maxBackdateMs = 48 * 60 * 60 * 1000;
+      if (Date.now() - scheduledEndMs > maxBackdateMs) {
+        throw new BadRequestException(
+          'Buổi học theo lịch này đã quá hạn điểm danh bổ sung (tối đa 48 giờ kể từ khi buổi học kết thúc)',
+        );
+      }
+
       const actualStart = dto.startTime ? new Date(dto.startTime) : existing.scheduledTime;
       const actualEnd = dto.endTime
         ? new Date(dto.endTime)
-        : new Date(actualStart.getTime() + 90 * 60 * 1000);
+        : new Date(actualStart.getTime() + schedDurMins * 60 * 1000);
       validateWindow(actualStart, actualEnd);
+
+      if (Math.abs(actualStart.getTime() - existing.scheduledTime.getTime()) > 24 * 60 * 60 * 1000) {
+        throw new BadRequestException(
+          'Giờ điểm danh thực tế không được lệch quá 24 giờ so với thời gian dự kiến của buổi học',
+        );
+      }
 
       const runScheduled = async (tx: any) => {
         if (tx.session.updateMany) {
@@ -311,6 +352,20 @@ export class SessionService {
               status: SessionStatus.ATTENDED,
               tutorNotes: dto.description || existing.tutorNotes || null,
             },
+          });
+        }
+
+        // Tự động đóng các đơn xin nghỉ còn PENDING gắn với ca học vừa được điểm danh (tránh treo PENDING vĩnh viễn)
+        if (tx.tutorLeave?.updateMany) {
+          await tx.tutorLeave.updateMany({
+            where: { sessionId: dto.sessionId, status: 'PENDING' },
+            data: { status: 'REJECTED' },
+          });
+        }
+        if (tx.studentLeave?.updateMany) {
+          await tx.studentLeave.updateMany({
+            where: { sessionId: dto.sessionId, status: 'PENDING' },
+            data: { status: 'REJECTED' },
           });
         }
 
@@ -348,24 +403,74 @@ export class SessionService {
     validateWindow(actualStart, actualEnd);
 
     const runAdhoc = async (tx: any) => {
-      const overlapStart = new Date(actualStart.getTime() - 60 * 60 * 1000);
-      const overlapEnd = new Date(actualEnd.getTime() + 60 * 60 * 1000);
-      const duplicate = await tx.session.findFirst({
-        where: {
-          deletedAt: null,
-          status: { in: [SessionStatus.SCHEDULED, SessionStatus.ATTENDED, SessionStatus.CONFIRMED, SessionStatus.DISPUTED] },
-          scheduledTime: { gte: overlapStart, lte: overlapEnd },
-          class: {
-            deletedAt: null,
-            OR: [
-              { id: dto.classId },
-              { tutorId },
-              { studentId: targetClass.studentId },
-            ],
-          },
-        },
+      // Kiểm tra giao khoảng thực tế [startA, endA) ∩ [startB, endB) trong cửa sổ ±6 giờ
+      const windowStart = new Date(actualStart.getTime() - 6 * 60 * 60 * 1000);
+      const windowEnd = new Date(actualEnd.getTime() + 6 * 60 * 60 * 1000);
+      const candidates = tx.session.findMany
+        ? await tx.session.findMany({
+            where: {
+              deletedAt: null,
+              status: { in: [SessionStatus.SCHEDULED, SessionStatus.ATTENDED, SessionStatus.CONFIRMED, SessionStatus.DISPUTED] },
+              scheduledTime: { gte: windowStart, lte: windowEnd },
+              class: {
+                deletedAt: null,
+                OR: [
+                  { id: dto.classId },
+                  { tutorId },
+                  { studentId: targetClass.studentId },
+                ],
+              },
+            },
+            include: {
+              class: {
+                select: {
+                  classSchedules: {
+                    where: { deletedAt: null, isActive: true },
+                    select: { dayOfWeek: true, slotStart: true, slotEnd: true },
+                  },
+                },
+              },
+            },
+          })
+        : (await tx.session.findFirst({
+            where: {
+              deletedAt: null,
+              status: { in: [SessionStatus.SCHEDULED, SessionStatus.ATTENDED, SessionStatus.CONFIRMED, SessionStatus.DISPUTED] },
+              scheduledTime: { gte: windowStart, lte: windowEnd },
+              class: {
+                deletedAt: null,
+                OR: [
+                  { id: dto.classId },
+                  { tutorId },
+                  { studentId: targetClass.studentId },
+                ],
+              },
+            },
+          }))
+            ? [
+                await tx.session.findFirst({
+                  where: {
+                    deletedAt: null,
+                    status: { in: [SessionStatus.SCHEDULED, SessionStatus.ATTENDED, SessionStatus.CONFIRMED, SessionStatus.DISPUTED] },
+                    scheduledTime: { gte: windowStart, lte: windowEnd },
+                  },
+                }),
+              ].filter(Boolean)
+            : [];
+
+      const hasOverlap = candidates.some((existingSess: any) => {
+        const sStart = new Date(existingSess.actualStart || existingSess.scheduledTime).getTime();
+        const sDurMins = getScheduledDurationMinutes(
+          new Date(existingSess.scheduledTime),
+          existingSess.class?.classSchedules,
+        );
+        const sEnd = existingSess.actualEnd
+          ? new Date(existingSess.actualEnd).getTime()
+          : sStart + sDurMins * 60 * 1000;
+        return actualStart.getTime() < sEnd && actualEnd.getTime() > sStart;
       });
-      if (duplicate) {
+
+      if (hasOverlap) {
         throw new BadRequestException('Đã tồn tại lịch học hoặc bản ghi điểm danh trùng khung giờ này');
       }
 
@@ -379,6 +484,14 @@ export class SessionService {
           tutorNotes: dto.description || null,
         },
       });
+
+      // Đồng bộ remainingSessions cho buổi phát sinh (khi phụ huynh xác nhận sẽ trừ lại 1, không ăn lẹm ca tương lai)
+      if (tx.class?.update) {
+        await tx.class.update({
+          where: { id: dto.classId },
+          data: { remainingSessions: { increment: 1 } },
+        });
+      }
 
       if (tx.notification?.create) {
         await tx.notification.create({
@@ -513,7 +626,7 @@ export class SessionService {
               type: NotificationType.DISPUTE_ALERT,
               title: '[KHIẾU NẠI CA DẠY] Phụ huynh gửi khiếu nại buổi học',
               content: `Lý do: ${dto.reason.trim()}`,
-              deepLink: '/admin?tab=disputes&sub=session-disputes',
+              deepLink: '/admin?tab=disputes&sub=disputes',
             },
           });
         }

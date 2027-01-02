@@ -137,7 +137,7 @@ export class StudentsService {
         where: {
           studentId,
           deletedAt: null,
-          status: { in: ['NEW', 'PUBLISHED', 'CONSULTING'] },
+          status: { in: ['DRAFT', 'NEW', 'PUBLISHED', 'CONSULTING'] },
         },
       }),
     ]);

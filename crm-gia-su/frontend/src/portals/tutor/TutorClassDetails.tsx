@@ -561,7 +561,7 @@ export default function TutorClassDetails() {
                     Mục tiêu mong muốn
                   </span>
                   <p className="text-slate-700 leading-relaxed">
-                    {student?.targetGoal || req?.studentNeeds || 'Củng cố kiến thức căn bản & cải thiện điểm số'}
+                    {student?.targetGoal || req?.requirements || 'Củng cố kiến thức căn bản & cải thiện điểm số'}
                   </p>
                 </div>
               </div>

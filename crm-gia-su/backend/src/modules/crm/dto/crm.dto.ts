@@ -2,7 +2,6 @@ import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
-  IsBoolean,
   IsEmail,
   IsEnum,
   IsIn,
@@ -271,10 +270,6 @@ export class UpdateUserDto {
   role?: UserRole;
 
   @IsOptional()
-  @IsBoolean()
-  isActive?: boolean;
-
-  @IsOptional()
   @IsString()
   address?: string;
 
@@ -309,7 +304,6 @@ export class ReviewTutorDto {
     ApprovalStatus.APPROVED,
     ApprovalStatus.REJECTED,
     ApprovalStatus.NEED_UPDATE,
-    ApprovalStatus.PENDING_REVIEW,
     'NEEDS_UPDATE',
   ], { message: 'Trạng thái duyệt không hợp lệ' })
   status: string;

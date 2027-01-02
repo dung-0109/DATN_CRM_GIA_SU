@@ -341,13 +341,80 @@ export default function TutorPortal() {
                   </div>
                 </div>
                 <Link
-                  to="/tutor/transactions"
+                  to="/tutor/refund-slips"
                   className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors shrink-0 text-center"
                 >
                   Xác nhận nhận tiền &rarr;
                 </Link>
               </div>
             ))}
+
+            {/* Yêu cầu phụ huynh đã duyệt chờ gia sư nộp cọc nhận lớp */}
+            {pendingDepositReqs.map((r: any) => (
+              <div
+                key={`dep-req-${r.id}`}
+                className="p-4 bg-gradient-to-r from-amber-50 via-white to-amber-50/30 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                    <Sparkles size={18} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-amber-900">
+                      Lớp {r.subject || 'Môn học'} ({r.student?.grade || r.grade || ''}) — Phụ huynh đã duyệt hồ sơ của bạn!
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Học sinh: <strong className="text-slate-700">{r.student?.fullName || 'Chưa rõ'}</strong> • Vui lòng nộp cọc nhận lớp để mở khóa SĐT & Địa chỉ phụ huynh.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to={`/tutor/trials?detailId=${r.id}`}
+                  className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs transition-colors shrink-0 text-center"
+                >
+                  Nộp cọc nhận lớp &rarr;
+                </Link>
+              </div>
+            ))}
+
+            {/* Yêu cầu đang dạy thử / chờ chốt lớp chính thức */}
+            {trialingReqs.map((r: any) => {
+              const needsOfficialConfirm = r.clientTrialPassed === true && r.tutorOfficialAccepted === null;
+              return (
+                <div
+                  key={`trial-req-${r.id}`}
+                  className="p-4 bg-gradient-to-r from-indigo-50 via-white to-indigo-50/30 border border-indigo-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                      <Clock size={18} />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-indigo-900">
+                        Lớp {r.subject || 'Môn học'} ({r.student?.grade || r.grade || ''}) —{' '}
+                        {needsOfficialConfirm
+                          ? 'Phụ huynh đánh giá ĐẠT, chờ bạn chốt lớp chính thức'
+                          : r.trialCompleted
+                            ? 'Đã hoàn thành buổi dạy thử (chờ phụ huynh đánh giá)'
+                            : r.trialScheduleTutor === 'Đồng ý'
+                              ? 'Đang triển khai dạy thử theo lịch đã chốt'
+                              : 'Cần xác nhận lịch dạy thử với phụ huynh'}
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Học sinh: <strong className="text-slate-700">{r.student?.fullName || 'Chưa rõ'}</strong>
+                        {r.trialScheduleClient ? ` • Lịch thử: ${r.trialScheduleClient}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    to={`/tutor/trials?detailId=${r.id}`}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors shrink-0 text-center"
+                  >
+                    {needsOfficialConfirm ? 'Chốt lớp chính thức →' : 'Theo dõi dạy thử →'}
+                  </Link>
+                </div>
+              );
+            })}
 
             {/* Thông báo nộp cọc */}
             {classes.filter((c) => c.status === 'DEPOSIT').map((c) => (

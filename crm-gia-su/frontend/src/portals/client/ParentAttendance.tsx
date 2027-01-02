@@ -273,8 +273,12 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
     }
   }, [queryStudentId, teachingClasses]);
 
+  const hasAutoAnchoredWeekRef = useRef(false);
+
   useEffect(() => {
+    if (hasAutoAnchoredWeekRef.current) return;
     if (!sessions || sessions.length === 0) return;
+    hasAutoAnchoredWeekRef.current = true;
     const weekDays = getWeekDays(weekAnchorDate);
     const startKey = toLocalDateKey(weekDays[0]);
     const endKey = toLocalDateKey(weekDays[6]);
@@ -330,11 +334,73 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
     return 'EVENING';
   };
 
+  const getSessionDurationMinutes = (session: any, classObj?: any): number => {
+    const cls = classObj || session?.classInfo || currentClass;
+    if (session?.actualStart && session?.actualEnd) {
+      const dur = Math.round(
+        (new Date(session.actualEnd).getTime() - new Date(session.actualStart).getTime()) / 60000,
+      );
+      if (dur >= 30 && dur <= 360) return dur;
+    }
+    if (session?.slotStart && session?.slotEnd) {
+      const [sh, sm] = session.slotStart.split(':').map(Number);
+      const [eh, em] = session.slotEnd.split(':').map(Number);
+      const dur = eh * 60 + em - (sh * 60 + sm);
+      if (dur >= 30 && dur <= 360) return dur;
+    }
+    const raw = session?.scheduledTime || session?.sessionDate;
+    const d = raw ? new Date(raw) : null;
+    const isMakeupSession = Boolean(
+      session?.isMakeup ||
+        session?.status === 'MAKEUP' ||
+        session?.tutorNotes?.includes('Dạy bù') ||
+        session?.lessonSummary?.includes('Dạy bù'),
+    );
+    if (!isMakeupSession && d && !isNaN(d.getTime()) && cls?.classSchedules && cls.classSchedules.length > 0) {
+      const dayOfWeek = d.getDay();
+      const dHM = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const matchedSch =
+        cls.classSchedules.find((cs: any) => {
+          const dayMatch = cs.dayOfWeek === 8 || cs.dayOfWeek === 0 ? dayOfWeek === 0 : cs.dayOfWeek === dayOfWeek + 1;
+          return dayMatch && cs.slotStart === dHM;
+        }) ||
+        cls.classSchedules.find((cs: any) => {
+          if (cs.dayOfWeek === 8 || cs.dayOfWeek === 0) return dayOfWeek === 0;
+          return cs.dayOfWeek === dayOfWeek + 1;
+        });
+      if (matchedSch?.slotStart && matchedSch?.slotEnd) {
+        const [sh, sm] = matchedSch.slotStart.split(':').map(Number);
+        const [eh, em] = matchedSch.slotEnd.split(':').map(Number);
+        const dur = eh * 60 + em - (sh * 60 + sm);
+        if (dur >= 30 && dur <= 360) return dur;
+      }
+    }
+    const notesMatch = String(cls?.tutorRequest?.scheduleNotes || '').match(/Thời lượng:\s*(\d+)\s*phút/i);
+    if (notesMatch) {
+      const parsed = parseInt(notesMatch[1], 10);
+      if (parsed >= 30 && parsed <= 360) return parsed;
+    }
+    return 90;
+  };
+
   /**
-   * Định dạng khung giờ học kèm thời lượng cố định (VD: 19:30 – 21:00 (90 phút))
+   * Định dạng khung giờ học kèm thời lượng thực tế (VD: 19:30 – 21:00 (90 phút))
    */
   const formatSessionTimeSlot = (session: any, classObj?: any): string => {
     const cls = classObj || session?.classInfo || currentClass;
+
+    // 0. Nếu buổi học đã có actualStart & actualEnd thực tế
+    if (session?.actualStart && session?.actualEnd) {
+      const sObj = new Date(session.actualStart);
+      const eObj = new Date(session.actualEnd);
+      if (!isNaN(sObj.getTime()) && !isNaN(eObj.getTime())) {
+        const sStr = `${String(sObj.getHours()).padStart(2, '0')}:${String(sObj.getMinutes()).padStart(2, '0')}`;
+        const eStr = `${String(eObj.getHours()).padStart(2, '0')}:${String(eObj.getMinutes()).padStart(2, '0')}`;
+        const dur = Math.round((eObj.getTime() - sObj.getTime()) / 60000);
+        return `${sStr} – ${eStr} (${dur > 0 ? dur : 90} phút)`;
+      }
+    }
+
     const raw = session?.scheduledTime || session?.sessionDate;
     const d = raw ? new Date(raw) : null;
 
@@ -342,30 +408,41 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
     if (session?.slotStart && session?.slotEnd) {
       const [sh, sm] = session.slotStart.split(':').map(Number);
       const [eh, em] = session.slotEnd.split(':').map(Number);
-      const dur = (eh * 60 + em) - (sh * 60 + sm);
+      const dur = eh * 60 + em - (sh * 60 + sm);
       return `${session.slotStart} – ${session.slotEnd} (${dur > 0 ? dur : 90} phút)`;
     }
 
-    // 2. Tra cứu lịch cố định trong classSchedules
-    if (d && !isNaN(d.getTime()) && cls?.classSchedules && cls.classSchedules.length > 0) {
+    const isMakeupSession = Boolean(
+      session?.isMakeup ||
+        session?.status === 'MAKEUP' ||
+        session?.tutorNotes?.includes('Dạy bù') ||
+        session?.lessonSummary?.includes('Dạy bù'),
+    );
+
+    // 2. Chỉ tra cứu lịch cố định trong classSchedules nếu KHÔNG phải buổi dạy bù
+    if (!isMakeupSession && d && !isNaN(d.getTime()) && cls?.classSchedules && cls.classSchedules.length > 0) {
       const dayOfWeek = d.getDay(); // 0: CN, 1: T2, 2: T3...
-      const matchedSch = cls.classSchedules.find((cs: any) => {
-        if (cs.dayOfWeek === 8 || cs.dayOfWeek === 0) return dayOfWeek === 0;
-        return cs.dayOfWeek === dayOfWeek + 1;
-      });
+      const dHM = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const matchedSch =
+        cls.classSchedules.find((cs: any) => {
+          const dayMatch = cs.dayOfWeek === 8 || cs.dayOfWeek === 0 ? dayOfWeek === 0 : cs.dayOfWeek === dayOfWeek + 1;
+          return dayMatch && cs.slotStart === dHM;
+        }) ||
+        cls.classSchedules.find((cs: any) => {
+          if (cs.dayOfWeek === 8 || cs.dayOfWeek === 0) return dayOfWeek === 0;
+          return cs.dayOfWeek === dayOfWeek + 1;
+        });
       if (matchedSch?.slotStart && matchedSch?.slotEnd) {
         const [sh, sm] = matchedSch.slotStart.split(':').map(Number);
         const [eh, em] = matchedSch.slotEnd.split(':').map(Number);
-        const dur = (eh * 60 + em) - (sh * 60 + sm);
+        const dur = eh * 60 + em - (sh * 60 + sm);
         return `${matchedSch.slotStart} – ${matchedSch.slotEnd} (${dur > 0 ? dur : 90} phút)`;
       }
     }
 
-    // 3. Tính toán từ scheduledTime + thời lượng chuẩn (90 phút / 1.5h)
+    // 3. Tính toán từ scheduledTime + thời lượng ca học
     if (d && !isNaN(d.getTime())) {
-      const durationMinutes = cls?.tutorRequest?.sessionDuration
-        ? Math.round(Number(cls.tutorRequest.sessionDuration) * 60)
-        : 90;
+      const durationMinutes = getSessionDurationMinutes(session, cls);
       const startH = String(d.getHours()).padStart(2, '0');
       const startM = String(d.getMinutes()).padStart(2, '0');
       const endObj = new Date(d.getTime() + durationMinutes * 60 * 1000);
@@ -781,7 +858,7 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
                       {formatSessionTimeSlot(detailSession, detailClass)}
                     </span>
                     <span className="text-slate-500 text-[10px] block font-medium">
-                      Thời lượng cố định: 90 phút (1 ca)
+                      Thời lượng buổi học: {getSessionDurationMinutes(detailSession, detailClass)} phút (1 ca)
                     </span>
                   </div>
 
@@ -953,16 +1030,12 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
                         {Number(cls.hourlyRate).toLocaleString('vi-VN')} đ/buổi
                       </p>
                     </div>
-                    <button
-                      onClick={() => {
-                        setReviewingClass(cls);
-                        setDecision('ACCEPT');
-                        setReason('');
-                      }}
-                      className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl cursor-pointer"
+                    <Link
+                      to={cls.tutorRequestId ? `/client/requests?detailId=${cls.tutorRequestId}` : '/client/requests'}
+                      className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl cursor-pointer inline-flex items-center gap-1"
                     >
-                      Đánh giá dạy thử
-                    </button>
+                      Đánh giá dạy thử & Chốt lịch &rarr;
+                    </Link>
                   </div>
                 ))}
               </div>
@@ -1465,10 +1538,12 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
                                 </td>
                                 {weekDays.map((d, idx) => {
                                   const dayKey = toLocalDateKey(d);
+                                  const expectedStatus = activeMainTab === 'CLOSED' ? 'CLOSED' : 'TEACHING';
                                   const sourceList = (
                                     allClassesSessions.length > 0 ? allClassesSessions : sessions
                                   ).filter((s) => {
                                     const clsObj = s.classInfo || currentClass;
+                                    if (clsObj?.status && clsObj.status !== expectedStatus) return false;
                                     if (selectedStudentFilter !== 'ALL' && clsObj?.student?.id !== selectedStudentFilter) return false;
                                     if (selectedTutorIdFilter !== 'ALL' && clsObj?.tutor?.id !== selectedTutorIdFilter) return false;
                                     if (selectedSubjectFilter !== 'ALL' && (clsObj?.tutorRequest?.subject || '').trim() !== selectedSubjectFilter) return false;
@@ -1601,9 +1676,11 @@ export default function ParentAttendance({ forcedView }: { forcedView?: 'WEEKLY'
                 {viewMode === 'MONTHLY' && (() => {
                   const { month, year } = selectedMonthYear;
 
-                  // Lọc nguồn dữ liệu theo học sinh & gia sư được chọn
+                  // Lọc nguồn dữ liệu theo tab trạng thái lớp, học sinh & gia sư được chọn
+                  const expectedStatus = activeMainTab === 'CLOSED' ? 'CLOSED' : 'TEACHING';
                   const sourceList = (allClassesSessions.length > 0 ? allClassesSessions : sessions).filter((s) => {
                     const clsObj = s.classInfo || currentClass;
+                    if (clsObj?.status && clsObj.status !== expectedStatus) return false;
                     if (selectedStudentFilter !== 'ALL' && clsObj?.student?.id !== selectedStudentFilter) return false;
                     if (selectedTutorIdFilter !== 'ALL' && clsObj?.tutor?.id !== selectedTutorIdFilter) return false;
                     if (selectedSubjectFilter !== 'ALL' && (clsObj?.tutorRequest?.subject || '').trim() !== selectedSubjectFilter) return false;
