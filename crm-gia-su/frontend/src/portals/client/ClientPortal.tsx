@@ -301,7 +301,7 @@ export default function ClientPortal() {
           tag: 'Chọn lịch thử',
           tagClass: 'bg-indigo-100 text-indigo-800',
           title: `${req.subject} (${req.grade}) — GS ${req.proposedTutor?.fullName || ''}`,
-          desc: 'Gia sư đã nộp cọc cam kết. Hãy đề xuất ngày giờ buổi dạy thử đầu tiên.',
+          desc: 'Gia sư đã xác nhận nhận lớp. Hãy đề xuất ngày giờ buổi dạy thử đầu tiên.',
           actionLabel: 'Đề xuất lịch',
           to: '/client/requests',
         });
@@ -363,7 +363,7 @@ export default function ClientPortal() {
     if (req.proposedTutorId && req.trialCompleted) return 'Chờ bạn đánh giá thử';
     if (req.proposedTutorId && req.depositPaid && req.trialScheduleClient) return 'Đang triển khai dạy thử';
     if (req.proposedTutorId && req.depositPaid) return 'Chờ bạn chọn lịch thử';
-    if (req.proposedTutorId && req.clientApprovedAt) return 'Chờ gia sư nộp cọc';
+    if (req.proposedTutorId && req.clientApprovedAt) return 'Chờ gia sư xác nhận nhận lớp';
     if (req.proposedTutorId) return 'Chờ bạn duyệt gia sư';
     return 'Trung tâm đang ghép gia sư';
   };
@@ -1059,7 +1059,11 @@ export default function ClientPortal() {
                   <div className="py-10 text-center text-slate-400">Đang tải...</div>
                 ) : (
                   <div className="space-y-3">
-                    {sessions
+                    {[...sessions]
+                      .sort(
+                        (a, b) =>
+                          new Date(a.scheduledTime || 0).getTime() - new Date(b.scheduledTime || 0).getTime(),
+                      )
                       .filter((s) => (sessionTab === 'ALL' ? true : s.status === sessionTab))
                       .map((session, idx) => {
                         const schedDate = new Date(session.scheduledTime);
@@ -1083,7 +1087,7 @@ export default function ClientPortal() {
                           >
                             <div className="flex justify-between items-center gap-2">
                               <div className="font-semibold text-slate-800">
-                                Buổi #{sessions.length - idx} • {formatDate(schedDate)} (
+                                Buổi #{idx + 1} • {formatDate(schedDate)} (
                                 {schedDate.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })})
                               </div>
                               <span

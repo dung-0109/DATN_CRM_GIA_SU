@@ -473,7 +473,7 @@ export default function TutorProfile() {
       'b3-teaching': Boolean(formB.teachingMode && subjects.length > 0),
       'b4-schedule': selectedCells.size > 0,
       'c1-identity': Boolean(avatarUrl && docs.idFront),
-      'c2-docs': docs.degreeDocs.length >= 1 && docs.teachingDocs.length >= 1,
+      'c2-docs': docs.degreeDocs.length >= 1,
       'c3-history': true,
     };
   }, [formA, formB, subjects, selectedCells, avatarUrl, docs]);
@@ -1622,7 +1622,6 @@ export default function TutorProfile() {
                         <tr key={shift.key}>
                           <td className="py-2.5 px-3 text-left bg-slate-50/70 border-r border-slate-200">
                             <div className="font-bold text-slate-800">{shift.label}</div>
-                            <div className="text-[10px] text-slate-400 font-mono">{shift.range}</div>
                           </td>
                           {TIMETABLE_DAYS.map((d) => {
                             const active = selectedCells.has(cellKey(d.dayOfWeek, shift.key));
@@ -1710,17 +1709,17 @@ export default function TutorProfile() {
               </SectionCard>
 
               {/* C2. Hồ sơ học vấn */}
-              <SectionCard id="c2-docs" title="C2. Hồ sơ học vấn & bằng khen" icon={FileImage} done={sectionStatus['c2-docs']} needUpdate={isSectionFlagged('c2-docs')} isOpen={expanded['c2-docs']} onToggle={toggleExpand}>
+              <SectionCard id="c2-docs" title="C2. Hồ sơ & Bằng khen" icon={FileImage} done={sectionStatus['c2-docs']} needUpdate={isSectionFlagged('c2-docs')} isOpen={expanded['c2-docs']} onToggle={toggleExpand}>
                 <div className="space-y-4">
-                  {/* Bằng cấp / chứng chỉ (<=3) */}
+                  {/* Hồ sơ (Bằng cấp, Chứng chỉ, Thẻ sinh viên, Căn cước...) (<=3) */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-bold text-slate-700">
-                        Bằng cấp / chứng chỉ <RequiredMark />{' '}
+                        Hồ sơ (Ví dụ: Bằng cấp, Chứng chỉ, Thẻ sinh viên, Căn cước...) <RequiredMark />{' '}
                         <span className="font-normal text-slate-400">({docs.degreeDocs.length}/3)</span>
                       </div>
                       {docs.degreeDocs.length < 3 && !isLockedByPending && (
-                        <label className="px-3 py-1.5 bg-white hover:bg-indigo-50 border border-slate-200 rounded-lg text-xs font-semibold text-indigo-700 cursor-pointer inline-flex items-center gap-1">
+                        <label className="px-3 py-1.5 bg-white hover:bg-indigo-50 border border-slate-200 rounded-lg text-xs font-semibold text-indigo-700 cursor-pointer inline-flex items-center gap-1 shrink-0">
                           <Upload size={12} /> {uploadingKey === 'degreeDocs' ? 'Đang tải...' : 'Thêm ảnh'}
                           <input
                             type="file"
@@ -1737,14 +1736,14 @@ export default function TutorProfile() {
                     </div>
                     {docs.degreeDocs.length === 0 ? (
                       <div className="p-4 text-center text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-lg">
-                        Chưa tải ảnh bằng cấp / chứng chỉ
+                        Chưa tải ảnh hồ sơ (Bằng cấp, Chứng chỉ, Thẻ sinh viên, Căn cước...)
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                         {docs.degreeDocs.map((u, idx) => (
                           <div key={idx} className="relative p-1.5 rounded-lg border border-slate-200 bg-slate-50">
-                            <div onClick={() => setPreviewImage({ url: u, title: `Bằng cấp / chứng chỉ #${idx + 1}` })} className="h-28 bg-white rounded flex items-center justify-center overflow-hidden cursor-pointer">
-                              <SecureImage src={u} alt={`Bằng cấp ${idx + 1}`} className="max-h-full max-w-full object-contain" />
+                            <div onClick={() => setPreviewImage({ url: u, title: `Hồ sơ #${idx + 1}` })} className="h-28 bg-white rounded flex items-center justify-center overflow-hidden cursor-pointer">
+                              <SecureImage src={u} alt={`Hồ sơ ${idx + 1}`} className="max-h-full max-w-full object-contain" />
                             </div>
                             {!isLockedByPending && (
                               <button type="button" onClick={() => handleRemoveMultiDoc('degreeDocs', idx)} className="absolute top-2.5 right-2.5 w-6 h-6 rounded bg-white border border-slate-200 text-rose-500 flex items-center justify-center cursor-pointer">
@@ -1757,15 +1756,15 @@ export default function TutorProfile() {
                     )}
                   </div>
 
-                  {/* Dạy học / bằng khen (<=6) */}
+                  {/* Dạy học / bằng khen (<=6, không bắt buộc) */}
                   <div className="space-y-2.5 pt-3 border-t border-slate-100">
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-bold text-slate-700">
-                        Dạy học / bằng khen <RequiredMark />{' '}
-                        <span className="font-normal text-slate-400">({docs.teachingDocs.length}/6)</span>
+                        Dạy học / Bằng khen{' '}
+                        <span className="font-normal text-slate-400">(Không bắt buộc • {docs.teachingDocs.length}/6)</span>
                       </div>
                       {docs.teachingDocs.length < 6 && !isLockedByPending && (
-                        <label className="px-3 py-1.5 bg-white hover:bg-indigo-50 border border-slate-200 rounded-lg text-xs font-semibold text-indigo-700 cursor-pointer inline-flex items-center gap-1">
+                        <label className="px-3 py-1.5 bg-white hover:bg-indigo-50 border border-slate-200 rounded-lg text-xs font-semibold text-indigo-700 cursor-pointer inline-flex items-center gap-1 shrink-0">
                           <Upload size={12} /> {uploadingKey === 'teachingDocs' ? 'Đang tải...' : 'Thêm ảnh'}
                           <input
                             type="file"
@@ -1782,7 +1781,7 @@ export default function TutorProfile() {
                     </div>
                     {docs.teachingDocs.length === 0 ? (
                       <div className="p-4 text-center text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-lg">
-                        Chưa tải ảnh dạy học / bằng khen
+                        Chưa tải ảnh dạy học / bằng khen (không bắt buộc)
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">

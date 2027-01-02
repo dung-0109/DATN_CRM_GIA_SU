@@ -257,16 +257,16 @@ export default function TutorChangeDiff({
       {degChanged && (
         <div className="p-3 rounded-xl border border-slate-200 bg-white space-y-2">
           <div className="text-xs font-bold text-slate-700">
-            Bằng cấp / chứng chỉ ({oldDeg.length} ảnh → {newDeg.length} ảnh)
+            Hồ sơ (Bằng cấp, Chứng chỉ, Thẻ sinh viên, Căn cước...) ({oldDeg.length} ảnh → {newDeg.length} ảnh)
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1 p-2 rounded-lg bg-rose-50/50 border border-rose-100">
               <div className="text-[10px] font-bold text-rose-600 uppercase">Trước</div>
-              <ImageList urls={oldDeg} label="Bằng cấp cũ" onPreview={onPreviewImage} />
+              <ImageList urls={oldDeg} label="Hồ sơ cũ" onPreview={onPreviewImage} />
             </div>
             <div className="space-y-1 p-2 rounded-lg bg-emerald-50/50 border border-emerald-100">
               <div className="text-[10px] font-bold text-emerald-700 uppercase">Sau (Mới)</div>
-              <ImageList urls={newDeg} label="Bằng cấp mới" onPreview={onPreviewImage} />
+              <ImageList urls={newDeg} label="Hồ sơ mới" onPreview={onPreviewImage} />
             </div>
           </div>
         </div>

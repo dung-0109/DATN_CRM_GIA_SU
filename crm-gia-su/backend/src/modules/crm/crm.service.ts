@@ -1227,12 +1227,9 @@ export class CrmService {
     const degreeDocs = Array.isArray(docs.degreeDocs) ? docs.degreeDocs.filter(Boolean) : [];
     const hasDegree = degreeDocs.length > 0 || Boolean(docs.degree) || (Array.isArray(docs.extraDocs) && docs.extraDocs.length > 0);
     if (!hasDegree) {
-      throw new BadRequestException('Mục C: Vui lòng tải lên tối thiểu 1 ảnh Bằng cấp / chứng chỉ (tối đa 3 ảnh)');
+      throw new BadRequestException('Mục C: Vui lòng tải lên tối thiểu 1 ảnh Hồ sơ (Bằng cấp, Chứng chỉ, Thẻ sinh viên, Căn cước...) (tối đa 3 ảnh)');
     }
-    const teachingDocs = Array.isArray(docs.teachingDocs) ? docs.teachingDocs.filter(Boolean) : [];
-    if (teachingDocs.length === 0) {
-      throw new BadRequestException('Mục C: Vui lòng tải lên tối thiểu 1 ảnh Dạy học / bằng khen (tối đa 6 ảnh)');
-    }
+    // Mục Dạy học / Bằng khen (teachingDocs) không bắt buộc theo quyết định cuộc họp
   }
 
   async requestTutorApproval(tutorId: string) {
@@ -1499,7 +1496,7 @@ export class CrmService {
           },
         },
         classSchedules: { where: { deletedAt: null, isActive: true }, orderBy: { dayOfWeek: 'asc' } },
-        sessions: { where: { deletedAt: null }, orderBy: { scheduledTime: 'desc' } },
+        sessions: { where: { deletedAt: null }, orderBy: { scheduledTime: 'asc' } },
         _count: { select: { sessions: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -2126,7 +2123,7 @@ export class CrmService {
       'b3-teaching': 'B3. Thông tin & môn dạy',
       'b4-schedule': 'B4. Lịch dạy (3×8)',
       'c1-identity': 'C1. Ảnh đại diện & CCCD',
-      'c2-docs': 'C2. Bằng cấp & bằng khen',
+      'c2-docs': 'C2. Hồ sơ & Bằng khen',
     };
     const cleanSections = Array.isArray(sections)
       ? sections.filter((k) => Boolean(KYC_SECTION_LABELS[k]))
@@ -2601,7 +2598,7 @@ export class CrmService {
       bankName: 'MB Bank (Quân Đội)',
       bankCode: 'MB',
       accountNumber: '0901234567',
-      accountHolder: 'TRUNG TAM GIA SU SNEAT TUTOR',
+      accountHolder: 'TRUNG TAM GIA SU EDUMATCH',
       isConfigured: false,
       updatedAt: null as string | null,
     };

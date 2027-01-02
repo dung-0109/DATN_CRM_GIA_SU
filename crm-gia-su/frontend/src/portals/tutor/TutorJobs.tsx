@@ -75,6 +75,7 @@ export default function TutorJobs({
     );
   }, [queryView, initialAppsView]);
   const [submittedSearch, setSubmittedSearch] = useState('');
+  const [submittedStatusFilter, setSubmittedStatusFilter] = useState<'ALL' | 'PENDING' | 'SELECTED' | 'OFFICIAL' | 'REJECTED'>('ALL');
   // Lớp công khai tham khảo
   const [publicRequests, setPublicRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -97,7 +98,7 @@ export default function TutorJobs({
   const [agreeingTrialId, setAgreeingTrialId] = useState<string | null>(null);
   const [completingTrialId, setCompletingTrialId] = useState<string | null>(null);
   const [assignedSearch, setAssignedSearch] = useState('');
-  const [assignedStatusFilter, setAssignedStatusFilter] = useState<'ALL' | 'AWAITING_PARENT' | 'PENDING_DEPOSIT' | 'DEPOSIT_REVIEW' | 'TRIALING' | 'TRIAL_DONE' | 'AWAITING_OFFICIAL' | 'MATCHED' | 'CANCELLED'>('ALL');
+  const [assignedStatusFilter, setAssignedStatusFilter] = useState<'ALL' | 'AWAITING_PARENT' | 'PENDING_DEPOSIT' | 'DEPOSIT_REVIEW' | 'AWAITING_TRIAL_SCHEDULE' | 'TRIALING' | 'TRIAL_DONE' | 'AWAITING_OFFICIAL' | 'MATCHED' | 'CANCELLED'>('ALL');
   const [publicPage, setPublicPage] = useState(1);
   const [assignedPage, setAssignedPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -414,7 +415,9 @@ export default function TutorJobs({
   };
 
   const assignedRequestIds = new Set(assignedRequests.map((r) => r.id));
-  const pendingOrHistoryApps = myApplications.filter((app) => !assignedRequestIds.has(app.tutorRequestId));
+  const assignedRequestById = new Map(assignedRequests.map((r) => [r.id, r]));
+  // Giữ lại toàn bộ đơn ứng tuyển trong tab "Đơn đã ứng tuyển" (không ẩn khi được chọn)
+  const allSubmittedApps = myApplications;
 
   const effectiveAppsView: 'assigned' | 'submitted' =
     queryView === 'assigned' || queryView === 'submitted'
@@ -487,7 +490,7 @@ export default function TutorJobs({
           </div>
         ) : activeTab === 'assigned' ? (
           /* TRANG: LỚP ĐÃ ỨNG TUYỂN & TIẾN TRÌNH DẠY THỬ */
-          assignedRequests.length === 0 && pendingOrHistoryApps.length === 0 ? (
+          assignedRequests.length === 0 && allSubmittedApps.length === 0 ? (
             <div className="bg-white border border-gray-100 rounded-xl shadow-sm p-16 text-center text-[#a1acb8] space-y-3">
               <Briefcase size={40} className="mx-auto text-gray-300" />
               <p className="text-sm font-semibold text-[#566a7f]">Bạn chưa ứng tuyển lớp nào.</p>
@@ -504,18 +507,43 @@ export default function TutorJobs({
               </div>
             </div>
           ) : (() => {
-            const APP_STATUS_META: Record<string, { label: string; cls: string }> = {
+            type SubmittedAppStage = 'PENDING' | 'SELECTED' | 'OFFICIAL' | 'REJECTED';
+
+            const getSubmittedAppStage = (app: any): SubmittedAppStage => {
+              const req = app.tutorRequest || {};
+              const assignedReq = assignedRequestById.get(app.tutorRequestId);
+              const effectiveStatus = assignedReq?.status || req.status;
+              const isSelectedForMe =
+                assignedRequestIds.has(app.tutorRequestId) ||
+                app.status === 'SELECTED_FOR_TRIAL' ||
+                app.status === 'ACCEPTED';
+
+              if (isSelectedForMe && effectiveStatus === 'MATCHED') return 'OFFICIAL';
+              if (app.status === 'REJECTED' || effectiveStatus === 'CANCELLED') return 'REJECTED';
+              if (isSelectedForMe) return 'SELECTED';
+              return 'PENDING';
+            };
+
+            const SUBMITTED_STAGE_META: Record<SubmittedAppStage, { label: string; cls: string }> = {
               PENDING: { label: 'Chờ duyệt', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-              SHORTLISTED: { label: 'Vào danh sách ngắn', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-              SELECTED_FOR_TRIAL: { label: 'Được chọn dạy thử', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-              ACCEPTED: { label: 'Đã được chọn', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+              SELECTED: { label: 'Đã chọn / Chờ dạy thử', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+              OFFICIAL: { label: 'Đã chốt chính thức', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
               REJECTED: { label: 'Chưa phù hợp', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
             };
+
+            const submittedCounts = allSubmittedApps.reduce(
+              (acc, app) => {
+                acc[getSubmittedAppStage(app)] += 1;
+                return acc;
+              },
+              { PENDING: 0, SELECTED: 0, OFFICIAL: 0, REJECTED: 0 } as Record<SubmittedAppStage, number>,
+            );
 
             type AssignedStage =
               | 'AWAITING_PARENT'
               | 'PENDING_DEPOSIT'
               | 'DEPOSIT_REVIEW'
+              | 'AWAITING_TRIAL_SCHEDULE'
               | 'TRIALING'
               | 'TRIAL_DONE'
               | 'AWAITING_OFFICIAL'
@@ -531,6 +559,9 @@ export default function TutorJobs({
               if (!req.depositPaid) return 'AWAITING_PARENT';
               if (req.trialCompleted && req.clientTrialPassed === true) return 'AWAITING_OFFICIAL';
               if (req.trialCompleted || req.clientTrialPassed === false) return 'TRIAL_DONE';
+              // Không tự chuyển sang "Đang dạy thử" khi chưa tạo lịch dạy thử hoặc chưa chốt lịch dạy thử
+              if (!req.trialScheduleClient && !req.trialDate) return 'AWAITING_TRIAL_SCHEDULE';
+              if (req.trialScheduleTutor !== 'Đồng ý') return 'AWAITING_TRIAL_SCHEDULE';
               return 'TRIALING';
             };
 
@@ -543,6 +574,7 @@ export default function TutorJobs({
                 AWAITING_PARENT: 0,
                 PENDING_DEPOSIT: 0,
                 DEPOSIT_REVIEW: 0,
+                AWAITING_TRIAL_SCHEDULE: 0,
                 TRIALING: 0,
                 TRIAL_DONE: 0,
                 AWAITING_OFFICIAL: 0,
@@ -589,11 +621,13 @@ export default function TutorJobs({
                 ? queryView
                 : initialAppsView
                   ? initialAppsView
-                  : appsSubTab === 'submitted' && pendingOrHistoryApps.length === 0 && assignedRequests.length > 0
+                  : appsSubTab === 'submitted' && allSubmittedApps.length === 0 && assignedRequests.length > 0
                     ? 'assigned'
                     : appsSubTab;
 
-            const filteredSubmitted = pendingOrHistoryApps.filter((app) => {
+            const filteredSubmitted = allSubmittedApps.filter((app) => {
+              const stage = getSubmittedAppStage(app);
+              if (submittedStatusFilter !== 'ALL' && stage !== submittedStatusFilter) return false;
               const q = submittedSearch.trim().toLowerCase();
               if (!q) return true;
               const req = app.tutorRequest || {};
@@ -665,6 +699,7 @@ export default function TutorJobs({
                           )}
                           <option value="PENDING_DEPOSIT">Chờ nộp cọc ({statusCounts.PENDING_DEPOSIT})</option>
                           <option value="DEPOSIT_REVIEW">Chờ duyệt bill cọc ({statusCounts.DEPOSIT_REVIEW})</option>
+                          <option value="AWAITING_TRIAL_SCHEDULE">Chờ lên / chốt lịch dạy thử ({statusCounts.AWAITING_TRIAL_SCHEDULE})</option>
                           <option value="TRIALING">Đang dạy thử ({statusCounts.TRIALING})</option>
                           <option value="TRIAL_DONE">Đã dạy thử ({statusCounts.TRIAL_DONE})</option>
                           <option value="AWAITING_OFFICIAL">Chờ bạn chốt lớp ({statusCounts.AWAITING_OFFICIAL})</option>
@@ -815,14 +850,24 @@ export default function TutorJobs({
                                       Chờ duyệt cọc
                                     </span>
                                   )}
+                                  {status === 'AWAITING_TRIAL_SCHEDULE' && (
+                                    <div>
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                                        {req.trialScheduleClient || req.trialDate ? 'Chờ chốt lịch thử' : 'Chờ lên lịch thử'}
+                                      </span>
+                                      <p className="text-[10px] text-slate-400 mt-0.5 truncate max-w-[135px]">
+                                        {req.trialScheduleClient || req.trialDate ? 'PH đã đề xuất lịch' : 'Chờ PH đề xuất lịch'}
+                                      </p>
+                                    </div>
+                                  )}
                                   {status === 'TRIALING' && (
                                     <div>
                                       <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-[#e7e7ff] text-[#696cff]">
                                         Đang dạy thử
                                       </span>
-                                      {req.trialScheduleClient && (
-                                        <p className="text-[10px] text-gray-400 mt-0.5 truncate max-w-[130px]" title={req.trialScheduleClient}>
-                                          Có đề xuất lịch
+                                      {req.trialDate && (
+                                        <p className="text-[10px] text-gray-400 mt-0.5 truncate max-w-[130px]" title={req.trialScheduleClient || ''}>
+                                          {req.trialStartTime ? `${req.trialStartTime} • ` : ''}{formatDate(req.trialDate)}
                                         </p>
                                       )}
                                     </div>
@@ -987,8 +1032,8 @@ export default function TutorJobs({
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    {/* Thanh tìm kiếm cho đơn đã gửi */}
-                    <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    {/* Thanh tìm kiếm & lọc trạng thái cho đơn đã gửi */}
+                    <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
                       <div className="relative flex-1 max-w-sm">
                         <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input
@@ -999,14 +1044,39 @@ export default function TutorJobs({
                           className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-indigo-500"
                         />
                       </div>
+                      <select
+                        value={submittedStatusFilter}
+                        onChange={(e) => setSubmittedStatusFilter(e.target.value as any)}
+                        className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 cursor-pointer"
+                      >
+                        <option value="ALL">Tất cả trạng thái ({allSubmittedApps.length})</option>
+                        <option value="PENDING">Chờ duyệt ({submittedCounts.PENDING})</option>
+                        <option value="SELECTED">Đã chọn / Chờ dạy thử ({submittedCounts.SELECTED})</option>
+                        <option value="OFFICIAL">Đã chốt chính thức ({submittedCounts.OFFICIAL})</option>
+                        {submittedCounts.REJECTED > 0 && (
+                          <option value="REJECTED">Chưa phù hợp ({submittedCounts.REJECTED})</option>
+                        )}
+                      </select>
+                      {(submittedSearch.trim() !== '' || submittedStatusFilter !== 'ALL') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSubmittedSearch('');
+                            setSubmittedStatusFilter('ALL');
+                          }}
+                          className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <RotateCcw size={12} /> Xóa lọc
+                        </button>
+                      )}
                     </div>
 
                     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                       {filteredSubmitted.length === 0 ? (
                         <div className="p-12 text-center text-slate-400 text-xs">
-                          {pendingOrHistoryApps.length === 0
-                            ? 'Chưa có đơn ứng tuyển nào đang chờ duyệt.'
-                            : 'Không tìm thấy đơn ứng tuyển khớp từ khóa.'}
+                          {allSubmittedApps.length === 0
+                            ? 'Chưa có đơn ứng tuyển nào.'
+                            : 'Không tìm thấy đơn ứng tuyển khớp bộ lọc.'}
                         </div>
                       ) : (
                         <div className="overflow-x-auto">
@@ -1025,10 +1095,8 @@ export default function TutorJobs({
                             <tbody className="divide-y divide-slate-100 text-xs">
                               {filteredSubmitted.map((app) => {
                                 const req = app.tutorRequest || {};
-                                const meta = APP_STATUS_META[app.status] || {
-                                  label: app.status || 'Chờ duyệt',
-                                  cls: 'bg-slate-100 text-slate-600 border-slate-200',
-                                };
+                                const stage = getSubmittedAppStage(app);
+                                const meta = SUBMITTED_STAGE_META[stage];
                                 const locationLabel = formatReqArea(req) || '—';
                                 return (
                                   <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
@@ -1069,6 +1137,26 @@ export default function TutorJobs({
                                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${meta.cls}`}>
                                         {meta.label}
                                       </span>
+                                      {stage === 'SELECTED' && (
+                                        <div className="mt-1">
+                                          <Link
+                                            to={`/tutor/trials?detailId=${app.tutorRequestId}`}
+                                            className="text-[10px] font-bold text-indigo-600 hover:underline"
+                                          >
+                                            Xem tiến trình →
+                                          </Link>
+                                        </div>
+                                      )}
+                                      {stage === 'OFFICIAL' && (
+                                        <div className="mt-1">
+                                          <Link
+                                            to="/tutor/classes"
+                                            className="text-[10px] font-bold text-emerald-700 hover:underline"
+                                          >
+                                            Xem lớp học →
+                                          </Link>
+                                        </div>
+                                      )}
                                       {app.note && (
                                         <div className="text-[10px] text-slate-400 mt-0.5 max-w-[130px] truncate mx-auto" title={app.note}>
                                           {app.note}
@@ -1091,7 +1179,14 @@ export default function TutorJobs({
         ) : (
           /* TAB 2: BẢNG TIN TUYỂN DỤNG CÔNG KHAI — COMPACT TABLE + PAGINATION */
           (() => {
-            const uniqueSubjects = Array.from(new Set(publicRequests.map((r) => r.subject).filter(Boolean)));
+            const splitSubjects = (raw?: string | null) =>
+              String(raw || '')
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean);
+            const uniqueSubjects = Array.from(
+              new Set(publicRequests.flatMap((r) => splitSubjects(r.subject))),
+            );
             const filteredPublic = publicRequests.filter((req) => {
               const reqProvince = req.province || req.parent?.province || '';
               const reqDistrict = req.district || req.parent?.district || '';
@@ -1104,7 +1199,11 @@ export default function TutorJobs({
                 reqDistrict.toLowerCase().includes(q) ||
                 reqProvince.toLowerCase().includes(q) ||
                 (req.scheduleNotes || '').toLowerCase().includes(q);
-              const matchSubject = jobSubjectFilter === 'ALL' || req.subject === jobSubjectFilter;
+              const matchSubject =
+                jobSubjectFilter === 'ALL' ||
+                splitSubjects(req.subject).some(
+                  (s) => s.toLowerCase() === jobSubjectFilter.toLowerCase(),
+                );
               const matchMode = jobModeFilter === 'ALL' || (req.learningMode || 'OFFLINE') === jobModeFilter;
               const minVal = Number(jobMinRate || 0);
               const matchRate = !minVal || Number(req.budgetPerSession || 0) >= minVal;
@@ -1301,7 +1400,7 @@ export default function TutorJobs({
                             <th className="py-2.5 px-3">Lịch học dự kiến</th>
                             <th className="py-2.5 px-3 text-center">Buổi/tuần</th>
                             <th className="py-2.5 px-3 text-right">Thù lao</th>
-                            <th className="py-2.5 px-3 text-right">Tiền cọc</th>
+                            <th className="py-2.5 px-3 text-right">Cọc nhận lớp</th>
                             <th className="py-2.5 px-4 text-right">Thao tác</th>
                           </tr>
                         </thead>
@@ -1363,8 +1462,11 @@ export default function TutorJobs({
                                 {Number(req.budgetPerSession || 0).toLocaleString()} đ/b
                               </td>
 
-                              <td className="py-2.5 px-3 text-right whitespace-nowrap font-semibold text-[#d97706]">
-                                {Number(req.depositAmount || calculateDepositAmount(req.budgetPerSession, req.sessionsPerWeek || 2)).toLocaleString('vi-VN')} đ
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                <div className="font-semibold text-[#d97706]">
+                                  {Number(req.depositAmount || calculateDepositAmount(req.budgetPerSession, req.sessionsPerWeek || 2)).toLocaleString('vi-VN')} đ
+                                </div>
+                                <div className="text-[10px] text-slate-400">Cọc tháng đầu tiên</div>
                               </td>
 
                               <td className="py-2.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
@@ -1546,10 +1648,11 @@ export default function TutorJobs({
                       </p>
                     </div>
                     <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/70">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700/80">Tiền cọc</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700/80">Cọc nhận lớp</p>
                       <p className="text-sm font-black text-amber-700 mt-0.5 font-mono">
                         {depositVal.toLocaleString('vi-VN')} đ
                       </p>
+                      <p className="text-[10px] text-amber-700/80 mt-0.5">Chỉ đóng tháng đầu tiên</p>
                     </div>
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
                       <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Tần suất</p>
@@ -1593,7 +1696,7 @@ export default function TutorJobs({
                             ? 'Giáo viên'
                             : publicDetail.tutorTypePref === 'STUDENT'
                               ? 'Sinh viên'
-                              : publicDetail.tutorTypePref}
+                              : 'Không yêu cầu đối tượng'}
                         </span>
                       )}
                       {publicDetail.tutorGenderPref && (
@@ -2100,7 +2203,10 @@ export default function TutorJobs({
                 <p>Môn học: <strong>{depositingRequest.subject} ({depositingRequest.grade})</strong></p>
                 <p>Số buổi: <strong>{depositingRequest.sessionsPerWeek} buổi / tuần</strong></p>
                 <p className="text-sm font-black text-[#696cff] pt-1">
-                  Mức cọc cần đóng: {Number(depositingRequest.depositAmount || calculateDepositAmount(depositingRequest.budgetPerSession, depositingRequest.sessionsPerWeek)).toLocaleString('vi-VN')} VNĐ
+                  Cọc nhận lớp cần đóng: {Number(depositingRequest.depositAmount || calculateDepositAmount(depositingRequest.budgetPerSession, depositingRequest.sessionsPerWeek)).toLocaleString('vi-VN')} VNĐ
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  * Khoản cọc nhận lớp chỉ áp dụng duy nhất cho tháng đầu tiên.
                 </p>
               </div>
 

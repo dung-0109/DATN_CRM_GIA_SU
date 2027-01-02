@@ -118,9 +118,9 @@ export default function ForgotPassword() {
           <div className="text-center space-y-2">
             <div className="inline-flex items-center gap-2 mb-2">
               <div className="w-10 h-10 rounded-xl bg-[#696cff] flex items-center justify-center text-white font-extrabold text-lg shadow-[0_2px_4px_0_rgba(105,108,255,0.4)]">
-                S
+                E
               </div>
-              <span className="text-2xl font-bold text-[#566a7f] tracking-tight">Sneat Tutor</span>
+              <span className="text-2xl font-bold text-[#566a7f] tracking-tight">EduMatch</span>
             </div>
             <h2 className="text-xl font-bold text-[#566a7f]">Quên mật khẩu?</h2>
             <p className="text-xs text-[#a1acb8]">

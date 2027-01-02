@@ -236,28 +236,73 @@ export class MatchingService {
       return 'OTHER';
     };
 
+    const requestedSubjects = String(request.subject || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const effectiveRequestedSubjects =
+      requestedSubjects.length > 0 ? requestedSubjects : [String(request.subject || '').trim()];
+
     // Chấm điểm thang 100 theo 5 tiêu chí minh bạch
     const scoredTutors = tutors.map((tutor) => {
       const warnings: string[] = [];
 
-      // Tiêu chí 1: Môn học & Khối lớp (30 điểm)
-      const exactSubjectMatch = tutor.tutorSubjects.some(
-        (ts) =>
-          ts.subject.toLowerCase() === request.subject.toLowerCase() &&
-          ts.grade.toLowerCase() === request.grade.toLowerCase(),
-      );
-      const subjectOnlyMatch =
-        !exactSubjectMatch &&
-        tutor.tutorSubjects.some(
-          (ts) => ts.subject.toLowerCase() === request.subject.toLowerCase(),
+      // Tiêu chí 1: Môn học & Khối lớp (30 điểm — hỗ trợ cả 1 môn lẫn nhiều môn gộp phân tách bằng dấu phẩy)
+      const exactMatchedSubjects: string[] = [];
+      const subjectOnlyMatched: string[] = [];
+      const missingSubjects: string[] = [];
+      let totalSubjectWeight = 0;
+
+      for (const reqSubj of effectiveRequestedSubjects) {
+        const reqSubjLower = reqSubj.toLowerCase();
+        const isExact = tutor.tutorSubjects.some(
+          (ts) =>
+            ts.subject.toLowerCase() === reqSubjLower &&
+            ts.grade.toLowerCase() === request.grade.toLowerCase(),
         );
-      const subjectScore = exactSubjectMatch ? 30 : subjectOnlyMatch ? 18 : 0;
-      const subjectNote = exactSubjectMatch
-        ? `Khớp chính xác ${request.subject} (${request.grade})`
-        : subjectOnlyMatch
-          ? `Cùng môn ${request.subject} nhưng khác khối lớp`
-          : `Chưa đăng ký môn ${request.subject}`;
-      if (subjectScore === 0) warnings.push(`Chưa đăng ký đúng môn ${request.subject}`);
+        if (isExact) {
+          exactMatchedSubjects.push(reqSubj);
+          totalSubjectWeight += 1;
+          continue;
+        }
+        const isSubjOnly = tutor.tutorSubjects.some(
+          (ts) => ts.subject.toLowerCase() === reqSubjLower,
+        );
+        if (isSubjOnly) {
+          subjectOnlyMatched.push(reqSubj);
+          totalSubjectWeight += 0.6;
+        } else {
+          missingSubjects.push(reqSubj);
+        }
+      }
+
+      const subjectScore = Math.round((totalSubjectWeight / effectiveRequestedSubjects.length) * 30);
+      let subjectNote: string;
+      if (effectiveRequestedSubjects.length === 1) {
+        subjectNote =
+          exactMatchedSubjects.length === 1
+            ? `Khớp chính xác ${request.subject} (${request.grade})`
+            : subjectOnlyMatched.length === 1
+              ? `Cùng môn ${request.subject} nhưng khác khối lớp`
+              : `Chưa đăng ký môn ${request.subject}`;
+        if (subjectScore === 0) warnings.push(`Chưa đăng ký đúng môn ${request.subject}`);
+      } else {
+        const totalMatched = exactMatchedSubjects.length + subjectOnlyMatched.length;
+        if (exactMatchedSubjects.length === effectiveRequestedSubjects.length) {
+          subjectNote = `Khớp đủ ${exactMatchedSubjects.length}/${effectiveRequestedSubjects.length} môn: ${effectiveRequestedSubjects.join(', ')} (${request.grade})`;
+        } else if (totalMatched > 0) {
+          const matchedNames = [...exactMatchedSubjects, ...subjectOnlyMatched].join(', ');
+          subjectNote =
+            missingSubjects.length > 0
+              ? `Khớp ${totalMatched}/${effectiveRequestedSubjects.length} môn (${matchedNames}); thiếu: ${missingSubjects.join(', ')}`
+              : `Khớp đủ ${totalMatched}/${effectiveRequestedSubjects.length} môn (${matchedNames}) — một số môn khác khối lớp`;
+        } else {
+          subjectNote = `Chưa đăng ký các môn yêu cầu (${effectiveRequestedSubjects.join(', ')})`;
+        }
+        if (missingSubjects.length > 0) {
+          warnings.push(`Chưa đăng ký môn ${missingSubjects.join(', ')}`);
+        }
+      }
 
       // Tiêu chí 2: Khớp lịch rảnh & Không xung đột lớp đang dạy (25 điểm)
       const activeClasses = (tutor.classes || []).filter((c) => c.status === ClassStatus.TEACHING);
@@ -774,20 +819,45 @@ export class MatchingService {
 
     const isDraft = Boolean(dto.isDraft);
 
-    // Chặn gửi trùng yêu cầu đang mở cùng Học sinh & cùng Môn học (bỏ qua khi chỉ lưu nháp)
+    const normalizedSubject = String(dto.subject || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(', ');
+    if (!normalizedSubject) {
+      throw new BadRequestException('Vui lòng chọn hoặc nhập ít nhất 1 môn học cần kèm');
+    }
+    if (normalizedSubject.length > 100) {
+      throw new BadRequestException('Tổng độ dài tên các môn học không vượt quá 100 ký tự');
+    }
+    const toSubjectKey = (raw: string) =>
+      Array.from(
+        new Set(
+          String(raw || '')
+            .split(',')
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean),
+        ),
+      )
+        .sort()
+        .join('|');
+
+    // Chặn gửi trùng yêu cầu đang mở cùng Học sinh & cùng tập Môn học (bỏ qua khi chỉ lưu nháp)
     if (!isDraft) {
-      const duplicateOpenReq = await this.prisma.tutorRequest.findFirst({
+      const openReqs = await this.prisma.tutorRequest.findMany({
         where: {
           parentId,
           studentId: dto.studentId,
           deletedAt: null,
           status: { in: [RequestStatus.NEW, RequestStatus.CONSULTING, RequestStatus.PUBLISHED] },
-          subject: { equals: (dto.subject || '').trim(), mode: 'insensitive' },
         },
+        select: { id: true, subject: true },
       });
+      const candidateKey = toSubjectKey(normalizedSubject);
+      const duplicateOpenReq = openReqs.find((r) => toSubjectKey(r.subject) === candidateKey);
       if (duplicateOpenReq) {
         throw new BadRequestException(
-          `Bé ${student.fullName} đang có một yêu cầu tìm gia sư môn ${dto.subject} chưa hoàn tất. Vui lòng theo dõi hoặc chỉnh sửa yêu cầu cũ.`,
+          `Bé ${student.fullName} đang có một yêu cầu tìm gia sư môn ${normalizedSubject} chưa hoàn tất. Vui lòng theo dõi hoặc chỉnh sửa yêu cầu cũ.`,
         );
       }
     }
@@ -821,7 +891,7 @@ export class MatchingService {
       data: {
         parentId,
         studentId: dto.studentId,
-        subject: dto.subject,
+        subject: normalizedSubject,
         grade: dto.grade,
         scheduleNotes: dto.scheduleNotes,
         sessionsPerWeek,
@@ -855,16 +925,30 @@ export class MatchingService {
       throw new BadRequestException('Chỉ có thể gửi duyệt đối với yêu cầu đang ở trạng thái Bản nháp');
     }
 
-    const duplicateOpenReq = await this.prisma.tutorRequest.findFirst({
+    const toSubjectKey = (raw: string) =>
+      Array.from(
+        new Set(
+          String(raw || '')
+            .split(',')
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean),
+        ),
+      )
+        .sort()
+        .join('|');
+
+    const openReqs = await this.prisma.tutorRequest.findMany({
       where: {
         parentId,
         studentId: request.studentId,
         id: { not: request.id },
         deletedAt: null,
         status: { in: [RequestStatus.NEW, RequestStatus.CONSULTING, RequestStatus.PUBLISHED] },
-        subject: { equals: (request.subject || '').trim(), mode: 'insensitive' },
       },
+      select: { id: true, subject: true },
     });
+    const candidateKey = toSubjectKey(request.subject);
+    const duplicateOpenReq = openReqs.find((r) => toSubjectKey(r.subject) === candidateKey);
     if (duplicateOpenReq) {
       throw new BadRequestException(
         `Bé ${request.student?.fullName || ''} đang có một yêu cầu tìm gia sư môn ${request.subject} chưa hoàn tất.`,
@@ -971,7 +1055,17 @@ export class MatchingService {
     });
 
     return requests.map((req) => {
-      if (!req.proposedTutor) return req;
+      // Ẩn hoàn toàn thông tin tiền cọc / phiếu hoàn cọc giữa Admin và Gia sư khỏi payload phía Phụ huynh
+      const {
+        depositAmount: _omitDepositAmount,
+        depositReceiptUrl: _omitDepositReceiptUrl,
+        depositSubmittedAt: _omitDepositSubmittedAt,
+        depositRejectReason: _omitDepositRejectReason,
+        refundSlips: _omitRefundSlips,
+        ...safeReq
+      } = req;
+
+      if (!req.proposedTutor) return safeReq;
       const pt = req.proposedTutor;
       const pub = (pt.publicProfile as any) || {};
       const certs = (pt.certificatesJson as any) || {};
@@ -992,7 +1086,7 @@ export class MatchingService {
 
       const { certificatesJson: _omitCerts, ...ptRest } = pt;
       return {
-        ...req,
+        ...safeReq,
         proposedTutor: {
           ...ptRest,
           publicProfile: safePub,
@@ -1034,10 +1128,26 @@ export class MatchingService {
     const budgetPerSession = dto.budgetPerSession ? Number(dto.budgetPerSession) : Number(request.budgetPerSession);
     const depositAmount = calculateDepositAmount(budgetPerSession, sessionsPerWeek);
 
+    let nextSubject = request.subject;
+    if (dto.subject !== undefined) {
+      const normalized = String(dto.subject || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .join(', ');
+      if (!normalized) {
+        throw new BadRequestException('Vui lòng chọn hoặc nhập ít nhất 1 môn học cần kèm');
+      }
+      if (normalized.length > 100) {
+        throw new BadRequestException('Tổng độ dài tên các môn học không vượt quá 100 ký tự');
+      }
+      nextSubject = normalized;
+    }
+
     return this.prisma.tutorRequest.update({
       where: { id: requestId },
       data: {
-        subject: dto.subject ?? request.subject,
+        subject: nextSubject,
         grade: dto.grade ?? request.grade,
         scheduleNotes: dto.scheduleNotes ?? request.scheduleNotes,
         sessionsPerWeek,
@@ -1127,9 +1237,7 @@ export class MatchingService {
       return {
         ...updated,
         refundCreated,
-        message: refundCreated
-          ? 'Đã hủy yêu cầu và tự động tạo phiếu hoàn cọc 100% cho gia sư.'
-          : 'Đã hủy yêu cầu tìm gia sư thành công.',
+        message: 'Đã hủy yêu cầu tìm gia sư thành công.',
       };
     });
   }
@@ -1154,7 +1262,7 @@ export class MatchingService {
     });
 
     return {
-      message: `Bạn đã đồng ý gia sư ${request.proposedTutor?.fullName}. Trung tâm đã gửi thông báo để gia sư nộp cọc nhận lớp.`,
+      message: `Bạn đã đồng ý gia sư ${request.proposedTutor?.fullName}. Trung tâm đã gửi thông báo để gia sư xác nhận nhận lớp.`,
       request: updated,
     };
   }
@@ -1166,7 +1274,7 @@ export class MatchingService {
     });
     if (!request) throw new NotFoundException('Yêu cầu không tồn tại');
     if (request.depositPaid) {
-      throw new BadRequestException('Gia sư đã nộp cọc cho yêu cầu này. Vui lòng trao đổi lịch dạy thử hoặc đánh giá sau buổi thử.');
+      throw new BadRequestException('Gia sư đã xác nhận nhận lớp cho yêu cầu này. Vui lòng trao đổi lịch dạy thử hoặc đánh giá sau buổi thử.');
     }
 
     const rejectedTutorId = request.proposedTutorId;
@@ -1223,7 +1331,7 @@ export class MatchingService {
     });
     if (!request) throw new NotFoundException('Yêu cầu không tồn tại');
     if (!request.depositPaid) {
-      throw new BadRequestException('Gia sư chưa hoàn thành nộp cọc, chưa thể chốt lịch dạy thử');
+      throw new BadRequestException('Gia sư chưa hoàn tất xác nhận nhận lớp, chưa thể chốt lịch dạy thử');
     }
     if (request.trialScheduleTutor === 'Đồng ý') {
       throw new BadRequestException('Lịch dạy thử đã được hai bên thống nhất, không thể đề xuất đổi lại');
@@ -1234,12 +1342,19 @@ export class MatchingService {
 
     const timeRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
     const cleanStart = trialStartTime?.trim() || null;
-    const cleanEnd = trialEndTime?.trim() || null;
+    let cleanEnd = trialEndTime?.trim() || null;
     if (cleanStart && !timeRegex.test(cleanStart)) {
       throw new BadRequestException('Giờ bắt đầu dạy thử phải theo định dạng HH:mm');
     }
     if (cleanEnd && !timeRegex.test(cleanEnd)) {
       throw new BadRequestException('Giờ kết thúc dạy thử phải theo định dạng HH:mm');
+    }
+    // Tự động tính giờ kết thúc theo thời lượng buổi học nếu chưa truyền
+    if (cleanStart && !cleanEnd) {
+      const durMatch = (request.scheduleNotes || '').match(/Thời lượng:\s*(\d+)\s*phút/i);
+      const durMins = durMatch ? Math.min(360, Math.max(30, parseInt(durMatch[1], 10))) : 90;
+      const totalEnd = Math.min(23 * 60 + 55, parseTimeToMinutes(cleanStart) + durMins);
+      cleanEnd = `${String(Math.floor(totalEnd / 60)).padStart(2, '0')}:${String(totalEnd % 60).padStart(2, '0')}`;
     }
     if (cleanStart && cleanEnd && parseTimeToMinutes(cleanEnd) <= parseTimeToMinutes(cleanStart)) {
       throw new BadRequestException('Giờ kết thúc dạy thử phải sau giờ bắt đầu');
@@ -1267,6 +1382,42 @@ export class MatchingService {
       parsedDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
     }
 
+    // Ràng buộc lịch dạy thử nằm trong các ca rảnh phụ huynh đã đăng ký (nếu không phải chế độ thỏa thuận linh hoạt)
+    const isFlexibleSchedule = /Thỏa thuận linh hoạt/i.test(request.scheduleNotes || '');
+    if (!isFlexibleSchedule) {
+      const registeredSlots = parseScheduleNotesSlotsWithShifts(request.scheduleNotes);
+      if (registeredSlots.length > 0) {
+        const dateKey = this.toVnDateKey(parsedDate);
+        const [yy, mm, dd] = dateKey.split('-').map(Number);
+        const trialJsDay = new Date(Date.UTC(yy, mm - 1, dd, 12, 0, 0)).getUTCDay();
+        const matchingDaySlots = registeredSlots.filter(
+          (slot) => normalizeDayOfWeek(slot.dayOfWeek) === trialJsDay,
+        );
+        if (matchingDaySlots.length === 0) {
+          throw new BadRequestException(
+            'Ngày dạy thử đề xuất phải nằm trong các ngày rảnh bạn đã đăng ký trong yêu cầu tìm gia sư.',
+          );
+        }
+        if (cleanStart && cleanEnd) {
+          const sMin = parseTimeToMinutes(cleanStart);
+          const eMin = parseTimeToMinutes(cleanEnd);
+          const fitsWindow = matchingDaySlots.some(
+            (slot) =>
+              sMin >= parseTimeToMinutes(slot.slotStart) &&
+              eMin <= parseTimeToMinutes(slot.slotEnd),
+          );
+          if (!fitsWindow) {
+            const allowedStr = matchingDaySlots
+              .map((s) => `${s.slotStart}–${s.slotEnd}`)
+              .join(', ');
+            throw new BadRequestException(
+              `Khung giờ dạy thử (${cleanStart}–${cleanEnd}) phải nằm trong ca rảnh đã đăng ký (${allowedStr}).`,
+            );
+          }
+        }
+      }
+    }
+
     return this.prisma.tutorRequest.update({
       where: { id: requestId },
       data: {
@@ -1286,7 +1437,7 @@ export class MatchingService {
     });
     if (!request) throw new NotFoundException('Yêu cầu không tồn tại');
     if (!request.depositPaid) {
-      throw new BadRequestException('Gia sư chưa hoàn thành nộp cọc, chưa thể chốt lịch dạy thử');
+      throw new BadRequestException('Gia sư chưa hoàn tất xác nhận nhận lớp, chưa thể chốt lịch dạy thử');
     }
     const counterText = request.trialScheduleTutor?.trim();
     if (!counterText || counterText === 'Đồng ý') {
@@ -1367,7 +1518,7 @@ export class MatchingService {
       throw new BadRequestException('Yêu cầu chưa có gia sư được phân công');
     }
     if (!request.depositPaid) {
-      throw new BadRequestException('Gia sư chưa nộp cọc nhận lớp, chưa thể đánh giá kết quả dạy thử');
+      throw new BadRequestException('Gia sư chưa hoàn tất xác nhận nhận lớp, chưa thể đánh giá kết quả dạy thử');
     }
     if (!request.trialCompleted) {
       const trialEndAt = this.getTrialEndDateTime(request);
@@ -2353,8 +2504,8 @@ export class MatchingService {
         data: {
           userId: request.parentId,
           type: NotificationType.CLASS_UPDATE,
-          title: `Gia sư đã hoàn tất cọc nhận lớp (${request.subject})`,
-          content: `Trung tâm đã xác nhận tiền cọc từ gia sư. Gia đình có thể hẹn lịch buổi dạy thử ngay bây giờ!`,
+          title: `Gia sư đã xác nhận nhận lớp (${request.subject})`,
+          content: `Gia sư đã hoàn tất thủ tục nhận lớp. Gia đình có thể đề xuất lịch buổi dạy thử ngay bây giờ!`,
           deepLink: `/client/requests/${requestId}`,
         },
       });

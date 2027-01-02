@@ -99,10 +99,14 @@ export default function ParentClassDetails() {
     fetchData();
   }, [id]);
 
-  const sessionsList = useMemo(
-    () => (Array.isArray(classData?.sessions) ? classData.sessions : []),
-    [classData],
-  );
+  const sessionsList = useMemo(() => {
+    const raw = Array.isArray(classData?.sessions) ? classData.sessions : [];
+    return [...raw].sort(
+      (a: any, b: any) =>
+        new Date(a.scheduledTime || a.createdAt || 0).getTime() -
+        new Date(b.scheduledTime || b.createdAt || 0).getTime(),
+    );
+  }, [classData]);
 
   const stats = useMemo(() => {
     let confirmed = 0;
@@ -132,9 +136,8 @@ export default function ParentClassDetails() {
 
   const sessionNumberById = useMemo(() => {
     const map: Record<string, number> = {};
-    const total = sessionsList.length;
     sessionsList.forEach((s: any, idx: number) => {
-      map[s.id] = total - idx;
+      map[s.id] = idx + 1;
     });
     return map;
   }, [sessionsList]);
@@ -631,7 +634,7 @@ export default function ParentClassDetails() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="text-xs font-bold text-slate-800">
-                            Buổi #{sessionNumberById[s.id] ?? filteredSessions.length - idx} •{' '}
+                            Buổi #{sessionNumberById[s.id] ?? idx + 1} •{' '}
                             {s.scheduledTime ? formatDateWithWeekday(s.scheduledTime) : '—'}
                             {timeStr ? ` (${timeStr})` : ''}
                           </div>

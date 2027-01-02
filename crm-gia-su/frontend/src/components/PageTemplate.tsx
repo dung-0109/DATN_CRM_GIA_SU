@@ -165,7 +165,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
             if (r.proposedTutorId && !r.clientApprovedAt && !r.depositPaid && r.status !== 'CANCELLED') {
               items.push({ id: `prop-${r.id}`, title: `Duyệt gia sư môn ${r.subject}`, desc: `GS ${r.proposedTutor?.fullName || ''} đang chờ bạn duyệt`, link: '/client/requests', tone: 'amber' });
             } else if (r.proposedTutorId && r.depositPaid && !r.trialScheduleClient && r.status !== 'CANCELLED') {
-              items.push({ id: `sched-${r.id}`, title: `Chọn lịch dạy thử ${r.subject}`, desc: 'Gia sư đã nộp cọc, mời bạn đề xuất lịch thử', link: '/client/requests', tone: 'indigo' });
+              items.push({ id: `sched-${r.id}`, title: `Chọn lịch dạy thử ${r.subject}`, desc: 'Gia sư đã xác nhận nhận lớp, mời bạn đề xuất lịch thử', link: '/client/requests', tone: 'indigo' });
             } else if (r.proposedTutorId && r.trialCompleted && r.clientTrialPassed === null) {
               items.push({ id: `eval-${r.id}`, title: `Đánh giá dạy thử ${r.subject}`, desc: 'Gia sư đã dạy thử xong, mời bạn đánh giá', link: '/client/requests', tone: 'emerald' });
             }
@@ -541,10 +541,10 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
             <div className="flex items-center gap-3">
               <Link to="/portals" className="flex items-center gap-2.5 group">
                 <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold shadow-sm group-hover:bg-indigo-700 transition-colors">
-                  S
+                  E
                 </div>
                 <span className="text-base font-bold text-slate-800 tracking-tight hidden sm:inline">
-                  Sneat Portal
+                  EduMatch
                 </span>
               </Link>
               <div className="h-5 w-[1px] bg-slate-200 mx-1 hidden sm:block" />
@@ -591,7 +591,7 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
         <main className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6 lg:p-8 relative z-10">{children}</main>
 
         <footer className="py-2.5 px-6 border-t border-slate-200/80 bg-white text-center text-[11px] text-slate-400 shrink-0">
-          © 2026 DATN CRM Gia Sư — Hệ thống Quản lý Gia Sư
+          © 2026 EduMatch — Hệ thống CRM Kết nối & Quản lý Gia Sư
         </footer>
       </div>
     );
@@ -626,12 +626,12 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
         >
           <Link to={isClientPortal ? '/client' : '/tutor'} className="flex items-center gap-3 overflow-hidden group">
             <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-sm group-hover:bg-indigo-700 transition-colors shrink-0">
-              S
+              E
             </div>
             {!collapsed && (
               <div className="flex flex-col min-w-0">
                 <span className="text-base font-bold text-slate-800 tracking-tight leading-none truncate">
-                  Sneat Tutor
+                  EduMatch
                 </span>
                 <span className="text-[10px] text-indigo-600 font-semibold tracking-wider uppercase mt-1 truncate">
                   {isClientPortal ? 'Phụ huynh' : 'Gia sư'}
@@ -809,9 +809,9 @@ export default function PageTemplate({ title, subtitle, badge, children }: PageT
         {/* Fixed Compact Sidebar Bottom Bar (Cố định theo mọi trang, không đổi theo chức năng) */}
         <div className="h-[42px] px-4 border-t border-slate-100 shrink-0 flex items-center justify-center text-[11px] text-slate-400 bg-slate-50/40">
           {collapsed ? (
-            <span className="font-semibold text-slate-400">ST</span>
+            <span className="font-semibold text-slate-400">EM</span>
           ) : (
-            <span className="truncate">Sneat Tutor • Kết nối gia sư 1:1</span>
+            <span className="truncate">EduMatch • Kết nối gia sư 1:1</span>
           )}
         </div>
       </aside>

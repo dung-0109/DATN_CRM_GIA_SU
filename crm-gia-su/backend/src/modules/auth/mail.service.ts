@@ -39,7 +39,7 @@ export class MailService {
       ? rawFrom.includes('<')
         ? rawFrom
         : `${rawFrom} <${user}>`
-      : `Sneat Tutor CRM <${user}>`;
+      : `EduMatch <${user}>`;
     return { host, port, user, pass, from };
   }
 
@@ -66,7 +66,7 @@ export class MailService {
       <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; background: #f8fafc; border-radius: 16px;">
         <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 28px;">
           <div style="font-size: 18px; font-weight: 800; color: #4f46e5; margin-bottom: 12px;">
-            Sneat Tutor CRM
+            EduMatch
           </div>
           <p style="font-size: 14px; color: #334155; margin: 0 0 12px;">
             Xin chào <strong>${recipientName}</strong>,
@@ -123,10 +123,10 @@ export class MailService {
       to: params.to,
       otp: params.otp,
       fullName: params.fullName,
-      subject: `[Sneat Tutor CRM] Mã xác thực đăng ký tài khoản: ${params.otp}`,
+      subject: `[EduMatch] Mã xác thực đăng ký tài khoản: ${params.otp}`,
       introText:
-        'Cảm ơn bạn đã đăng ký tài khoản tại <strong>Sneat Tutor CRM</strong>. Vui lòng nhập mã xác thực OTP bên dưới để hoàn tất đăng ký:',
-      plainText: `Ma xac thuc dang ky tai khoan Sneat Tutor CRM cua ban la: ${params.otp} (hieu luc trong 5 phut).`,
+        'Cảm ơn bạn đã đăng ký tài khoản tại <strong>EduMatch</strong>. Vui lòng nhập mã xác thực OTP bên dưới để hoàn tất đăng ký:',
+      plainText: `Ma xac thuc dang ky tai khoan EduMatch cua ban la: ${params.otp} (hieu luc trong 5 phut).`,
       logLabel: 'đăng ký',
     });
   }
@@ -140,10 +140,10 @@ export class MailService {
       to: params.to,
       otp: params.otp,
       fullName: params.fullName,
-      subject: `[Sneat Tutor CRM] Mã OTP đặt lại mật khẩu: ${params.otp}`,
+      subject: `[EduMatch] Mã OTP đặt lại mật khẩu: ${params.otp}`,
       introText:
-        'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản <strong>Sneat Tutor CRM</strong> của bạn. Vui lòng nhập mã OTP 6 chữ số bên dưới để xác nhận:',
-      plainText: `Ma OTP dat lai mat khau tai khoan Sneat Tutor CRM cua ban la: ${params.otp} (hieu luc trong 5 phut).`,
+        'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản <strong>EduMatch</strong> của bạn. Vui lòng nhập mã OTP 6 chữ số bên dưới để xác nhận:',
+      plainText: `Ma OTP dat lai mat khau tai khoan EduMatch cua ban la: ${params.otp} (hieu luc trong 5 phut).`,
       logLabel: 'đặt lại mật khẩu',
     });
   }

@@ -39,7 +39,6 @@ import SecureImage from '../../components/SecureImage';
 import toast from 'react-hot-toast';
 import { formatDate, toLocalDateKey, addDaysToDateKey } from '../../utils/date';
 import DateInput from '../../components/DateInput';
-import { calculateDepositAmount } from '../../utils/deposit';
 
 interface TutorSubjectItem {
   subject: string;
@@ -256,7 +255,7 @@ function getRequestStage(req: TutorRequest): StageMeta {
   if (req.proposedTutorId && req.depositPaid && req.trialScheduleClient) {
     return {
       key: 'TRIAL_ONGOING',
-      label: 'Đang triển khai dạy thử',
+      label: req.trialScheduleTutor === 'Đồng ý' ? 'Đang triển khai dạy thử' : 'Chờ GS chốt lịch dạy thử',
       badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
       dotClass: 'bg-sky-500',
       stepNumber: 5,
@@ -265,7 +264,7 @@ function getRequestStage(req: TutorRequest): StageMeta {
   if (req.proposedTutorId && req.depositPaid && !req.trialScheduleClient) {
     return {
       key: 'TRIAL_SCHEDULING',
-      label: 'Đã cọc - Chờ lên lịch thử',
+      label: 'Chờ lên lịch dạy thử',
       badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
       dotClass: 'bg-indigo-600',
       stepNumber: 4,
@@ -274,7 +273,7 @@ function getRequestStage(req: TutorRequest): StageMeta {
   if (req.proposedTutorId && req.clientApprovedAt && !req.depositPaid) {
     return {
       key: 'AWAITING_DEPOSIT',
-      label: 'Chờ gia sư nộp cọc',
+      label: 'Chờ gia sư xác nhận',
       badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
       dotClass: 'bg-amber-500',
       stepNumber: 3,
@@ -534,7 +533,7 @@ export default function MyRequests() {
     setApprovingId(req.id);
     try {
       const res = await api.post(`/api/v1/tutor-requests/${req.id}/approve-proposed-tutor`);
-      toast.success(res.data?.message || 'Đã đồng ý gia sư! Đang chờ gia sư nộp cọc nhận lớp.');
+      toast.success(res.data?.message || 'Đã đồng ý gia sư! Đang chờ gia sư xác nhận nhận lớp.');
       await fetchRequests();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Không thể duyệt gia sư');
@@ -563,7 +562,27 @@ export default function MyRequests() {
     }
   };
 
-  // 3. Đề xuất lịch dạy thử (chỉ sau khi gia sư đã cọc)
+  // 3. Đề xuất lịch dạy thử (ràng buộc theo ca rảnh đã đăng ký + tự động điền giờ kết thúc theo thời lượng)
+  const extractDurationMinutes = (scheduleNotes?: string): number => {
+    if (!scheduleNotes) return 90;
+    const m = scheduleNotes.match(/Thời lượng:\s*(\d+)\s*phút/i);
+    const parsed = m ? parseInt(m[1], 10) : 90;
+    return Number.isFinite(parsed) && parsed >= 30 && parsed <= 360 ? parsed : 90;
+  };
+
+  const addMinutesToHM = (startHM: string, durationMins: number): string => {
+    const [rawH, rawM] = (startHM || '19:30').split(':').map(Number);
+    const total = Math.min(23 * 60 + 55, (Number.isNaN(rawH) ? 19 : rawH) * 60 + (Number.isNaN(rawM) ? 30 : rawM) + durationMins);
+    const endH = Math.floor(total / 60);
+    const endM = total % 60;
+    return `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+  };
+
+  const hmToMinutes = (hm: string): number => {
+    const [h, m] = (hm || '0:0').split(':').map(Number);
+    return (Number.isNaN(h) ? 0 : h) * 60 + (Number.isNaN(m) ? 0 : m);
+  };
+
   const extractTimeRange = (text: string) => {
     const m = text.match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
     if (!m) return null;
@@ -572,6 +591,93 @@ export default function MyRequests() {
       return `${String(Number(h)).padStart(2, '0')}:${min}`;
     };
     return { start: pad(m[1]), end: pad(m[2]) };
+  };
+
+  interface ParsedAvailableSlot {
+    raw: string;
+    jsDay: number; // 0=CN, 1=T2..6=T7
+    dayLabel: string;
+    windowStart: string;
+    windowEnd: string;
+    defaultStart: string;
+    isExactRange: boolean;
+  }
+
+  const parseRegisteredTrialSlots = (scheduleNotes?: string): { isFlexible: boolean; slots: ParsedAvailableSlot[] } => {
+    if (!scheduleNotes || /Thỏa thuận linh hoạt/i.test(scheduleNotes)) {
+      return { isFlexible: true, slots: [] };
+    }
+    const rawList = parseAvailableSlots(scheduleNotes);
+    const dayLabelsMap = ['Chủ Nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+    const parsed: ParsedAvailableSlot[] = [];
+
+    for (const raw of rawList) {
+      const s = raw.toLowerCase();
+      let jsDay: number | null = null;
+      if (/chủ\s*nhật|\bcn\b/.test(s)) jsDay = 0;
+      else if (/thứ\s*2|\bt2\b/.test(s)) jsDay = 1;
+      else if (/thứ\s*3|\bt3\b/.test(s)) jsDay = 2;
+      else if (/thứ\s*4|\bt4\b/.test(s)) jsDay = 3;
+      else if (/thứ\s*5|\bt5\b/.test(s)) jsDay = 4;
+      else if (/thứ\s*6|\bt6\b/.test(s)) jsDay = 5;
+      else if (/thứ\s*7|\bt7\b/.test(s)) jsDay = 6;
+      if (jsDay === null) continue;
+
+      const exact = extractTimeRange(raw);
+      if (exact) {
+        parsed.push({
+          raw,
+          jsDay,
+          dayLabel: dayLabelsMap[jsDay],
+          windowStart: exact.start,
+          windowEnd: exact.end,
+          defaultStart: exact.start,
+          isExactRange: true,
+        });
+      } else if (s.includes('chiều tối')) {
+        parsed.push({ raw, jsDay, dayLabel: dayLabelsMap[jsDay], windowStart: '17:00', windowEnd: '19:30', defaultStart: '17:30', isExactRange: false });
+      } else if (s.includes('sáng')) {
+        parsed.push({ raw, jsDay, dayLabel: dayLabelsMap[jsDay], windowStart: '07:00', windowEnd: '12:00', defaultStart: '08:30', isExactRange: false });
+      } else if (s.includes('trưa')) {
+        parsed.push({ raw, jsDay, dayLabel: dayLabelsMap[jsDay], windowStart: '11:30', windowEnd: '14:00', defaultStart: '11:30', isExactRange: false });
+      } else if (s.includes('chiều')) {
+        parsed.push({ raw, jsDay, dayLabel: dayLabelsMap[jsDay], windowStart: '13:00', windowEnd: '18:00', defaultStart: '14:30', isExactRange: false });
+      } else if (s.includes('tối')) {
+        parsed.push({ raw, jsDay, dayLabel: dayLabelsMap[jsDay], windowStart: '18:00', windowEnd: '22:00', defaultStart: '19:30', isExactRange: false });
+      } else {
+        parsed.push({ raw, jsDay, dayLabel: dayLabelsMap[jsDay], windowStart: '07:00', windowEnd: '22:00', defaultStart: '19:30', isExactRange: false });
+      }
+    }
+
+    return { isFlexible: parsed.length === 0, slots: parsed };
+  };
+
+  const validateTrialAgainstRegisteredSlots = (
+    scheduleNotes: string | undefined,
+    dateIso: string,
+    startHM: string,
+    endHM: string,
+  ): string | null => {
+    const { isFlexible, slots } = parseRegisteredTrialSlots(scheduleNotes);
+    if (isFlexible || slots.length === 0 || !dateIso) return null;
+    const [y, m, d] = dateIso.split('-').map(Number);
+    const localDt = new Date(y, (m || 1) - 1, d || 1);
+    const jsDay = localDt.getDay();
+    const daySlots = slots.filter((s) => s.jsDay === jsDay);
+    if (daySlots.length === 0) {
+      const allowedDays = Array.from(new Set(slots.map((s) => s.dayLabel))).join(', ');
+      return `Ngày bạn chọn không nằm trong các ngày rảnh đã đăng ký (${allowedDays}). Vui lòng chọn đúng ca rảnh.`;
+    }
+    const startMin = hmToMinutes(startHM);
+    const endMin = hmToMinutes(endHM);
+    const matchesWindow = daySlots.some(
+      (s) => startMin >= hmToMinutes(s.windowStart) && endMin <= hmToMinutes(s.windowEnd),
+    );
+    if (!matchesWindow) {
+      const allowedWindows = daySlots.map((s) => `${s.dayLabel} (${s.windowStart}–${s.windowEnd})`).join(', ');
+      return `Khung giờ ${startHM}–${endHM} nằm ngoài ca rảnh đã đăng ký (${allowedWindows}).`;
+    }
+    return null;
   };
 
   const getNextDateForSlot = (slotText: string, startHm?: string): string | null => {
@@ -605,19 +711,38 @@ export default function MyRequests() {
   };
 
   const openTrialScheduleModal = (req: TutorRequest) => {
-    const slots = parseAvailableSlots(req.scheduleNotes);
-    const defaultSlot = req.trialScheduleClient || slots[0] || 'Tối 19:30 - 21:00';
+    const durationMins = extractDurationMinutes(req.scheduleNotes);
+    const { slots } = parseRegisteredTrialSlots(req.scheduleNotes);
+    const firstSlot = slots[0];
+    const defaultSlot = req.trialScheduleClient || firstSlot?.raw || 'Tối 19:30 - 21:00';
     setScheduleReq(req);
     setTrialSlotText(defaultSlot);
     const range = extractTimeRange(defaultSlot);
-    const startVal = req.trialStartTime || range?.start || '19:30';
-    const endVal = req.trialEndTime || range?.end || '21:00';
+    const startVal = req.trialStartTime || range?.start || firstSlot?.defaultStart || '19:30';
+    const endVal = req.trialEndTime || (firstSlot?.isExactRange ? firstSlot.windowEnd : addMinutesToHM(startVal, durationMins));
     setTrialStartTime(startVal);
     setTrialEndTime(endVal);
     const suggestDate = req.trialDate
       ? toLocalDateKey(req.trialDate)
       : getNextDateForSlot(defaultSlot, startVal) || addDaysToDateKey(new Date(), 2);
     setTrialDate(suggestDate);
+  };
+
+  const handleTrialStartTimeChange = (nextStart: string) => {
+    setTrialStartTime(nextStart);
+    const durationMins = extractDurationMinutes(scheduleReq?.scheduleNotes);
+    setTrialEndTime(addMinutesToHM(nextStart, durationMins));
+  };
+
+  const handleSelectRegisteredTrialSlot = (slot: ParsedAvailableSlot) => {
+    const durationMins = extractDurationMinutes(scheduleReq?.scheduleNotes);
+    const startVal = slot.defaultStart;
+    const endVal = slot.isExactRange ? slot.windowEnd : addMinutesToHM(startVal, durationMins);
+    const nextDate = getNextDateForSlot(slot.raw, startVal) || addDaysToDateKey(new Date(), 1);
+    setTrialSlotText(slot.raw);
+    setTrialDate(nextDate);
+    setTrialStartTime(startVal);
+    setTrialEndTime(endVal);
   };
 
   const handleProposeTrialSchedule = async (e: React.FormEvent) => {
@@ -629,6 +754,16 @@ export default function MyRequests() {
     }
     if (!trialStartTime || !trialEndTime || trialEndTime <= trialStartTime) {
       toast.error('Giờ kết thúc dạy thử phải sau giờ bắt đầu');
+      return;
+    }
+    const slotError = validateTrialAgainstRegisteredSlots(
+      scheduleReq.scheduleNotes,
+      trialDate,
+      trialStartTime,
+      trialEndTime,
+    );
+    if (slotError) {
+      toast.error(slotError);
       return;
     }
     const [y, m, d] = trialDate.split('-').map(Number);
@@ -856,7 +991,6 @@ export default function MyRequests() {
           (() => {
             const stage = getRequestStage(detailReq);
             const tutor = detailReq.proposedTutor;
-            const depositAmt = Number(detailReq.depositAmount || calculateDepositAmount(detailReq.budgetPerSession, detailReq.sessionsPerWeek));
             const isMatched = detailReq.status === 'MATCHED';
             const isCancelled = detailReq.status === 'CANCELLED';
             const canEditOrCancel = !isMatched && !isCancelled && !detailReq.depositPaid;
@@ -1052,7 +1186,7 @@ export default function MyRequests() {
                       </div>
                     </div>
                     <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50/70 border border-emerald-100">
-                      <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700/80">Dự kiến / tháng</div>
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700/80">Dự tính / 1 tháng</div>
                       <div className="text-sm font-black text-emerald-700 mt-0.5 font-mono">
                         {formatVND(Number(detailReq.budgetPerSession) * Number(detailReq.sessionsPerWeek || 1) * 4)}
                       </div>
@@ -1231,7 +1365,10 @@ export default function MyRequests() {
                         const schedChips = Array.from(schedGroupedMap.entries())
                           .sort((a, b) => a[0] - b[0])
                           .map(([d, shifts]) => `${dayLabels[d] || `Thứ ${d}`}: ${Array.from(shifts).join(', ')}`);
-                        const reqSubjectLower = (detailReq.subject || '').trim().toLowerCase();
+                        const reqSubjectTokens = (detailReq.subject || '')
+                          .split(',')
+                          .map((s) => s.trim().toLowerCase())
+                          .filter(Boolean);
 
                         return (
                         <div className="space-y-4">
@@ -1364,7 +1501,10 @@ export default function MyRequests() {
                               </div>
                               <div className="flex flex-wrap gap-1.5">
                                 {tutor.tutorSubjects.map((ts, idx) => {
-                                  const isMatch = Boolean(reqSubjectLower && ts.subject.toLowerCase().includes(reqSubjectLower));
+                                  const tsLower = ts.subject.toLowerCase();
+                                  const isMatch = reqSubjectTokens.some(
+                                    (tok) => tsLower.includes(tok) || tok.includes(tsLower),
+                                  );
                                   return (
                                     <span
                                       key={idx}
@@ -1468,13 +1608,13 @@ export default function MyRequests() {
                             <Phone size={14} className="text-indigo-600 shrink-0 mt-0.5" />
                             {detailReq.depositPaid ? (
                               <div className="text-emerald-800">
-                                Gia sư đã hoàn tất cọc nhận lớp ({formatVND(depositAmt)}). Số điện thoại liên hệ:{' '}
+                                Gia sư đã xác nhận nhận lớp. Số điện thoại liên hệ:{' '}
                                 <strong className="text-slate-900 font-mono">{tutor.user?.phone || 'Chưa cập nhật'}</strong>
                               </div>
                             ) : (
                               <div className="text-slate-600">
                                 Số điện thoại và địa chỉ chi tiết sẽ được mở khóa sau khi bạn bấm{' '}
-                                <strong>Đồng ý gia sư này</strong> và gia sư hoàn tất cọc cam kết nhận lớp với trung tâm.
+                                <strong>Đồng ý gia sư này</strong> và gia sư hoàn tất xác nhận nhận lớp với trung tâm.
                               </div>
                             )}
                           </div>
@@ -1918,7 +2058,7 @@ export default function MyRequests() {
                                 return <div className="text-[10px] font-bold text-amber-700 mt-0.5">⏰ Chờ bạn duyệt (&gt; 24h)</div>;
                               }
                               if (isOver24hDeposit) {
-                                return <div className="text-[10px] font-bold text-rose-600 mt-0.5">⚠️ GS chưa cọc (&gt; 24h)</div>;
+                                return <div className="text-[10px] font-bold text-rose-600 mt-0.5">⚠️ GS chưa xác nhận (&gt; 24h)</div>;
                               }
                               if (isOver24hNew) {
                                 return <div className="text-[10px] font-semibold text-indigo-600 mt-0.5">⏳ Đang ưu tiên ghép (&gt; 24h)</div>;
@@ -2119,10 +2259,22 @@ export default function MyRequests() {
           </div>
         )}
 
-        {/* MODAL 3: ĐỀ XUẤT LỊCH DẠY THỬ (Sau khi Gia sư nộp cọc) */}
-        {scheduleReq && (
+        {/* MODAL 3: ĐỀ XUẤT LỊCH DẠY THỬ (Ràng buộc theo ca rảnh đã đăng ký + tự động điền giờ kết thúc) */}
+        {scheduleReq && (() => {
+          const durationMins = extractDurationMinutes(scheduleReq.scheduleNotes);
+          const { isFlexible, slots: registeredSlots } = parseRegisteredTrialSlots(scheduleReq.scheduleNotes);
+          const [sh, sm] = (trialStartTime || '0:0').split(':').map(Number);
+          const [eh, em] = (trialEndTime || '0:0').split(':').map(Number);
+          const diffMins = (eh * 60 + em) - (sh * 60 + sm);
+          const slotValidationError = validateTrialAgainstRegisteredSlots(
+            scheduleReq.scheduleNotes,
+            trialDate,
+            trialStartTime,
+            trialEndTime,
+          );
+          return (
           <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-100 relative">
+            <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-100 relative max-h-[90vh] overflow-y-auto">
               <button
                 onClick={() => setScheduleReq(null)}
                 className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer"
@@ -2141,30 +2293,60 @@ export default function MyRequests() {
                 </p>
               </div>
               <form onSubmit={handleProposeTrialSchedule} className="space-y-4 text-xs">
-                {(() => {
-                  const rawNotes = scheduleReq.scheduleNotes || '';
-                  const durMatch = rawNotes.match(/thời\s*lượng\s*:\s*([^|;]+)/i);
-                  const [sh, sm] = (trialStartTime || '0:0').split(':').map(Number);
-                  const [eh, em] = (trialEndTime || '0:0').split(':').map(Number);
-                  const diffMins = (eh * 60 + em) - (sh * 60 + sm);
-                  return (
-                    <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="text-indigo-900 inline-flex items-center gap-1.5 font-semibold">
-                        <Clock size={14} className="text-indigo-600" />
-                        Thời lượng yêu cầu:{' '}
-                        <strong>{durMatch ? durMatch[1].trim() : 'Theo thỏa thuận'}</strong>
+                <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-indigo-900 inline-flex items-center gap-1.5 font-semibold">
+                    <Clock size={14} className="text-indigo-600" />
+                    Thời lượng buổi học: <strong>{durationMins} phút/buổi</strong>
+                  </span>
+                  {diffMins > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-indigo-700 font-bold text-[11px]">
+                      Khung giờ đã chọn: {diffMins} phút
+                    </span>
+                  )}
+                </div>
+
+                {/* Danh sách ca rảnh đã đăng ký để chọn nhanh & ràng buộc */}
+                {!isFlexible && registeredSlots.length > 0 && (
+                  <div className="space-y-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-700">
+                        Chọn từ các ca rảnh bạn đã đăng ký <span className="text-rose-500">*</span>
                       </span>
-                      {diffMins > 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-indigo-700 font-bold text-[11px]">
-                          Khung giờ đã chọn: {diffMins} phút
-                        </span>
-                      )}
+                      <span className="text-[10px] text-slate-400">Lịch dạy thử phải khớp ca rảnh</span>
                     </div>
-                  );
-                })()}
+                    <div className="flex flex-wrap gap-1.5">
+                      {registeredSlots.map((slot, idx) => {
+                        const suggestedDate = getNextDateForSlot(slot.raw, slot.defaultStart);
+                        const isSelected = trialSlotText === slot.raw;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => handleSelectRegisteredTrialSlot(slot)}
+                            className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer text-left ${
+                              isSelected
+                                ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                                : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/50'
+                            }`}
+                          >
+                            <span>{slot.raw}</span>
+                            {suggestedDate && (
+                              <span className={`ml-1.5 text-[10px] ${isSelected ? 'text-indigo-100' : 'text-slate-400'}`}>
+                                ({formatShortDayMonth(suggestedDate)})
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div className="sm:col-span-1">
-                    <label className="block font-semibold text-slate-700 mb-1">Ngày dạy thử *</label>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Ngày dạy thử <span className="text-rose-500">*</span>
+                    </label>
                     <DateInput
                       required
                       min={toLocalDateKey(new Date())}
@@ -2174,14 +2356,26 @@ export default function MyRequests() {
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Giờ bắt đầu (24h) *</label>
-                    {render24hTimeSelect(trialStartTime, setTrialStartTime)}
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Giờ bắt đầu (24h) <span className="text-rose-500">*</span>
+                    </label>
+                    {render24hTimeSelect(trialStartTime, handleTrialStartTimeChange)}
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Giờ kết thúc (24h) *</label>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Giờ kết thúc <span className="text-[10px] font-normal text-indigo-600">(Tự điền)</span>
+                    </label>
                     {render24hTimeSelect(trialEndTime, setTrialEndTime)}
                   </div>
                 </div>
+
+                {slotValidationError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700 flex items-start gap-2">
+                    <AlertCircle size={14} className="shrink-0 mt-0.5 text-rose-600" />
+                    <span>{slotValidationError}</span>
+                  </div>
+                )}
+
                 <div className="flex gap-2.5 pt-2">
                   <button
                     type="button"
@@ -2192,8 +2386,8 @@ export default function MyRequests() {
                   </button>
                   <button
                     type="submit"
-                    disabled={submittingSchedule}
-                    className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl cursor-pointer"
+                    disabled={submittingSchedule || Boolean(slotValidationError)}
+                    className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold rounded-xl cursor-pointer"
                   >
                     {submittingSchedule ? 'Đang gửi...' : 'Gửi lịch dạy thử'}
                   </button>
@@ -2201,14 +2395,13 @@ export default function MyRequests() {
               </form>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* MODAL 4: ĐÁNH GIÁ DẠY THỬ & CHỐT LỊCH CHÍNH THỨC (Portaled to body) */}
         {evalReq && (() => {
           const origSessions = evalReq.sessionsPerWeek || 2;
-          const baseDeposit = Number(evalReq.depositAmount || calculateDepositAmount(evalReq.budgetPerSession, origSessions));
-          const reducedSessions = Math.max(0, origSessions - evalFinalSessions);
-          const expectedRefund = reducedSessions > 0 ? (baseDeposit * reducedSessions) / origSessions : 0;
+          const evalDurationMins = extractDurationMinutes(evalReq.scheduleNotes);
 
           return createPortal(
             <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6">
@@ -2294,7 +2487,7 @@ export default function MyRequests() {
                           KHÔNG ĐẠT — Đổi gia sư
                         </div>
                         <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                          Chưa phù hợp. Gửi phản hồi để trung tâm phân xử cọc và ghép gia sư mới.
+                          Chưa phù hợp. Gửi phản hồi để trung tâm đối soát và ghép gia sư mới.
                         </p>
                       </button>
                     </div>
@@ -2365,13 +2558,6 @@ export default function MyRequests() {
                         );
                       })()}
 
-                      {reducedSessions > 0 && (
-                        <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900">
-                          Do giảm {reducedSessions} buổi/tuần, hệ thống tự động sinh Phiếu hoàn cọc chênh lệch{' '}
-                          <strong>{formatVND(expectedRefund)}</strong> cho gia sư.
-                        </div>
-                      )}
-
                       {/* Thời khóa biểu cố định */}
                       <div className="space-y-2.5">
                         <div className="flex items-center justify-between">
@@ -2429,8 +2615,11 @@ export default function MyRequests() {
                                   <div className="sm:col-span-8 flex items-center gap-2">
                                     <div className="flex-1 min-w-0">
                                       {render24hTimeSelect(sched.slotStart, (val) => {
+                                        const autoEnd = addMinutesToHM(val, evalDurationMins);
                                         setEvalSchedules((prev) =>
-                                          prev.map((item, i) => (i === idx ? { ...item, slotStart: val } : item)),
+                                          prev.map((item, i) =>
+                                            i === idx ? { ...item, slotStart: val, slotEnd: autoEnd } : item,
+                                          ),
                                         );
                                       })}
                                     </div>

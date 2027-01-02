@@ -101,4 +101,75 @@ describe('USP 1: Explainable Smart Matching 5 tiêu chí', () => {
     expect(ranked).toEqual([]);
     expect(prismaMock.tutor.findMany).not.toHaveBeenCalled();
   });
+
+  it('chấm điểm tổ hợp nhiều môn học trong cùng 1 yêu cầu theo tỷ lệ khớp và cảnh báo môn còn thiếu', async () => {
+    const prismaMock: any = {
+      tutorRequest: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'req-multi',
+          subject: 'Toán, Vật Lý',
+          grade: 'Lớp 9',
+          learningMode: 'ONLINE',
+          tutorGenderPref: 'ANY',
+          tutorTypePref: 'ANY',
+          scheduleNotes: 'Thỏa thuận linh hoạt',
+          classApplications: [
+            { tutorId: 't-both', status: 'PENDING', deletedAt: null },
+            { tutorId: 't-one', status: 'PENDING', deletedAt: null },
+          ],
+          parent: { district: 'Cầu Giấy', province: 'Hà Nội' },
+        }),
+      },
+      tutor: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 't-both',
+            fullName: 'Gia sư Toán Lý',
+            gender: 'Nam',
+            tutorType: 'STUDENT',
+            qualification: 'Đại học Bách Khoa',
+            occupation: 'Sinh viên',
+            ratingAvg: 5,
+            karmaScore: 100,
+            publicProfile: {},
+            tutorSubjects: [
+              { subject: 'Toán', grade: 'Lớp 9' },
+              { subject: 'Vật Lý', grade: 'Lớp 9' },
+            ],
+            tutorSchedules: [],
+            trialAssignments: [],
+            classes: [],
+            user: { phone: '0903', email: 'both@test.com' },
+          },
+          {
+            id: 't-one',
+            fullName: 'Gia sư chỉ Toán',
+            gender: 'Nam',
+            tutorType: 'STUDENT',
+            qualification: 'Đại học Bách Khoa',
+            occupation: 'Sinh viên',
+            ratingAvg: 5,
+            karmaScore: 100,
+            publicProfile: {},
+            tutorSubjects: [{ subject: 'Toán', grade: 'Lớp 9' }],
+            tutorSchedules: [],
+            trialAssignments: [],
+            classes: [],
+            user: { phone: '0904', email: 'one@test.com' },
+          },
+        ]),
+      },
+    };
+
+    const service = new MatchingService(prismaMock);
+    const ranked = await service.suggestTutors('req-multi');
+
+    expect(ranked[0].tutorId).toBe('t-both');
+    expect(ranked[0].scoreBreakdown[0].score).toBe(30);
+    expect(ranked[0].warnings).toHaveLength(0);
+
+    expect(ranked[1].tutorId).toBe('t-one');
+    expect(ranked[1].scoreBreakdown[0].score).toBe(15);
+    expect(ranked[1].warnings.some((w: string) => w.includes('Vật Lý'))).toBe(true);
+  });
 });

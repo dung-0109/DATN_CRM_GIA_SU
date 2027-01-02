@@ -69,7 +69,7 @@ export class ClassesService {
         classSchedules: { where: { deletedAt: null, isActive: true }, orderBy: { dayOfWeek: 'asc' } },
         sessions: {
           where: { deletedAt: null },
-          orderBy: { scheduledTime: 'desc' },
+          orderBy: { scheduledTime: 'asc' },
         },
       },
     });

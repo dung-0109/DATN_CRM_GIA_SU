@@ -39,7 +39,7 @@ const DAY_SHORT: Record<number, string> = {
 
 const CLASS_STATUS_META: Record<string, { label: string; cls: string }> = {
   TEACHING: { label: 'Đang học', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  DEPOSIT: { label: 'Chờ gia sư cọc', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  DEPOSIT: { label: 'Chờ gia sư xác nhận', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   TRIAL: { label: 'Đang dạy thử', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   CLOSED: { label: 'Đã kết thúc', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
   CANCELLED: { label: 'Đã hủy', cls: 'bg-rose-50 text-rose-700 border-rose-200' },

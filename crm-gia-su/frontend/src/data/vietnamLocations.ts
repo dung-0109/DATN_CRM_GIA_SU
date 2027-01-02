@@ -6,7 +6,7 @@ export interface VietnamProvince {
   districts: string[];
 }
 
-const PRIORITY_PROVINCES = ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng', 'Hải Phòng', 'Cần Thơ'];
+const PRIORITY_PROVINCES = ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng', 'Hải Phòng', 'Huế', 'Cần Thơ'];
 
 const allRaw = rawLocations as VietnamProvince[];
 
@@ -19,6 +19,7 @@ export const VIETNAM_PROVINCES: VietnamProvince[] = [
 
 export const PROVINCE_NAMES: string[] = VIETNAM_PROVINCES.map((p) => p.name);
 
+// Ánh xạ tên viết tắt & tên 29 tỉnh cũ trước sáp nhập 2025 (Nghị quyết 202/2025/QH15) sang 34 tỉnh/thành phố mới
 const PROVINCE_ALIAS_MAP: Record<string, string> = {
   'hcm': 'TP. Hồ Chí Minh',
   'tphcm': 'TP. Hồ Chí Minh',
@@ -38,6 +39,42 @@ const PROVINCE_ALIAS_MAP: Record<string, string> = {
   'da nang': 'Đà Nẵng',
   'đà nẵng': 'Đà Nẵng',
   'thành phố đà nẵng': 'Đà Nẵng',
+  'thừa thiên huế': 'Huế',
+  'thua thien hue': 'Huế',
+  'tp huế': 'Huế',
+  'thành phố huế': 'Huế',
+  // 29 tỉnh sáp nhập vào tỉnh/thành phố mới
+  'hà giang': 'Tuyên Quang',
+  'yên bái': 'Lào Cai',
+  'bắc kạn': 'Thái Nguyên',
+  'vĩnh phúc': 'Phú Thọ',
+  'hòa bình': 'Phú Thọ',
+  'hoà bình': 'Phú Thọ',
+  'bắc giang': 'Bắc Ninh',
+  'thái bình': 'Hưng Yên',
+  'hải dương': 'Hải Phòng',
+  'hà nam': 'Ninh Bình',
+  'nam định': 'Ninh Bình',
+  'quảng bình': 'Quảng Trị',
+  'quảng nam': 'Đà Nẵng',
+  'kon tum': 'Quảng Ngãi',
+  'bình định': 'Gia Lai',
+  'phú yên': 'Đắk Lắk',
+  'ninh thuận': 'Khánh Hòa',
+  'đắk nông': 'Lâm Đồng',
+  'bình thuận': 'Lâm Đồng',
+  'long an': 'Tây Ninh',
+  'bình phước': 'Đồng Nai',
+  'bình dương': 'TP. Hồ Chí Minh',
+  'bà rịa - vũng tàu': 'TP. Hồ Chí Minh',
+  'bà rịa vũng tàu': 'TP. Hồ Chí Minh',
+  'bến tre': 'Vĩnh Long',
+  'trà vinh': 'Vĩnh Long',
+  'tiền giang': 'Đồng Tháp',
+  'sóc trăng': 'Cần Thơ',
+  'hậu giang': 'Cần Thơ',
+  'kiên giang': 'An Giang',
+  'bạc liêu': 'Cà Mau',
 };
 
 const stripAdminPrefix = (val: string) =>
@@ -52,6 +89,8 @@ export function normalizeProvinceName(raw?: string | null): string {
   const cleaned = raw.trim();
   const lower = cleaned.toLowerCase();
   if (PROVINCE_ALIAS_MAP[lower]) return PROVINCE_ALIAS_MAP[lower];
+  const stripped = stripAdminPrefix(cleaned);
+  if (PROVINCE_ALIAS_MAP[stripped]) return PROVINCE_ALIAS_MAP[stripped];
 
   const found = VIETNAM_PROVINCES.find(
     (p) =>

@@ -208,9 +208,19 @@ export default function MatchingTab(props: MatchingTabProps) {
                       : req.status === 'PUBLISHED'
                         ? 'Đã đăng bảng tin'
                         : req.status === 'CONSULTING'
-                          ? req.proposedTutorId
-                            ? 'Đang ghép / Thử'
-                            : 'Đang tư vấn'
+                          ? !req.proposedTutorId
+                            ? 'Đang tư vấn'
+                            : !req.clientApprovedAt
+                              ? 'Chờ PH duyệt GS'
+                              : !req.depositPaid && req.depositReceiptUrl
+                                ? 'Chờ duyệt bill cọc'
+                                : !req.depositPaid
+                                  ? 'Chờ GS nộp cọc'
+                                  : req.trialCompleted
+                                    ? 'Đã dạy thử'
+                                    : req.trialScheduleTutor === 'Đồng ý'
+                                      ? 'Đang dạy thử'
+                                      : 'Chờ lên lịch thử'
                           : req.status === 'MATCHED'
                             ? 'Đã thành lớp'
                             : req.status === 'CANCELLED'

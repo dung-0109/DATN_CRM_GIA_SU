@@ -148,7 +148,7 @@ const OPEN_CLASSES = [
 const TESTIMONIALS = [
   {
     quote:
-      'Gia sư được kiểm tra bằng cấp rõ ràng. Sau buổi dạy thử, con mình hợp tác ngay và điểm Toán tăng lên 8.5 chỉ sau 1 học kỳ.',
+      'Gia sư được xác minh hồ sơ rõ ràng. Sau buổi học thử, con mình hợp tác ngay và điểm Toán tăng lên 8.5 chỉ sau 1 học kỳ.',
     author: 'Chị Minh Anh',
     role: 'Phụ huynh • Bé Gia Bảo (Lớp 8)',
     initials: 'MA',
@@ -156,7 +156,7 @@ const TESTIMONIALS = [
   },
   {
     quote:
-      'Cơ chế bảo vệ tiền cọc rất minh bạch. Phụ huynh hủy lớp sau buổi thử không do lỗi mình là được hoàn cọc 100% về tài khoản.',
+      'Quy trình nhận lớp và bảo vệ quyền lợi gia sư rất rõ ràng. Khi không chốt được lớp do yếu tố khách quan là được hoàn cọc 100% về tài khoản.',
     author: 'Lê Minh Tuấn',
     role: 'Gia sư Toán - Lý • ĐH Bách Khoa',
     initials: 'MT',
@@ -175,15 +175,15 @@ const TESTIMONIALS = [
 const FAQS = [
   {
     q: 'Phụ huynh có mất phí khi đăng ký tìm gia sư không?',
-    a: 'Hoàn toàn KHÔNG. Phụ huynh tạo yêu cầu và học thử 1 buổi hoàn toàn miễn phí trước khi quyết định học chính thức.',
+    a: 'Hoàn toàn KHÔNG. Phụ huynh tạo yêu cầu và cho con học thử 1 buổi hoàn toàn miễn phí trước khi quyết định học chính thức.',
   },
   {
     q: 'Học phí hàng tháng đóng cho trung tâm hay trực tiếp cho gia sư?',
-    a: 'Phụ huynh thanh toán học phí trực tiếp cho gia sư theo số buổi thực tế. Trung tâm chỉ thu phí môi giới một lần từ tiền cọc nhận lớp và hỗ trợ bảng đối soát buổi học tháng minh bạch cho hai bên.',
+    a: 'Phụ huynh thanh toán học phí trực tiếp cho gia sư vào cuối tháng theo số buổi học thực tế. Hệ thống tự động tổng hợp bảng đối soát buổi học từng tháng minh bạch cho hai bên.',
   },
   {
-    q: 'Tiền cọc của gia sư được bảo vệ như thế nào?',
-    a: 'Nếu buổi dạy thử không đi đến lớp chính thức do nguyên nhân khách quan (không phải lỗi gia sư), trung tâm lập phiếu hoàn cọc 100% về tài khoản ngân hàng đã đăng ký của gia sư.',
+    q: '[Dành cho Gia sư] Tiền cọc nhận lớp được bảo vệ như thế nào?',
+    a: 'Khoản cọc nhận lớp chỉ áp dụng duy nhất cho tháng đầu tiên. Nếu buổi dạy thử không đi đến lớp chính thức do nguyên nhân khách quan (không phải lỗi gia sư), trung tâm lập phiếu hoàn cọc 100% về tài khoản ngân hàng đã đăng ký của gia sư.',
   },
   {
     q: 'Nếu học sinh hoặc gia sư bận đột xuất thì xử lý thế nào?',
@@ -191,7 +191,7 @@ const FAQS = [
   },
   {
     q: 'Tôi đăng nhập vào hệ thống như thế nào?',
-    a: 'Truy cập trang Đăng nhập (/login), điền số điện thoại và mật khẩu. Hệ thống tự động đưa bạn vào đúng trang Phụ huynh hoặc Gia sư.',
+    a: 'Bấm nút Đăng nhập ở góc trên màn hình, điền số điện thoại và mật khẩu. Hệ thống tự động đưa bạn vào đúng không gian làm việc của Phụ huynh hoặc Gia sư.',
   },
 ];
 
@@ -257,11 +257,11 @@ export default function LandingPage() {
         <div className="max-w-[1360px] mx-auto bg-white/85 backdrop-blur-xl border border-slate-200/80 rounded-2xl shadow-[0_8px_30px_rgba(15,23,42,0.06)] px-4 sm:px-6 py-2.5 flex justify-between items-center gap-4">
           <Link to="/" className="flex items-center gap-2.5 group shrink-0">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-sky-400 flex items-center justify-center text-white font-black text-lg shadow-md shadow-indigo-500/25 group-hover:scale-105 transition-transform">
-              S
+              E
             </div>
             <div className="leading-none">
               <span className="font-extrabold text-base sm:text-lg tracking-tight text-slate-900 group-hover:text-indigo-600 transition-colors">
-                Sneat Tutor
+                EduMatch
               </span>
               <span className="hidden sm:block text-[10px] font-semibold uppercase tracking-wider text-indigo-500 mt-0.5">
                 Nền tảng gia sư 1-1
@@ -397,7 +397,7 @@ export default function LandingPage() {
             </h1>
 
             <p className="text-sm sm:text-base text-slate-600 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-              100% gia sư xác minh KYC trước khi nhận lớp. Phụ huynh được dạy thử 1 buổi miễn phí, thanh toán học phí trực tiếp cho gia sư và theo dõi tiến độ từng buổi ngay trên điện thoại.
+              100% gia sư xác minh hồ sơ KYC trước khi nhận lớp. Con được học thử 1 buổi miễn phí, phụ huynh thanh toán học phí trực tiếp cho gia sư và theo dõi tiến độ từng buổi ngay trên điện thoại.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3">
@@ -425,8 +425,8 @@ export default function LandingPage() {
             <div className="pt-4 border-t border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-lg mx-auto lg:mx-0 text-left">
               {[
                 { val: '100%', label: 'Hồ sơ xác thực KYC' },
-                { val: '1 buổi', label: 'Dạy thử miễn phí' },
-                { val: '100%', label: 'Bảo vệ tiền cọc' },
+                { val: '1 buổi', label: 'Học thử miễn phí' },
+                { val: '100%', label: 'Minh bạch học phí' },
                 { val: '24/7', label: 'Nhật ký & đối soát' },
               ].map((stat) => (
                 <div key={stat.label}>
@@ -457,7 +457,7 @@ export default function LandingPage() {
                 </div>
                 <div className="text-left">
                   <div className="text-xs font-extrabold text-slate-900">Đã xác minh KYC</div>
-                  <div className="text-[10px] text-slate-500">CCCD & bằng cấp thật</div>
+                  <div className="text-[10px] text-slate-500">CCCD, thẻ SV &amp; bằng cấp</div>
                 </div>
               </div>
 
@@ -537,11 +537,12 @@ export default function LandingPage() {
                   Tự động chấm điểm và xếp hạng ứng viên theo độ khớp môn học, khu vực di chuyển, lịch rảnh trùng khớp và uy tín thực tế.
                 </p>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50/90 border border-slate-100 rounded-2xl p-4">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 bg-slate-50/90 border border-slate-100 rounded-2xl p-4">
                 {[
-                  { label: 'Môn & khối', pct: 35, bar: 'bg-indigo-600' },
-                  { label: 'Khu vực', pct: 25, bar: 'bg-sky-500' },
+                  { label: 'Môn & khối', pct: 30, bar: 'bg-indigo-600' },
                   { label: 'Lịch rảnh', pct: 25, bar: 'bg-violet-500' },
+                  { label: 'Khu vực', pct: 15, bar: 'bg-sky-500' },
+                  { label: 'Tiêu chí GS', pct: 15, bar: 'bg-amber-500' },
                   { label: 'Uy tín Karma', pct: 15, bar: 'bg-emerald-500' },
                 ].map((m) => (
                   <div key={m.label} className="space-y-1.5">
@@ -550,7 +551,7 @@ export default function LandingPage() {
                       <span className="text-slate-900 font-mono">{m.pct}%</span>
                     </div>
                     <div className="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden">
-                      <div className={`h-full rounded-full ${m.bar}`} style={{ width: `${m.pct * 2.5}%` }} />
+                      <div className={`h-full rounded-full ${m.bar}`} style={{ width: `${Math.min(100, m.pct * 3)}%` }} />
                     </div>
                   </div>
                 ))}
@@ -574,9 +575,11 @@ export default function LandingPage() {
               <div className="relative z-10 bg-white/10 border border-white/15 backdrop-blur-md rounded-2xl p-4 flex items-center justify-between gap-4">
                 <div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Hạng Uy Tín</div>
-                  <div className="text-2xl font-black font-mono mt-0.5">115 điểm</div>
+                  <div className="text-2xl font-black font-mono mt-0.5">
+                    115<span className="text-sm font-bold text-indigo-200/80">/150 điểm</span>
+                  </div>
                   <div className="text-[11px] text-indigo-100/80 mt-0.5 inline-flex items-center gap-1">
-                    <TrendingUp size={12} className="text-emerald-300" /> +10 từ 5 buổi chuẩn giờ
+                    <TrendingUp size={12} className="text-emerald-300" /> +5 điểm mỗi lớp dạy thử đạt
                   </div>
                 </div>
                 <span className="px-3 py-1.5 rounded-xl bg-emerald-400/20 border border-emerald-300/30 text-emerald-200 text-xs font-bold shrink-0">
@@ -594,10 +597,10 @@ export default function LandingPage() {
                   <FileSpreadsheet size={22} />
                 </div>
                 <h3 className="text-xl font-extrabold text-slate-900">
-                  Đối soát buổi học & cọc minh bạch
+                  Đối soát buổi học &amp; học phí minh bạch
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Phụ huynh trả học phí trực tiếp cho gia sư. Hệ thống tự tổng hợp số buổi xác nhận cuối tháng và bảo chứng hoàn cọc 100% khi dạy thử không đạt do khách quan.
+                  Phụ huynh thanh toán học phí trực tiếp cho gia sư vào cuối tháng. Hệ thống tự động lưu nhật ký, điểm danh từng buổi và tổng hợp bảng đối soát chính xác cho cả hai bên.
                 </p>
               </div>
               <div className="w-full sm:w-56 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-2.5 shrink-0 text-xs">
@@ -772,7 +775,7 @@ export default function LandingPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <ShieldCheck size={14} className="text-amber-500 shrink-0" />
-                        <span>Tiền cọc giữ lớp: <strong className="font-mono">{cls.deposit}</strong></span>
+                        <span>Cọc nhận lớp (tháng đầu): <strong className="font-mono">{cls.deposit}</strong></span>
                       </div>
                     </div>
                   </div>
@@ -845,7 +848,7 @@ export default function LandingPage() {
               {activeTab === 'PARENT' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {[
-                    { icon: ShieldCheck, accent: 'border-t-indigo-500', bg: 'bg-indigo-50 text-indigo-600', title: 'Kiểm duyệt KYC 100%', desc: 'Thẩm định CCCD & bằng cấp rõ ràng trước khi đề xuất.' },
+                    { icon: ShieldCheck, accent: 'border-t-indigo-500', bg: 'bg-indigo-50 text-indigo-600', title: 'Kiểm duyệt KYC 100%', desc: 'Thẩm định CCCD, thẻ sinh viên / bằng cấp rõ ràng trước khi đề xuất.' },
                     { icon: CheckCircle2, accent: 'border-t-emerald-500', bg: 'bg-emerald-50 text-emerald-600', title: 'Học thử 1 buổi miễn phí', desc: 'Chỉ chốt lớp chính thức khi gia đình thực sự hài lòng.' },
                     { icon: Clock, accent: 'border-t-amber-500', bg: 'bg-amber-50 text-amber-600', title: 'Nhật ký từng buổi học', desc: 'Điểm danh, nhận xét bài tập và đối soát cuối tháng rõ ràng.' },
                     { icon: Sparkles, accent: 'border-t-violet-500', bg: 'bg-violet-50 text-violet-600', title: 'Hỗ trợ đổi gia sư', desc: 'Bảo hành và điều phối người mới nếu chưa phù hợp.' },
@@ -905,10 +908,10 @@ export default function LandingPage() {
           <div className="relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <div className="hidden lg:block absolute top-11 left-[12%] right-[12%] h-0.5 bg-gradient-to-r from-indigo-200 via-sky-200 to-emerald-200 pointer-events-none" />
             {[
-              { step: '01', title: 'Đăng & Ghép lớp', desc: 'Phụ huynh gửi yêu cầu miễn phí, hệ thống gợi ý gia sư phù hợp nhất.', color: 'from-indigo-600 to-indigo-500' },
-              { step: '02', title: 'Nộp cọc & Mở SĐT', desc: 'Gia sư nộp cọc giữ lớp để mở khóa thông tin liên hệ và hẹn lịch thử.', color: 'from-blue-600 to-sky-500' },
-              { step: '03', title: 'Dạy thử 1 buổi', desc: 'Kiểm tra năng lực học sinh & mức độ phù hợp phương pháp giảng dạy.', color: 'from-sky-500 to-cyan-500' },
-              { step: '04', title: 'Học chính thức', desc: 'Phụ huynh trả học phí trực tiếp cho gia sư; không đạt hoàn cọc 100%.', color: 'from-emerald-500 to-teal-500' },
+              { step: '01', title: 'Đăng & Ghép lớp', desc: 'Phụ huynh gửi yêu cầu miễn phí, hệ thống gợi ý và đề xuất gia sư phù hợp nhất.', color: 'from-indigo-600 to-indigo-500' },
+              { step: '02', title: 'Xác nhận & Kết nối', desc: 'Phụ huynh duyệt hồ sơ, gia sư xác nhận nhận lớp để mở khóa liên hệ và hẹn lịch thử.', color: 'from-blue-600 to-sky-500' },
+              { step: '03', title: 'Học thử 1 buổi', desc: 'Kiểm tra năng lực học sinh & đánh giá mức độ phù hợp phương pháp giảng dạy.', color: 'from-sky-500 to-cyan-500' },
+              { step: '04', title: 'Học chính thức', desc: 'Chốt thời khóa biểu cố định, đối soát buổi học từng tháng và hỗ trợ đổi gia sư nếu cần.', color: 'from-emerald-500 to-teal-500' },
             ].map((item, idx) => (
               <Reveal key={item.step} delay={idx * 80}>
                 <div className="relative z-10 p-6 bg-slate-50/90 hover:bg-white rounded-3xl border border-slate-200/80 hover:shadow-lg transition-all h-full space-y-3">
@@ -1027,7 +1030,7 @@ export default function LandingPage() {
               Câu hỏi thường gặp
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-              Mọi thông tin về học phí trực tiếp, cơ chế bảo vệ tiền cọc và quy trình báo nghỉ / học bù đều được công khai rõ ràng.
+              Mọi thông tin về học phí trực tiếp, quy trình học thử, xác minh gia sư và báo nghỉ / học bù đều được công khai rõ ràng.
             </p>
             <div className="p-5 rounded-2xl bg-indigo-50/80 border border-indigo-100 space-y-2.5">
               <div className="text-xs font-bold text-indigo-900">Sẵn sàng trải nghiệm?</div>
@@ -1122,9 +1125,9 @@ export default function LandingPage() {
           <div className="md:col-span-5 space-y-2.5">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-sky-400 flex items-center justify-center text-white font-black text-sm">
-                S
+                E
               </div>
-              <span className="font-extrabold text-slate-900 text-base">Sneat Tutor</span>
+              <span className="font-extrabold text-slate-900 text-base">EduMatch</span>
             </div>
             <p className="text-xs text-slate-400 max-w-sm leading-relaxed">
               Nền tảng kết nối gia sư 1-1 minh bạch với quy trình xác thực KYC, dạy thử, điểm tín nhiệm Karma và đối soát buổi học rõ ràng.
@@ -1151,7 +1154,7 @@ export default function LandingPage() {
           </div>
         </div>
         <div className="max-w-[1360px] mx-auto mt-8 pt-5 border-t border-slate-100 text-center sm:text-left text-[11px] text-slate-400">
-          © 2026 Sneat Tutor • Đồ án tốt nghiệp Hệ thống CRM Quản lý Gia sư
+          © 2026 EduMatch • Hệ thống CRM Kết nối & Quản lý Gia sư 1-1
         </div>
       </footer>
     </div>

@@ -7,7 +7,7 @@ export const KYC_SECTIONS = [
   { key: 'b3-teaching', label: 'B3. Thông tin & môn dạy' },
   { key: 'b4-schedule', label: 'B4. Lịch dạy (3×8)' },
   { key: 'c1-identity', label: 'C1. Ảnh đại diện & CCCD' },
-  { key: 'c2-docs', label: 'C2. Bằng cấp & bằng khen' },
+  { key: 'c2-docs', label: 'C2. Hồ sơ & Bằng khen' },
 ] as const;
 
 export type KycSectionKey = (typeof KYC_SECTIONS)[number]['key'];

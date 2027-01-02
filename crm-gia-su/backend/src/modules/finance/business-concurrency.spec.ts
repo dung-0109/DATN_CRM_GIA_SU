@@ -260,7 +260,7 @@ describe('Concurrency, State Machine & Đối soát học phí tháng', () => {
 
       await expect(
         service.evaluateTrialClient('parent-1', 'req-1', { passed: true }),
-      ).rejects.toThrow(/chưa nộp cọc/);
+      ).rejects.toThrow(/chưa hoàn tất xác nhận nhận lớp/);
       await expect(
         service.evaluateTrialClient('parent-1', 'req-1', { passed: true }),
       ).rejects.toThrow(/chưa được gia sư đồng ý/);

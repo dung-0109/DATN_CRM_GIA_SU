@@ -202,7 +202,7 @@ export default function AdminPortalWrapper() {
                   </div>
                 </div>
                 <div>
-                  <div className="text-lg font-black tracking-tight leading-none">Sneat Tutor</div>
+                  <div className="text-lg font-black tracking-tight leading-none">EduMatch</div>
                   <div className="text-[10px] font-bold uppercase tracking-widest text-indigo-100 mt-1">
                     Admin CRM
                   </div>

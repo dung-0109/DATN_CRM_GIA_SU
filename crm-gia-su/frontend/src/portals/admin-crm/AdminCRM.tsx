@@ -1732,12 +1732,12 @@ export default function AdminCRM() {
         >
           <Link to="/admin" className="flex items-center gap-3 overflow-hidden group">
             <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-sm group-hover:bg-indigo-700 transition-colors shrink-0">
-              S
+              E
             </div>
             {sidebarOpen && (
               <div className="flex flex-col min-w-0">
                 <span className="text-base font-bold text-slate-800 tracking-tight leading-none truncate">
-                  Sneat Tutor
+                  EduMatch
                 </span>
                 <span className="text-[10px] text-indigo-600 font-semibold tracking-wider uppercase mt-1 truncate">
                   Admin CRM
@@ -1987,9 +1987,9 @@ export default function AdminCRM() {
         {/* Fixed Compact Sidebar Bottom Bar */}
         <div className="h-[42px] px-4 border-t border-slate-100 shrink-0 flex items-center justify-center text-[11px] text-slate-400 bg-slate-50/40">
           {sidebarOpen ? (
-            <span className="truncate">Sneat Tutor • Quản trị vận hành</span>
+            <span className="truncate">EduMatch • Quản trị vận hành</span>
           ) : (
-            <span className="font-semibold text-slate-400">CRM</span>
+            <span className="font-semibold text-slate-400">EM</span>
           )}
         </div>
       </aside>

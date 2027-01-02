@@ -39,7 +39,7 @@ export const DEFAULT_DEPOSIT_BANK_CONFIG: DepositBankConfig = {
   bankName: 'MB Bank (Quân Đội)',
   bankCode: 'MB',
   accountNumber: '0901234567',
-  accountHolder: 'TRUNG TAM GIA SU SNEAT TUTOR',
+  accountHolder: 'TRUNG TAM GIA SU EDUMATCH',
   isConfigured: false,
   updatedAt: null,
 };

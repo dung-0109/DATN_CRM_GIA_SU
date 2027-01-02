@@ -97,9 +97,9 @@ export default function ProfileSelect() {
       <header className="max-w-4xl mx-auto w-full flex justify-center items-center py-4 relative z-10">
         <div className="flex items-center gap-2.5">
           <div className="w-10 h-10 rounded-xl bg-[#696cff] flex items-center justify-center text-white font-bold text-lg shadow-[0_2px_4px_0_rgba(105,108,255,0.4)]">
-            S
+            E
           </div>
-          <span className="text-xl font-bold text-[#566a7f] tracking-tight">Sneat CRM</span>
+          <span className="text-xl font-bold text-[#566a7f] tracking-tight">EduMatch CRM</span>
         </div>
       </header>
 
@@ -163,7 +163,7 @@ export default function ProfileSelect() {
       </main>
 
       <footer className="text-center text-xs text-[#a1acb8] py-4">
-        © 2026 Sneat Education Management. Powered by Antigravity IDE.
+        © 2026 EduMatch • Hệ thống CRM Kết nối & Quản lý Gia sư
       </footer>
     </div>
   );

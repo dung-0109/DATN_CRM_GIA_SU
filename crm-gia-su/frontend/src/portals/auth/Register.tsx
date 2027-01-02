@@ -298,7 +298,7 @@ export default function Register() {
             </div>
 
             <div className="relative z-10 pt-6 mt-6 border-t border-white/15 text-xs text-indigo-200/80 flex items-center justify-between">
-              <span>Sneat Tutor CRM</span>
+              <span>EduMatch CRM</span>
               <Link to="/" className="text-white hover:underline font-semibold">
                 ← Về trang chủ
               </Link>
@@ -311,9 +311,9 @@ export default function Register() {
               <div>
                 <div className="inline-flex items-center gap-2 mb-1.5">
                   <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center text-white font-extrabold text-sm shadow-sm">
-                    S
+                    E
                   </div>
-                  <span className="text-lg font-extrabold text-slate-800 tracking-tight">Sneat Tutor CRM</span>
+                  <span className="text-lg font-extrabold text-slate-800 tracking-tight">EduMatch</span>
                 </div>
                 <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">
                   {step === 'FORM' ? 'Tạo Tài Khoản Mới' : 'Xác Thực Email Qua OTP'}

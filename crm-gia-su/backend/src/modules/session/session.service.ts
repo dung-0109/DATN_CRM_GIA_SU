@@ -41,7 +41,7 @@ export class SessionService {
 
     return this.prisma.session.findMany({
       where: { classId, deletedAt: null },
-      orderBy: { scheduledTime: 'desc' },
+      orderBy: { scheduledTime: 'asc' },
     });
   }
 

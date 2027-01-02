@@ -14,7 +14,6 @@ import {
   ShieldCheck,
   Loader,
   X,
-  MessageSquare,
   AlertCircle,
   RefreshCw,
   MapPin,
@@ -94,8 +93,8 @@ export default function TutorClassDetails() {
     const raw = Array.isArray(classData?.sessions) ? classData.sessions : [];
     return [...raw].sort(
       (a, b) =>
-        new Date(b.scheduledTime || b.createdAt || 0).getTime() -
-        new Date(a.scheduledTime || a.createdAt || 0).getTime(),
+        new Date(a.scheduledTime || a.createdAt || 0).getTime() -
+        new Date(b.scheduledTime || b.createdAt || 0).getTime(),
     );
   }, [classData]);
 
@@ -605,24 +604,6 @@ export default function TutorClassDetails() {
                       </div>
                     </div>
                   </div>
-                  {parentPhone && (
-                    <div className="flex gap-2 pt-1">
-                      <a
-                        href={`tel:${parentPhone}`}
-                        className="flex-1 py-2 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200/80 font-bold text-xs rounded-xl transition-colors inline-flex items-center justify-center gap-1.5"
-                      >
-                        <Phone size={13} /> Gọi điện
-                      </a>
-                      <a
-                        href={`https://zalo.me/${parentPhone}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex-1 py-2 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200/80 font-bold text-xs rounded-xl transition-colors inline-flex items-center justify-center gap-1.5"
-                      >
-                        <MessageSquare size={13} /> Nhắn Zalo
-                      </a>
-                    </div>
-                  )}
                 </>
               )}
             </div>

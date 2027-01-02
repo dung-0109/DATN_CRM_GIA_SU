@@ -816,7 +816,6 @@ export default function AdminTutorDetail({
                         <tr key={shift.key}>
                           <td className="py-2.5 px-3 text-left bg-slate-50/70 border-r border-slate-200">
                             <div className="font-bold text-slate-800">{shift.label}</div>
-                            <div className="text-[10px] text-slate-400 font-mono">{shift.range}</div>
                           </td>
                           {TIMETABLE_DAYS.map((d) => {
                             const active = selectedCells.has(cellKey(d.dayOfWeek, shift.key));
@@ -880,16 +879,16 @@ export default function AdminTutorDetail({
                 </div>
               </SectionCard>
 
-              {/* C2. Bằng cấp & bằng khen */}
-              <SectionCard id="c2-docs" title="C2. Bằng cấp, chứng chỉ & bằng khen" icon={FileImage} isOpen={expanded['c2-docs']} onToggle={toggleExpand}>
+              {/* C2. Hồ sơ & Bằng khen */}
+              <SectionCard id="c2-docs" title="C2. Hồ sơ & Bằng khen" icon={FileImage} isOpen={expanded['c2-docs']} onToggle={toggleExpand}>
                 <div className="space-y-5">
                   <div className="space-y-2.5">
                     <div className="text-xs font-bold text-slate-700">
-                      Bằng cấp / chứng chỉ <span className="font-normal text-slate-400">({degList.length}/3 ảnh)</span>
+                      Hồ sơ (Ví dụ: Bằng cấp, Chứng chỉ, Thẻ sinh viên, Căn cước...) <span className="font-normal text-slate-400">({degList.length}/3 ảnh)</span>
                     </div>
                     {degList.length === 0 ? (
                       <div className="p-6 text-center text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl italic">
-                        Chưa tải ảnh bằng cấp / chứng chỉ
+                        Chưa tải ảnh hồ sơ
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -897,10 +896,10 @@ export default function AdminTutorDetail({
                           <button
                             key={idx}
                             type="button"
-                            onClick={() => setPreviewImage({ url: u, title: `Bằng cấp / chứng chỉ #${idx + 1}` })}
+                            onClick={() => setPreviewImage({ url: u, title: `Hồ sơ #${idx + 1}` })}
                             className="h-48 p-2 rounded-xl bg-slate-50 border border-slate-200 hover:border-indigo-400 flex items-center justify-center overflow-hidden cursor-pointer transition-colors"
                           >
-                            <SecureImage src={u} alt={`Bằng cấp ${idx + 1}`} className="max-h-full max-w-full object-contain rounded-lg" />
+                            <SecureImage src={u} alt={`Hồ sơ ${idx + 1}`} className="max-h-full max-w-full object-contain rounded-lg" />
                           </button>
                         ))}
                       </div>
@@ -909,11 +908,11 @@ export default function AdminTutorDetail({
 
                   <div className="space-y-2.5 pt-4 border-t border-slate-100">
                     <div className="text-xs font-bold text-slate-700">
-                      Dạy học / bằng khen <span className="font-normal text-slate-400">({teachList.length}/6 ảnh)</span>
+                      Dạy học / Bằng khen <span className="font-normal text-slate-400">(Không bắt buộc • {teachList.length}/6 ảnh)</span>
                     </div>
                     {teachList.length === 0 ? (
                       <div className="p-6 text-center text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl italic">
-                        Chưa tải ảnh dạy học / bằng khen
+                        Chưa tải ảnh dạy học / bằng khen (không bắt buộc)
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">

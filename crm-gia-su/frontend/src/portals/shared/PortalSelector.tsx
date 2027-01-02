@@ -73,10 +73,10 @@ export default function PortalSelector() {
       <header className="max-w-6xl mx-auto w-full flex justify-between items-center py-2 relative z-10">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-lg bg-[#696cff] flex items-center justify-center text-white font-bold shadow-[0_2px_4px_0_rgba(105,108,255,0.4)]">
-            S
+            E
           </div>
           <div>
-            <span className="text-lg font-bold text-[#566a7f] tracking-tight">Sneat CRM</span>
+            <span className="text-lg font-bold text-[#566a7f] tracking-tight">EduMatch CRM</span>
             <span className="text-xs text-[#a1acb8] block">Nền tảng Quản trị & Điều phối Gia sư</span>
           </div>
         </div>
@@ -165,7 +165,7 @@ export default function PortalSelector() {
 
       {/* Footer */}
       <footer className="text-center text-xs text-[#a1acb8] py-4">
-        © 2026 Sneat Education Management CRM System. All rights reserved.
+        © 2026 EduMatch • Hệ thống CRM Kết nối & Quản lý Gia sư
       </footer>
     </div>
   );

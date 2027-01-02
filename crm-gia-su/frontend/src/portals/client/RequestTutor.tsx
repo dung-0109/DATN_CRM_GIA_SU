@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import PageTemplate from '../../components/PageTemplate';
 import LocationSelector from '../../components/LocationSelector';
-import { calculateDepositAmount } from '../../utils/deposit';
 import { normalizeProvinceName, normalizeDistrictName } from '../../data/vietnamLocations';
 import toast from 'react-hot-toast';
 
@@ -60,6 +59,39 @@ const SHIFTS = [
 const SUBJECT_PRESETS = ['Toán', 'Tiếng Việt / Ngữ Văn', 'Tiếng Anh', 'Vật Lý', 'Hóa Học', 'Sinh Học', 'Tin Học', 'Rèn chữ / Tiền tiểu học'];
 const BUDGET_PRESETS = [150000, 200000, 250000, 300000, 350000];
 
+const getSlotDayOrder = (slot: string): number => {
+  const s = slot.toLowerCase();
+  if (/thứ\s*2|\bt2\b/.test(s)) return 2;
+  if (/thứ\s*3|\bt3\b/.test(s)) return 3;
+  if (/thứ\s*4|\bt4\b/.test(s)) return 4;
+  if (/thứ\s*5|\bt5\b/.test(s)) return 5;
+  if (/thứ\s*6|\bt6\b/.test(s)) return 6;
+  if (/thứ\s*7|\bt7\b/.test(s)) return 7;
+  if (/chủ\s*nhật|\bcn\b/.test(s)) return 8;
+  return 99;
+};
+
+const getSlotTimeOrder = (slot: string): number => {
+  const m = slot.match(/(\d{1,2}):(\d{2})/);
+  if (m) return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  const s = slot.toLowerCase();
+  if (s.includes('sáng')) return 7 * 60;
+  if (s.includes('trưa')) return 11 * 60 + 30;
+  if (s.includes('chiều tối')) return 17 * 60;
+  if (s.includes('chiều')) return 14 * 60;
+  if (s.includes('tối')) return 19 * 60;
+  return 9999;
+};
+
+const sortSlotsByWeekday = (slots: string[]): string[] =>
+  [...slots].sort((a, b) => {
+    const dayDiff = getSlotDayOrder(a) - getSlotDayOrder(b);
+    if (dayDiff !== 0) return dayDiff;
+    const timeDiff = getSlotTimeOrder(a) - getSlotTimeOrder(b);
+    if (timeDiff !== 0) return timeDiff;
+    return a.localeCompare(b, 'vi');
+  });
+
 export default function RequestTutor() {
   const [searchParams] = useSearchParams();
   const { requestId: editRequestId } = useParams<{ requestId?: string }>();
@@ -68,8 +100,48 @@ export default function RequestTutor() {
 
   const [students, setStudents] = useState<Student[]>([]);
   const [studentId, setStudentId] = useState('');
-  const [subject, setSubject] = useState('');
+  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
+  const [customSubjectInput, setCustomSubjectInput] = useState('');
   const [grade, setGrade] = useState('');
+
+  const subject = selectedSubjects.join(', ');
+
+  const toggleSubjectPreset = (subj: string) => {
+    setSelectedSubjects((prev) => {
+      if (prev.some((s) => s.toLowerCase() === subj.toLowerCase())) {
+        return prev.filter((s) => s.toLowerCase() !== subj.toLowerCase());
+      }
+      const next = [...prev, subj];
+      if (next.join(', ').length > 100) {
+        toast.error('Tổng độ dài tên các môn học không vượt quá 100 ký tự');
+        return prev;
+      }
+      return next;
+    });
+  };
+
+  const addCustomSubject = () => {
+    const tokens = customSubjectInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (tokens.length === 0) return;
+    setSelectedSubjects((prev) => {
+      const next = [...prev];
+      for (const token of tokens) {
+        if (!next.some((s) => s.toLowerCase() === token.toLowerCase())) {
+          const candidate = [...next, token];
+          if (candidate.join(', ').length > 100) {
+            toast.error('Tổng độ dài tên các môn học không vượt quá 100 ký tự');
+            break;
+          }
+          next.push(token);
+        }
+      }
+      return next;
+    });
+    setCustomSubjectInput('');
+  };
 
   // Lịch học & Thời lượng ca học
   const [flexibleSchedule, setFlexibleSchedule] = useState(false);
@@ -152,7 +224,12 @@ export default function RequestTutor() {
             return;
           }
           setStudentId(existing.studentId || existing.student?.id || '');
-          setSubject(existing.subject || '');
+          setSelectedSubjects(
+            String(existing.subject || '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean),
+          );
           setGrade(existing.grade || '');
           setSessionsPerWeek(Number(existing.sessionsPerWeek || 2));
           setBudgetPerSession(Number(existing.budgetPerSession || 200000));
@@ -175,10 +252,12 @@ export default function RequestTutor() {
             if (slotsMatch) {
               setFlexibleSchedule(false);
               setSelectedSlots(
-                slotsMatch[1]
-                  .split(';')
-                  .map((s) => s.trim())
-                  .filter(Boolean),
+                sortSlotsByWeekday(
+                  slotsMatch[1]
+                    .split(';')
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                ),
               );
             }
           }
@@ -215,18 +294,20 @@ export default function RequestTutor() {
 
   const toggleSlot = (slotText: string) => {
     setSelectedSlots((prev) =>
-      prev.includes(slotText) ? prev.filter((s) => s !== slotText) : [...prev, slotText],
+      sortSlotsByWeekday(
+        prev.includes(slotText) ? prev.filter((s) => s !== slotText) : [...prev, slotText],
+      ),
     );
   };
 
   const selectAllEvenings = () => {
     const eveningSlots = DAYS.map((d) => `Tối ${d.label}`);
-    setSelectedSlots((prev) => Array.from(new Set([...prev, ...eveningSlots])));
+    setSelectedSlots((prev) => sortSlotsByWeekday(Array.from(new Set([...prev, ...eveningSlots]))));
   };
 
   const selectAllAfterSchool = () => {
     const slots = DAYS.map((d) => `Chiều tối ${d.label}`);
-    setSelectedSlots((prev) => Array.from(new Set([...prev, ...slots])));
+    setSelectedSlots((prev) => sortSlotsByWeekday(Array.from(new Set([...prev, ...slots]))));
   };
 
   const selectWeekends = () => {
@@ -234,7 +315,7 @@ export default function RequestTutor() {
     ['Thứ 7', 'Chủ Nhật'].forEach((dayLabel) => {
       SHIFTS.forEach((s) => weekendSlots.push(`${s.label} ${dayLabel}`));
     });
-    setSelectedSlots((prev) => Array.from(new Set([...prev, ...weekendSlots])));
+    setSelectedSlots((prev) => sortSlotsByWeekday(Array.from(new Set([...prev, ...weekendSlots]))));
   };
 
   const computeEndTime = (startHM: string, durationMins: number) => {
@@ -255,7 +336,7 @@ export default function RequestTutor() {
     if (customDays.length === 0 || !customStartTime) return;
     const endTime = computeEndTime(customStartTime, sessionDurationMinutes);
     const newSlots = customDays.map((d) => `${d} (${customStartTime} - ${endTime})`);
-    setSelectedSlots((prev) => Array.from(new Set([...prev, ...newSlots])));
+    setSelectedSlots((prev) => sortSlotsByWeekday(Array.from(new Set([...prev, ...newSlots]))));
     setCustomDays([]);
   };
 
@@ -267,6 +348,28 @@ export default function RequestTutor() {
 
     if (!studentId) {
       setError('Vui lòng chọn con sẽ học bài');
+      return;
+    }
+
+    // Tự gộp môn học người dùng đang gõ dở trong ô nhập (nếu có)
+    const pendingCustomTokens = customSubjectInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const mergedSubjects = [...selectedSubjects];
+    for (const token of pendingCustomTokens) {
+      if (!mergedSubjects.some((s) => s.toLowerCase() === token.toLowerCase())) {
+        mergedSubjects.push(token);
+      }
+    }
+    const finalSubject = mergedSubjects.join(', ').trim();
+
+    if (!finalSubject) {
+      setError('Vui lòng chọn hoặc nhập ít nhất 1 môn học cần kèm');
+      return;
+    }
+    if (finalSubject.length > 100) {
+      setError('Tổng độ dài tên các môn học tối đa 100 ký tự, vui lòng rút gọn bớt');
       return;
     }
 
@@ -298,7 +401,7 @@ export default function RequestTutor() {
     if (flexibleSchedule || (isDraft && selectedSlots.length === 0)) {
       finalScheduleNotes += ' | Thỏa thuận linh hoạt với gia sư sau';
     } else {
-      finalScheduleNotes += ` | Ca rảnh: ${selectedSlots.join('; ')}`;
+      finalScheduleNotes += ` | Ca rảnh: ${sortSlotsByWeekday(selectedSlots).join('; ')}`;
     }
 
     if (customScheduleNote.trim()) {
@@ -308,7 +411,7 @@ export default function RequestTutor() {
     setLoading(true);
     try {
       const payload = {
-        subject: subject.trim(),
+        subject: finalSubject,
         grade: grade.trim(),
         scheduleNotes: finalScheduleNotes,
         sessionsPerWeek: Number(sessionsPerWeek),
@@ -367,7 +470,6 @@ export default function RequestTutor() {
 
   const selectedStudentObj = students.find((s) => s.id === studentId);
   const estimatedMonthlyCost = (Number(budgetPerSession) || 0) * (Number(sessionsPerWeek) || 0) * 4;
-  const expectedTutorDeposit = calculateDepositAmount(budgetPerSession, sessionsPerWeek);
 
   return (
     <PageTemplate
@@ -438,7 +540,7 @@ export default function RequestTutor() {
                 {/* 1. CHỌN HỌC SINH */}
                 <div className="bg-slate-50/80 p-4 rounded-xl border border-slate-200/70 space-y-2.5">
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
-                    1. Chọn con cần tìm gia sư *
+                    1. Chọn con cần tìm gia sư <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
                     <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
@@ -477,41 +579,90 @@ export default function RequestTutor() {
                 {/* 2. MÔN HỌC & CẤP LỚP */}
                 <div className="space-y-3">
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
-                    2. Môn học & Trình độ *
+                    2. Môn học &amp; Trình độ <span className="text-rose-500">*</span>
                   </label>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Môn học cần kèm * <span className="text-[11px] font-normal text-slate-400">(1 yêu cầu / 1 môn / 1 lớp)</span>
+                        Môn học cần kèm <span className="text-rose-500">*</span>{' '}
+                        <span className="text-[11px] font-normal text-slate-400">(chọn 1 hoặc nhiều môn nếu muốn 1 gia sư dạy gộp)</span>
                       </label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Ví dụ: Toán, Tiếng Anh, Vật Lý..."
-                        value={subject}
-                        onChange={(e) => setSubject(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-indigo-500"
-                      />
+
+                      {selectedSubjects.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mb-2 p-2 rounded-xl bg-indigo-50/60 border border-indigo-200/70">
+                          {selectedSubjects.map((s) => (
+                            <span
+                              key={s}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold shadow-2xs"
+                            >
+                              <span>{s}</span>
+                              <button
+                                type="button"
+                                onClick={() => toggleSubjectPreset(s)}
+                                aria-label={`Bỏ chọn ${s}`}
+                                className="hover:text-indigo-200 cursor-pointer ml-0.5"
+                              >
+                                <X size={12} />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder={
+                            selectedSubjects.length > 0
+                              ? 'Nhập thêm môn khác (VD: Hóa, IELTS...) rồi nhấn Enter'
+                              : 'Chọn nhanh bên dưới hoặc nhập môn học (VD: Toán, Tiếng Anh...)'
+                          }
+                          value={customSubjectInput}
+                          onChange={(e) => setCustomSubjectInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              addCustomSubject();
+                            }
+                          }}
+                          className="flex-1 px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-indigo-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={addCustomSubject}
+                          disabled={!customSubjectInput.trim()}
+                          className="px-3 py-2.5 bg-indigo-50 hover:bg-indigo-100 disabled:opacity-40 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors"
+                        >
+                          + Thêm
+                        </button>
+                      </div>
+
                       <div className="flex flex-wrap gap-1.5 mt-2">
-                        {SUBJECT_PRESETS.map((subj) => (
-                          <button
-                            key={subj}
-                            type="button"
-                            onClick={() => setSubject(subj)}
-                            className={`text-[11px] px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
-                              subject === subj
-                                ? 'bg-indigo-50 border-indigo-300 text-indigo-700 font-semibold'
-                                : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                            }`}
-                          >
-                            {subj}
-                          </button>
-                        ))}
+                        {SUBJECT_PRESETS.map((subj) => {
+                          const isSelected = selectedSubjects.some((s) => s.toLowerCase() === subj.toLowerCase());
+                          return (
+                            <button
+                              key={subj}
+                              type="button"
+                              onClick={() => toggleSubjectPreset(subj)}
+                              className={`text-[11px] px-2.5 py-1 rounded-lg border transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                                isSelected
+                                  ? 'bg-indigo-50 border-indigo-400 text-indigo-700 font-semibold'
+                                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                              }`}
+                            >
+                              <span>{isSelected ? '✓' : '+'}</span>
+                              <span>{subj}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Cấp lớp / Khối lớp *</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Cấp lớp / Khối lớp <span className="text-rose-500">*</span>
+                      </label>
                       <input
                         type="text"
                         required
@@ -520,22 +671,6 @@ export default function RequestTutor() {
                         onChange={(e) => setGrade(e.target.value)}
                         className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-indigo-500"
                       />
-                      <div className="flex flex-wrap gap-1.5 mt-2">
-                        {['Lớp 5', 'Lớp 8', 'Lớp 9', 'Lớp 10', 'Lớp 12'].map((gr) => (
-                          <button
-                            key={gr}
-                            type="button"
-                            onClick={() => setGrade(gr)}
-                            className={`text-[11px] px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
-                              grade === gr
-                                ? 'bg-indigo-50 border-indigo-300 text-indigo-700 font-semibold'
-                                : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                            }`}
-                          >
-                            {gr}
-                          </button>
-                        ))}
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -611,7 +746,9 @@ export default function RequestTutor() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-xs font-semibold text-slate-700">Số buổi học / tuần *</label>
+                        <label className="text-xs font-semibold text-slate-700">
+                          Số buổi học / tuần <span className="text-rose-500">*</span>
+                        </label>
                         <span className="text-xs font-bold text-indigo-600">{sessionsPerWeek} buổi/tuần</span>
                       </div>
                       <div className="grid grid-cols-7 gap-1.5">
@@ -630,14 +767,13 @@ export default function RequestTutor() {
                           </button>
                         ))}
                       </div>
-                      <p className="text-[11px] text-slate-400 mt-1.5">
-                        Cọc cam kết cho gia sư: 40% học phí dự tính tháng
-                      </p>
                     </div>
 
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-xs font-semibold text-slate-700">Thời lượng mỗi buổi học *</label>
+                        <label className="text-xs font-semibold text-slate-700">
+                          Thời lượng mỗi buổi học <span className="text-rose-500">*</span>
+                        </label>
                         <span className="text-xs font-bold text-indigo-600">
                           {sessionDurationMinutes} phút ({(sessionDurationMinutes / 60).toFixed(1).replace('.0', '')} giờ)
                         </span>
@@ -692,7 +828,9 @@ export default function RequestTutor() {
                   {/* Hàng 2: Học phí dự kiến */}
                   <div className="pt-1">
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-xs font-semibold text-slate-700">Học phí dự kiến / buổi *</label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        Học phí dự kiến / buổi <span className="text-rose-500">*</span>
+                      </label>
                       <span className="text-xs font-bold text-indigo-600">{formatVND(budgetPerSession)} / buổi</span>
                     </div>
                     <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -730,7 +868,7 @@ export default function RequestTutor() {
                 <div className="bg-slate-50/80 p-4 sm:p-5 rounded-xl border border-slate-200/70 space-y-4">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
-                      5. Lịch học mong muốn & Ca rảnh *
+                      5. Lịch học mong muốn &amp; Ca rảnh <span className="text-rose-500">*</span>
                     </label>
                     <p className="text-[11px] text-slate-500 mt-0.5">
                       Khung giờ dự kiến để trung tâm lọc gia sư trùng lịch. Sau khi dạy thử đạt, hai bên sẽ chốt thời khóa biểu chính thức.
@@ -793,7 +931,7 @@ export default function RequestTutor() {
                       <div>
                         <p className="font-semibold text-indigo-700">Đã chọn chế độ Xếp lịch linh hoạt</p>
                         <p className="text-[11px] text-slate-600 mt-0.5">
-                          Sau khi gia sư nhận lớp và nộp cọc, bạn có thể đề xuất trực tiếp ngày giờ dạy thử phù hợp cho gia đình.
+                          Sau khi gia sư xác nhận nhận lớp, bạn có thể đề xuất trực tiếp ngày giờ dạy thử phù hợp cho gia đình.
                         </p>
                       </div>
                     </div>
@@ -1003,7 +1141,7 @@ export default function RequestTutor() {
                           />
                         </div>
                         <p className="text-[11px] text-slate-400">
-                          Số nhà & SĐT được bảo mật — bảng tin gia sư chỉ hiển thị Quận/Huyện và Tỉnh/Thành phố cho tới khi bạn duyệt hồ sơ và gia sư nộp cọc.
+                          Số nhà &amp; SĐT được bảo mật — bảng tin gia sư chỉ hiển thị Quận/Huyện và Tỉnh/Thành phố cho tới khi bạn duyệt hồ sơ và gia sư xác nhận nhận lớp.
                         </p>
                       </div>
                     </div>
@@ -1113,22 +1251,12 @@ export default function RequestTutor() {
               </div>
 
               <div className="p-3.5 bg-indigo-50/70 rounded-xl border border-indigo-100 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-slate-700">Ước tính học phí / tháng:</span>
-                  <span className="text-base font-bold text-indigo-600">{formatVND(estimatedMonthlyCost)}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-700">Dự tính học phí theo 1 tháng (4 tuần):</span>
+                  <span className="text-base font-bold text-indigo-600 whitespace-nowrap">{formatVND(estimatedMonthlyCost)}</span>
                 </div>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
                   Phụ huynh thanh toán trực tiếp cho gia sư vào cuối tháng (tính theo số buổi học thực tế).
-                </p>
-              </div>
-
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 space-y-1 text-[11px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-600 font-medium">Cọc cam kết phía gia sư:</span>
-                  <strong className="text-slate-800">{formatVND(expectedTutorDeposit)}</strong>
-                </div>
-                <p className="text-slate-400">
-                  Gia sư nộp khoản cọc này cho trung tâm để cam kết nhận lớp trước khi mở khóa SĐT & địa chỉ của bạn.
                 </p>
               </div>
             </div>

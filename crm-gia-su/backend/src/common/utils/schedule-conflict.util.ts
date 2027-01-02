@@ -91,17 +91,19 @@ export function parseScheduleNotesSlotsWithShifts(scheduleNotes?: string | null)
 
   const shiftWindows: Record<string, [string, string]> = {
     sáng: ['07:00', '12:00'],
+    trưa: ['11:30', '14:00'],
+    'chiều tối': ['17:00', '19:30'],
     chiều: ['13:00', '18:00'],
     tối: ['18:00', '22:00'],
   };
 
   const slots: SimpleScheduleSlot[] = [];
   const seen = new Set<string>();
-  const shiftRegex = /(Sáng|Chiều|Tối)\s*(Thứ\s*[2-7]|Chủ\s*Nhật|T[2-7]|CN)/gi;
+  const shiftRegex = /(Chiều\s*tối|Sáng|Trưa|Chiều|Tối)\s*(Thứ\s*[2-7]|Chủ\s*Nhật|T[2-7]|CN)/gi;
   let match: RegExpExecArray | null;
 
   while ((match = shiftRegex.exec(scheduleNotes)) !== null) {
-    const shiftKey = match[1].toLowerCase();
+    const shiftKey = match[1].replace(/\s+/g, ' ').trim().toLowerCase();
     const window = shiftWindows[shiftKey];
     if (!window) continue;
 

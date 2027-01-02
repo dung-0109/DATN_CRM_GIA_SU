@@ -202,14 +202,12 @@ export default function KycTab(props: KycTabProps) {
                   const docs = t.certificatesJson || {};
                   const pub = t.publicProfile || {};
                   const degreeArr = Array.isArray(docs.degreeDocs) ? docs.degreeDocs.filter(Boolean) : [];
-                  const teachingArr = Array.isArray(docs.teachingDocs) ? docs.teachingDocs.filter(Boolean) : [];
                   const extraCount = Array.isArray(docs.extraDocs) ? docs.extraDocs.length : 0;
                   const hasDegree = degreeArr.length > 0 || Boolean(docs.degree) || extraCount > 0;
                   const hasAvatar = Boolean(pub.avatarUrl);
                   const hasIdFront = Boolean(docs.idFront);
-                  const hasTeachingDocs = teachingArr.length > 0;
                   const hasSubjects = Array.isArray(t.tutorSubjects) && t.tutorSubjects.length > 0;
-                  const hasCompleteDocs = hasAvatar && hasIdFront && hasDegree && hasTeachingDocs;
+                  const hasCompleteDocs = hasAvatar && hasIdFront && hasDegree;
                   const canApproveNow = hasCompleteDocs && hasSubjects;
                   const statusMeta = KYC_STATUS_LABELS[t.approvalStatus] || {
                     label: t.approvalStatus || 'Chờ duyệt',
@@ -314,7 +312,7 @@ export default function KycTab(props: KycTabProps) {
                               onClick={() => onOpenReviewModal(t, 'APPROVED')}
                               title={
                                 !hasCompleteDocs
-                                  ? 'Chưa đủ 4 nhóm ảnh xác thực (Ảnh đại diện, CCCD mặt trước, Bằng cấp, Dạy học/bằng khen)'
+                                  ? 'Chưa đủ 3 nhóm ảnh xác thực bắt buộc (Ảnh đại diện, CCCD mặt trước, Hồ sơ bằng cấp/thẻ sinh viên)'
                                   : !hasSubjects
                                     ? 'Gia sư chưa đăng ký tối thiểu 1 môn dạy'
                                     : 'Phê duyệt hồ sơ'
